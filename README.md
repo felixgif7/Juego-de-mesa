@@ -1,4 +1,4 @@
-# Juego de mesa (versión web)
+# SUBVEX (versión web)
 
 Versión jugable en el navegador: partida local a dos jugadores, contra la máquina u online con código de sala.
 
