@@ -238,67 +238,37 @@
   const ESCALA = [0, 1, 3, 5, 7, 8, 10]; // frigio: la segunda menor es lo que lo hace oscuro
   const enEscala = (nota, T) => { const pc = (((nota - T) % 12) + 12) % 12; return ESCALA.includes(pc) ? nota : nota - 1; };
   const TEMAS = {
-    // Tablero: Berlín techno + acid, oscuro e hipnótico. 130 bpm, la frigio. Sin azar: estructura fija de 64 compases.
-    //  0-7 intro (kick, hats, rim, atmósfera) · 8-15 entra la 303 cerrada · 16-31 secuencia y percusión industrial,
-    //  la 303 se abre · 32-39 break sin kick, la 303 con eco y subida · 40-55 pico con ride · 56-63 salida, la 303 se cierra.
+    // Tablero: techno ambiental. Oscuro, hipnótico, con una línea ácida limpia. 118 bpm, la menor.
+    // Un bucle constante (no progresivo): solo respiran los filtros. Sin saturación ni ruido sucio.
     tablero: {
-      bpm: 130, ecoT: 3, vol: 0.5, tonica: 45,
-      // 303: notas repetitivas sobre la raíz, con 2.ª menor y octava. B solo cambia 3 pasos de A.
-      acidA: frase('0a 0 12 0 . 0 1 0a 0 . 12 0 10 . 0 3'),
-      acidB: frase('0a 0 12 0 . 0 1 0a 0 . 12a 0 7s 8 0 3'),
-      // apertura del filtro de la 303 según el compás (0 = cerrado, 1 = abierto)
-      abre(c, b) {
-        const x = c + b / 16;
-        if (c < 8) return 0;
-        if (c < 16) return 0.08 + 0.08 * (x - 8) / 8;
-        if (c < 32) return 0.16 + 0.44 * (x - 16) / 16;
-        if (c < 40) return 0.6 + 0.4 * (x - 32) / 8;
-        if (c < 56) return 0.62 + 0.3 * Math.sin((x - 40) / 16 * Math.PI * 2);
-        return Math.max(0.05, 0.6 * (1 - (x - 56) / 8));
-      },
+      bpm: 118, ecoT: 3, vol: 0.55, tonica: 45,
+      acid: frase('0a . 12 . 0 3 . 0 7a . 0 . 12 10 . 3'),
       paso(t, s, dur, v) {
-        const compas = Math.floor(s / 16), b = s % 16, c = compas % 64, T = this.tonica;
-        const brk = c >= 32 && c < 40, pico = c >= 40 && c < 56;
-        // KICK: seco, profundo, cuatro tiempos, siempre salvo en el break
-        if (!brk && b % 4 === 0) rumbleBombo(t, v, { f: 130, vol: 0.5, ret: 0.35, dur: 0.26 });
-        // HATS Y TOPS
-        if (!brk || c >= 36) {
-          if (b % 4 === 2) charles(t, { abierto: true, vol: c >= 8 ? 0.04 : 0.025, f: 8000, destino: v.bus });
-          else charles(t, { vol: [0.022, 0.01, 0, 0.015][b % 4], f: 11000, destino: v.bus });
+        const compas = Math.floor(s / 16), b = s % 16, T = this.tonica;
+        const resp = 0.5 - 0.5 * Math.cos(2 * Math.PI * ((compas % 16) + b / 16) / 16); // respiración lenta (16 compases)
+        // bombo suave y profundo, a cuatro tiempos
+        if (b % 4 === 0) {
+          tono({ f: 95, f2: 42, bajada: 0.1, tipo: 'sine', dur: 0.42, vol: 0.4, t: t, destino: v.bus });
+          v.bombea(t);
         }
-        if (c >= 16 && !brk && b % 2 === 1) soplo({ f: 6500, dur: 0.03, vol: b % 4 === 3 ? 0.014 : 0.008, q: 3, t: t, destino: v.bus }); // shaker
-        if (pico && b % 4 === 2) ride(t, v, 0.014);
-        // PERCUSIÓN INDUSTRIAL (patrón fijo)
-        if (!brk && (b === 4 || b === 12)) fm({ f: 1850, r: 1.48, i: 2.2, dur: 0.035, vol: 0.035, t: t, destino: v.bus, rev: 0.25 }); // rimshot
-        if (c >= 16 && !brk && (b === 6 || (b === 14 && c % 2))) fm({ f: 210, r: 3.17, i: 6, dur: 0.07, vol: 0.035, t: t, destino: v.bus, rev: 0.3 }); // clank
-        if (c >= 24 && !brk && b === 10) soplo({ f: 900, dur: 0.05, vol: 0.04, q: 5, t: t, destino: v.bus, dist: 2, rev: 0.2 }); // golpe mecánico
-        // ACID 303: evoluciona con el filtro; patrón B en los compases 4-7 de cada 8; eco en el último paso de cada 8
-        if (c >= 8) {
-          const pat = (c % 8) >= 4 && c >= 16 ? this.acidB : this.acidA, n = pat[b];
-          if (n) {
-            const k = this.abre(c, b), corte = 180 + 2600 * k * k;
-            tono({ f: hz(T + n.d), tipo: 'sawtooth', dur: dur * (n.liga ? 2.05 : 0.78), vol: n.acento ? 0.1 : 0.072,
-              filtro: corte * (n.acento ? 2.6 : 1.7), filtro2: Math.max(140, corte * 0.6), barrido: dur * 0.9, q: 15 + 6 * k,
-              t: t, destino: v.pump, dist: 1, eco: brk ? 0.45 : (c % 8 === 7 && b >= 12 ? 0.6 : 0.08) });
-          }
+        // charles muy suaves: abierto a contratiempo, shaker en semicorcheas
+        if (b % 4 === 2) soplo({ f: 9000, dur: 0.1, vol: 0.024, q: 0.8, tipo: 'highpass', t: t, destino: v.bus, rev: 0.2 });
+        else soplo({ f: 7500, dur: 0.025, vol: b % 4 === 0 ? 0.011 : 0.008, q: 2, t: t, destino: v.bus });
+        // sub grave limpio a contratiempo
+        if (b % 4 === 2) tono({ f: hz(T - 24), tipo: 'sine', dur: dur * 1.7, vol: 0.13, ataque: 0.01, t: t, destino: v.pump });
+        // línea ácida limpia: sierra, filtro resonante que respira, eco y algo de sala
+        const n = this.acid[b];
+        if (n) {
+          const corte = 450 + 1400 * resp;
+          tono({ f: hz(T + n.d), tipo: 'sawtooth', dur: dur * (n.liga ? 2 : 0.85), vol: n.acento ? 0.07 : 0.052,
+            filtro: corte * (n.acento ? 2.2 : 1.5), filtro2: corte * 0.7, barrido: dur, q: 9,
+            t: t, destino: v.pump, eco: 0.35, rev: 0.25 });
         }
-        // SECUENCIA HIPNÓTICA: tres notas sobre 16 pasos (se desplaza cada compás), pulso corto con eco
-        if ((c >= 16 && c < 56) || brk) {
-          const sec = pico && c >= 48 ? [0, 3, 7, 10] : [0, 3, 7], nota = T + 12 + sec[s % sec.length];
-          const lf = 0.5 - 0.5 * Math.cos(2 * Math.PI * (c % 16 + b / 16) / 16);
-          tono({ f: hz(nota), tipo: 'square', dur: dur * 0.55, vol: 0.022, filtro: 500 + 1300 * lf, filtro2: 350, q: 6, t: t, destino: v.pump, eco: 0.35 });
-        }
-        // ATMÓSFERA: dron grave y ruido industrial de fondo, cada 16 compases
-        if (b === 0 && c % 16 === 0) {
-          [T - 12, T - 5].forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur * 16 * 16, vol: 0.012, ataque: dur * 64, filtro: 260, q: 1, t: t, det: k * 6, destino: v.bus, rev: 0.5 }));
-          soplo({ f: 420, dur: dur * 16 * 16, vol: 0.012, q: 4, ataque: dur * 64, t: t, destino: v.bus, rev: 0.4 });
-        }
-        if (brk && b === 0 && c === 32) [T, T + 1, T + 7].forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur * 16 * 8, vol: 0.012, ataque: dur * 32, filtro: 700, filtro2: 400, q: 1, t: t, det: k * 5, destino: v.bus, rev: 0.6 })); // pad oscuro
-        // FX Y TRANSICIONES
-        if (c === 31 && b === 14) fm({ f: hz(T + 24), r: 3.5, i: 3, dur: 0.6, vol: 0.05, t: t, destino: v.bus, rev: 0.9, eco: 0.6 }); // cola de reverb antes del break
-        if (c === 36 && b === 0) soplo({ f: 250, f2: 9000, dur: dur * 64, vol: 0.06, q: 2, ataque: dur * 62, t: t, destino: v.bus }); // riser
-        if ((c === 40 || c === 0 || c === 16) && b === 0 && s > 0) soplo({ f: 6000, f2: 200, dur: dur * 32, vol: 0.05, q: 1.2, t: t, destino: v.bus, rev: 0.4 }); // downlifter
-        if ((c === 47 || c === 23) && b >= 12) [0, 0.5].forEach((d) => fm({ f: 3000 + 400 * (b - 12), r: 2.7, i: 1.5, dur: dur * 0.3, vol: 0.03, t: t + d * dur, destino: v.bus })); // glitch
+        // pad oscuro y cálido (la menor con novena menor), se renueva cada 8 compases y se solapa
+        if (b === 0 && compas % 8 === 0) [0, 3, 7, 13].forEach((d, k) => [-7, 7].forEach((det) =>
+          tono({ f: hz(T - 12 + d + (d === 13 ? 0 : 12)), tipo: 'sawtooth', dur: dur * 16 * 9, vol: 0.007, ataque: dur * 48, filtro: 650, filtro2: 450, q: 0.7, t: t, det: det + k * 2, destino: v.bus, rev: 0.6 })));
+        // campana lejana con eco largo, siempre en el mismo sitio (cada 4 compases)
+        if (compas % 4 === 3 && b === 10) fm({ f: hz(T + 24 + 7), r: 3.5, i: 1.4, dur: 0.7, vol: 0.022, t: t, destino: v.bus, eco: 0.7, rev: 0.5 });
       },
     },
     // Combate: 134 bpm, re frigio. Dm · Dm · Eb5 · Cm. Industrial, con la 303 y el arpegio al frente.
