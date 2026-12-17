@@ -292,7 +292,6 @@ button.grande{min-width:120px;min-height:52px;font-size:18px;border-radius:14px}
 .hc:nth-child(3){z-index:2;width:min(14.5vw,200px);margin:calc(min(14.5vw,200px) * -.7) 0 0 calc(min(14.5vw,200px) * -.5)}
 .hero-txt{position:relative;z-index:1}
 .marca{position:relative;width:min(100%,440px);margin:0 0 .6em -6px}
-.marca::before{content:'';position:absolute;inset:12% 3% 10% 3%;background:#efe9dc;border-radius:4px;z-index:-1}
 .marca img{display:block;width:100%;height:auto}
 @keyframes hc-entra{from{opacity:0;transform:translateY(40%) rotate(0) scale(.8)}}
 @keyframes hc-flota{0%,100%{translate:0 0}50%{translate:0 -8px}}
