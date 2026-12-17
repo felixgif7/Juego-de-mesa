@@ -1,5 +1,5 @@
 // Sonido y música de SUBVEX, generados en el navegador con Web Audio (sin archivos de audio).
-// Estética techno de Berlín, oscura y underground: tablero hipnótico (pensar), combate industrial.
+// Estética techno de Berlín, oscura y underground, con sintes, acid 303 y arpegios. Tablero hipnótico (pensar), combate industrial.
 // SONIDO.fx(nombre, opciones) para efectos; SONIDO.musica('tablero' | 'combate' | null) para la música.
 (function (G) {
   'use strict';
@@ -209,63 +209,96 @@
   function dron(t, v, notas, dur, vol) {
     notas.forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur, vol: vol, ataque: dur * 0.4, filtro: 380, filtro2: 220, q: 1.5, t: t, det: k * 7 - 7, destino: v.bus, rev: 0.7 }));
   }
+  // --- sintes, acid y arpegios
+  function arp(t, v, nota, dur, o) {
+    // pulso corto de sinte (cuadrada + sierra), filtro que barre con el lfo, eco a 3/16
+    const f = o.filtro * (0.4 + 1.2 * v.lfo);
+    tono({ f: hz(nota), tipo: 'square', dur: dur * 0.7, vol: o.vol * 0.6, filtro: f * 1.8, filtro2: f * 0.6, barrido: dur * 0.6, q: 5, t: t, destino: v.pump, eco: o.eco, rev: 0.15 });
+    tono({ f: hz(nota), tipo: 'sawtooth', dur: dur * 0.7, vol: o.vol * 0.4, filtro: f * 1.8, filtro2: f * 0.6, barrido: dur * 0.6, q: 5, t: t, det: 9, destino: v.pump });
+  }
+  function acid303(t, v, nota, n, dur, o) {
+    const base = o.filtro * (0.45 + 1.1 * v.lfo);
+    tono({ f: hz(nota), tipo: 'sawtooth', dur: dur * (n.liga ? 2.05 : 0.8), vol: (n.acento ? 1.4 : 1) * o.vol,
+      filtro: base * (n.acento ? 3.4 : 2.1), filtro2: Math.max(200, base * 0.7), barrido: dur * (n.acento ? 1.2 : 0.8), q: 16,
+      t: t, destino: v.pump, dist: n.acento ? 1 : 0, eco: o.eco || 0 });
+  }
+  function pad(t, v, notas, dur, vol, filtro) {
+    notas.forEach((m, k) => [-8, 8].forEach((d) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur, vol: vol, ataque: dur * 0.35, filtro: filtro, filtro2: filtro * 0.6, q: 1, t: t, det: d + k * 3, destino: v.pump, rev: 0.6 })));
+  }
+  function stab(t, v, notas, o) {
+    notas.forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: o.dur || 0.14, vol: o.vol, filtro: o.filtro, filtro2: o.filtro * 0.35, q: 4, t: t, det: k * 6 - 8, destino: v.pump, eco: o.eco || 0.6, rev: 0.3 }));
+  }
+  const frase = (txt) => txt.trim().split(/\s+/).map((x) => {
+    if (x === '.') return null;
+    const m = x.match(/^(-?\d+)([as]*)$/);
+    return { d: +m[1], acento: m[2].includes('a'), liga: m[2].includes('s') };
+  });
+  const MENOR = [0, 3, 7], MAYOR = [0, 4, 7];
+  // ajusta una nota a la escala menor natural de la tónica (para que el acid concuerde con cada acorde)
+  const ESCALA = [0, 2, 3, 5, 7, 8, 10];
+  const enEscala = (nota, T) => { const pc = (((nota - T) % 12) + 12) % 12; return ESCALA.includes(pc) ? nota : nota - 1; };
   const TEMAS = {
-    // Tablero: 128 bpm, fa menor. Profundo e hipnótico, para pensar.
+    // Tablero: 128 bpm, fa menor. Fm · Fm · Db · Eb. Hipnótico: las capas entran poco a poco.
     tablero: {
       bpm: 128, ecoT: 3, vol: 0.5, tonica: 41,
-      sec: [0, null, 12, null, 3, null, 12, 7, 0, null, 12, null, 3, null, 15, null], // secuencia de fondo que no cambia
+      acordes: [[0, MENOR], [0, MENOR], [-4, MAYOR], [-2, MAYOR]],
+      // arpegio: índices sobre [raíz, 3.ª, 5.ª, 8.ª, 10.ª…] del acorde
+      arps: [[0, 1, 2, 3, 2, 1, 0, 2, 3, 4, 3, 2, 0, 1, 2, 3], [0, 2, 3, 2, 4, 3, 2, 0, 1, 2, 4, 5, 4, 2, 3, 1]],
+      acid: [frase('0a . 12 0 . 7 . 3s 0 . 12 . 7a . 10 .'), frase('0a 0 . 12s 15 . 12 . 7a . 3 . 12s 10 7 .')],
       paso(t, s, dur, v) {
         const compas = Math.floor(s / 16), b = s % 16, c = compas % 32, T = this.tonica;
+        const [rd, tri] = this.acordes[compas % 4], raiz = T + rd;
+        const tonosAc = [0, tri[1], tri[2], 12, 12 + tri[1], 12 + tri[2]];
         const corte = c >= 28 && c < 31, intro = compas < 2;
         if (!corte && !intro && b % 4 === 0) rumbleBombo(t, v, { vol: 0.42, ret: 1 });
-        if (corte && b % 4 === 0 && c === 30) rumbleBombo(t, v, { vol: 0.2, ret: 0.4 });
-        // charles abierto a contratiempo; cerrados suaves; ride en negras desde el compás 8
         if (b % 4 === 2) charles(t, { abierto: true, vol: 0.04, f: 8000, destino: v.bus });
         else if (compas >= 4) charles(t, { vol: b % 2 ? 0.009 : 0.016, f: 11000, destino: v.bus });
-        if (c >= 8 && !corte && b % 4 === 2) ride(t, v, 0.018);
-        // golpe seco metálico en el 2 y el 4 (sin palma: más seco)
+        if (c >= 8 && !corte && b % 4 === 2) ride(t, v, 0.016);
         if (!corte && !intro && (b === 4 || b === 12)) fm({ f: 1900, r: 1.48, i: 2, dur: 0.04, vol: 0.03, t: t, destino: v.bus, rev: 0.45 });
-        // percusión de fábrica: patrón fijo de golpes metálicos con sala
-        if (compas >= 6 && (b === 7 || b === 15 && c % 2)) fm({ f: 230, r: 3.17, i: 5, dur: 0.08, vol: 0.03, t: t, destino: v.bus, rev: 0.5 });
-        // secuencia hipnótica grave (no es acid: filtro cerrado, sin resonancia excesiva) que abre muy despacio
-        const n = this.sec[b];
-        if (n != null && compas >= 2) tono({ f: hz(T + 12 + n), tipo: 'sawtooth', dur: dur * 0.8, vol: 0.05, filtro: 250 + 900 * v.lfo, filtro2: 180, barrido: dur * 0.8, q: 6, t: t, destino: v.pump, eco: 0.25 });
-        // golpe dub (fa menor 9 sin tercera) con eco largo: un compás sí, otro no
-        if (b === 6 && c % 2 === 0 && compas >= 4) dubStab(t, v, [T + 24, T + 31, T + 34, T + 39], { vol: 0.028, filtro: 700 + 900 * v.lfo, eco: 0.9 });
-        // dron oscuro cada 8 compases (fa · re bemol), más presente en el corte
-        if (b === 0 && compas % 8 === 0) dron(t, v, [T + 12, T + 19, T + 24 + (compas % 16 ? 1 : 0)], dur * 16 * 8, 0.016);
-        if (corte && b === 0 && c === 28) dron(t, v, [T + 24, T + 25, T + 31], dur * 48, 0.022);
-        // subida de ruido al final del corte
-        if (c === 30 && b === 0) soplo({ f: 300, f2: 6000, dur: dur * 32, vol: 0.05, q: 2, ataque: dur * 30, t: t, destino: v.bus });
+        if (compas >= 6 && (b === 7 || (b === 15 && c % 2))) fm({ f: 230, r: 3.17, i: 5, dur: 0.08, vol: 0.03, t: t, destino: v.bus, rev: 0.5 });
+        // bajo: raíz a contratiempo, dos octavas abajo
+        if (!corte && compas >= 4 && b % 4 === 2) tono({ f: hz(raiz + 12), tipo: 'square', dur: dur * 1.6, vol: 0.06, filtro: 260, q: 2, t: t, destino: v.pump });
+        // ARPEGIO en semicorcheas (desde el compás 2; en el corte se queda solo, con más eco)
+        if (compas >= 2) { const pa = this.arps[Math.floor(compas / 16) % 2]; arp(t, v, raiz + 24 + tonosAc[pa[b] % 6], dur, { vol: 0.065, filtro: 1100, eco: corte ? 0.7 : 0.35 }); }
+        // ACID siguiendo la raíz del acorde (desde el compás 8)
+        if (c >= 8 && c < 28) { const n = this.acid[Math.floor(compas / 8) % 2][b]; if (n) acid303(t, v, enEscala(raiz + 12 + n.d, T), n, dur, { vol: 0.075, filtro: 650, eco: 0.2 }); }
+        // PAD de sinte por acorde (desde el compás 12 y en el corte)
+        if (b === 0 && (c >= 12 || corte)) pad(t, v, tri.map((x) => raiz + 24 + x), dur * 16, 0.017, 900 + 800 * v.lfo);
+        // golpe de sinte dub cada dos compases
+        if (b === 6 && c % 2 === 0 && compas >= 4) stab(t, v, tri.map((x) => raiz + 36 + x), { vol: 0.022, filtro: 900 + 900 * v.lfo, eco: 0.85 });
+        if (b === 0 && compas % 8 === 0) dron(t, v, [T + 12, T + 19], dur * 16 * 8, 0.012);
+        if (c === 30 && b === 0) soplo({ f: 300, f2: 6000, dur: dur * 16, vol: 0.06, q: 2, ataque: dur * 15, t: t, destino: v.bus });
       },
     },
-    // Combate: 134 bpm, re menor frigio. Duro, industrial, nave a oscuras.
+    // Combate: 134 bpm, re menor. Dm · Dm · Bb · C. Industrial, con la 303 y el arpegio al frente.
     combate: {
       bpm: 134, ecoT: 3, vol: 0.5, tonica: 38,
-      riff: [0, null, null, 1, null, null, 0, null, null, 12, null, 1, null, null, 7, null],
-      acid: [0, 0, 12, 0, null, 0, 13, 12, 0, null, 0, 10, null, 0, 7, 1],
+      acordes: [[0, MENOR], [0, MENOR], [-4, MAYOR], [-2, MAYOR]],
+      arps: [[0, 3, 1, 4, 2, 5, 1, 3, 0, 3, 2, 4, 1, 5, 2, 3], [5, 4, 2, 1, 3, 2, 0, 1, 5, 3, 4, 2, 3, 1, 2, 0]],
+      acid: [frase('0a 0 12 0 . 0 10s 12 0a . 3 0 . 7s 5 3'), frase('0a . 0 12a . 0 13s 12 0 . 7a . 0 10 . 12'), frase('12a 0 0 10 0 0 7a 0 3s 5 0 . 12a . 0 7')],
       paso(t, s, dur, v) {
         const compas = Math.floor(s / 16), b = s % 16, c = compas % 32, T = this.tonica;
+        const [rd, tri] = this.acordes[compas % 4], raiz = T + rd;
+        const tonosAc = [0, tri[1], tri[2], 12, 12 + tri[1], 12 + tri[2]];
         const corte = c >= 29;
         if (!corte && b % 4 === 0) rumbleBombo(t, v, { f: 160, vol: 0.46, ret: 1.1, dur: 0.3 });
-        // charles 16 constantes, abierto a contratiempo; ride en corcheas
         if (b % 4 === 2) charles(t, { abierto: true, vol: 0.05, f: 8000, destino: v.bus });
         else charles(t, { vol: [0.026, 0.012, 0, 0.018][b % 4], f: 11000, destino: v.bus });
-        if (c >= 4 && !corte && b % 2 === 0) ride(t, v, b % 4 === 2 ? 0.022 : 0.012);
-        // palma con sala grande en 2 y 4
+        if (c >= 4 && !corte && b % 2 === 0) ride(t, v, b % 4 === 2 ? 0.02 : 0.011);
         if (!corte && c >= 2 && (b === 4 || b === 12)) palmas(t, { vol: 0.09, destino: v.bus, rev: 0.75 });
-        // golpes industriales: ruido metálico saturado en sitios fijos
-        if (c >= 8 && !corte && (b === 3 || b === 11)) soplo({ f: 1200, dur: 0.06, vol: 0.05, q: 6, t: t, destino: v.bus, dist: 2, rev: 0.4 });
-        if (c >= 8 && !corte && b === 14 && c % 2) fm({ f: 180, r: 3.41, i: 9, dur: 0.1, vol: 0.035, t: t, destino: v.bus, rev: 0.5 });
-        // riff tenso de segunda menor (re · mi bemol), seco, con eco
-        const r = this.riff[b];
-        if (r != null && c >= 4) dubStab(t, v, [T + 24 + r, T + 31 + r], { vol: 0.035, filtro: 900 + 1300 * v.lfo, dur: 0.1, eco: 0.55 });
-        // acid enterrado: filtro bajo, debajo de todo, que se abre en la parte alta
-        const a = this.acid[b];
-        if (a != null && c >= 8) tono({ f: hz(T + 12 + a), tipo: 'sawtooth', dur: dur * 0.75, vol: 0.04, filtro: 300 + 1600 * v.lfo * v.lfo, filtro2: 200, barrido: dur * 0.7, q: 14, t: t, destino: v.pump });
-        // dron grave de fondo
-        if (b === 0 && compas % 8 === 0) dron(t, v, [T + 12, T + 13, T + 19], dur * 16 * 8, 0.014);
-        // corte: el riff con mucho eco y subida; platillo al volver
+        if (c >= 8 && !corte && (b === 3 || b === 11)) soplo({ f: 1200, dur: 0.06, vol: 0.045, q: 6, t: t, destino: v.bus, dist: 2, rev: 0.4 });
+        // bajo de tres semicorcheas tras el bombo, en la raíz
+        if (!corte && b % 4 !== 0) tono({ f: hz(raiz + 12), tipo: 'square', dur: dur * 0.8, vol: 0.05, filtro: 300 + 150 * v.lfo, q: 2, t: t, destino: v.pump });
+        // ACID al frente todo el tema (en el corte, con eco)
+        const n = this.acid[Math.floor(compas / 8) % 3][b];
+        if (n) acid303(t, v, enEscala(raiz + 12 + n.d, T), n, dur, { vol: 0.095, filtro: 800, eco: corte ? 0.6 : 0.15 });
+        // ARPEGIO agudo desde el compás 8, con eco
+        if (c >= 8) { const pa = this.arps[Math.floor(compas / 16) % 2]; arp(t, v, raiz + 36 + tonosAc[pa[b]], dur, { vol: 0.045, filtro: 1800, eco: 0.4 }); }
+        // GOLPES de sinte sincopados en la parte alta (16-28)
+        if (c >= 16 && !corte && (b === 3 || b === 10)) stab(t, v, tri.map((x) => raiz + 24 + x), { vol: 0.026, filtro: 1400 + 1400 * v.lfo, eco: 0.5 });
+        // PAD tenso en el corte
+        if (corte && b === 0) pad(t, v, [raiz + 24, raiz + 25, raiz + 31], dur * 16, 0.016, 1200);
+        if (b === 0 && compas % 8 === 0) dron(t, v, [T + 12, T + 19], dur * 16 * 8, 0.012);
         if (c === 29 && b === 0) soplo({ f: 250, f2: 8000, dur: dur * 48, vol: 0.07, q: 2.5, ataque: dur * 46, t: t, destino: v.bus });
         if (c === 0 && b === 0 && s > 0) soplo({ f: 7000, f2: 2000, dur: 2, vol: 0.06, q: 0.4, tipo: 'highpass', t: t, destino: v.bus, rev: 0.6 });
       },
