@@ -1,0 +1,1717 @@
+// Interfaz: pantallas, tablero en SVG, combate y cambio de turno.
+{
+  const D = window.DATOS, T = window.TABLERO, J = window.JUEGO, IDX = window.MOTOR.IDX;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const img = (id, mini) => 'img/cartas/' + id + (mini ? '_m' : '') + '.webp';
+  const imgG = (id) => 'img/cartas/' + id + '_g.webp'; // versión grande y nítida para el combate
+  const elColor = (el) => (D.ELEM_INFO[el] || {}).color || '#888';
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } },
+  };
+  const KEY_AJ = 'jdm-ajustes', KEY_PART = 'jdm-partida', KEY_ON = 'jdm-online';
+
+  const TEMAS = {
+    grafito: { anillos: ['#d9d6ce', '#ece9e2', '#34373b', '#5d6166', '#8c9199'], lateral: '#b2b3b7', spawn: '#efece4', linea: '#f4f3ef', muro: '#060606', borde: '#202225', img: 'img/tablero-grafito-plata.webp' },
+    taupe: { anillos: ['#b08a78', '#a17c6b', '#3f3936', '#77706a', '#a8a09b'], lateral: '#c4bbb5', spawn: '#a47d6d', linea: '#f3eee9', muro: '#060606', borde: '#2c2522', img: 'img/tablero-taupe-gris.webp' },
+  };
+
+  // colores de las piezas: cuerpo y tinta del número de cada jugador
+  const PIEZAS = {
+    metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
+    bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
+    clasico: { nombre: 'Rojo y azul', cuerpo: ['#d23a2f', '#2a5bd7'], tinta: ['#ffffff', '#ffffff'], metal: 0.12 },
+  };
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal' }, store.get(KEY_AJ) || {});
+  if (!PIEZAS[S.piezas]) S.piezas = 'metal';
+  const colorJ = (i) => PIEZAS[S.piezas].cuerpo[i];
+  const tintaJ = (i) => PIEZAS[S.piezas].tinta[i];
+  const HAY3D = !!(window.TABLERO3D && window.TABLERO3D.disponible());
+  let b3d = null, vistaCam = null;
+  const usa3d = () => HAY3D && S.vista3d;
+  let game = null, sel = null, modo = null, sesion = null;
+
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas }); }
+  function mostrar(id) {
+    ['inicio', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
+    const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
+    window.scrollTo(0, 0);
+    if (id === 'inicio') pintarHero();
+    if (id !== 'partida' && typeof tutoFin === 'function' && tuto.activo) tutoFin();
+  }
+  // portada: un abanico de cartas reales que flota y sigue un poco al ratón
+  function pintarHero() {
+    const caja = $('hero-cartas'); if (!caja) return;
+    const porEl = {}; D.CHARS.forEach((c) => { (porEl[c.el] = porEl[c.el] || []).push(c.id); });
+    const els = Object.keys(porEl).sort(() => Math.random() - 0.5).slice(0, 5);
+    const ids = els.map((e) => porEl[e][Math.floor(Math.random() * porEl[e].length)]);
+    caja.innerHTML = '<div class="hc-mesa">' + ids.map((id, k) => '<img class="hc" style="--k:' + (k - 2) + ';--d:' + (k * 90) + 'ms" src="' + img(id) + '" alt="" draggable="false">').join('') + '</div>';
+  }
+  (function heroParallax() {
+    let raf = 0, mx = 0, my = 0;
+    document.addEventListener('pointermove', (e) => {
+      if ($('inicio').hidden || e.pointerType !== 'mouse') return;
+      mx = e.clientX / window.innerWidth - 0.5; my = e.clientY / window.innerHeight - 0.5;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const m = document.querySelector('.hc-mesa'); if (m) m.style.transform = 'rotateY(' + (mx * 10).toFixed(2) + 'deg) rotateX(' + (-my * 8).toFixed(2) + 'deg)'; });
+    }, { passive: true });
+  })();
+  function aplicarTema() {
+    document.body.dataset.tema = S.tema;
+    document.querySelectorAll('.tema').forEach((b) => b.classList.toggle('activo', b.dataset.tema === S.tema));
+    if (game) dibujarTablero();
+  }
+
+  // ------------------------------------------------------------------ diálogo genérico y pase de dispositivo
+  function dialogo(titulo, cuerpoHtml, botones, onRender) {
+    $('dialogo').classList.remove('es-victoria');
+    $('dl-titulo').textContent = titulo;
+    $('dl-cuerpo').innerHTML = cuerpoHtml;
+    const bb = $('dl-botones'); bb.innerHTML = '';
+    (botones || []).forEach((b) => {
+      const el = document.createElement('button'); el.textContent = b.t; if (b.primario) el.className = 'primario';
+      el.onclick = () => { if (!b.mantener) $('dialogo').hidden = true; if (b.fn) b.fn(); };
+      bb.appendChild(el);
+    });
+    $('dialogo').hidden = false;
+    if (onRender) onRender($('dl-cuerpo'));
+  }
+  function verCarta(id) {
+    const c = D.BYID[id];
+    dialogo(c.name, '<img class="carta-grande" src="' + imgG(id) + '" alt="Carta de ' + esc(c.name) + '"><p class="nota lupa-pista">Pasa el ratón o desliza el dedo por la carta para leer la letra pequeña.</p>', [{ t: 'Cerrar', primario: true }]);
+  }
+  function pase(titulo, texto, sub, fn, jugador) {
+    $('pa-titulo').textContent = titulo; $('pa-texto').textContent = texto || ''; $('pa-sub').textContent = sub || 'Cambio de turno';
+    const caja = $('pase');
+    if (jugador != null) { caja.style.setProperty('--jc', colorJ(jugador)); $('pa-ficha').innerHTML = '<span class="pa-pieza" style="background:' + colorJ(jugador) + '"></span>'; }
+    else { caja.style.removeProperty('--jc'); $('pa-ficha').innerHTML = ''; }
+    caja.hidden = false; caja.classList.remove('aparece'); void caja.offsetWidth; caja.classList.add('aparece');
+    $('pa-ok').onclick = () => { caja.hidden = true; if (fn) fn(); };
+    $('pa-ok').focus();
+  }
+  // aviso breve de a quién le toca
+  function bannerTurno(texto, jugador) {
+    const b = $('banner-turno');
+    b.innerHTML = '<span class="bola" style="background:' + colorJ(jugador) + '"></span>' + esc(texto);
+    b.hidden = false; b.classList.remove('sale'); void b.offsetWidth; b.classList.add('sale');
+    clearTimeout(bannerTurno.t); bannerTurno.t = setTimeout(() => { b.hidden = true; }, 1900);
+  }
+
+  // ------------------------------------------------------------------ inicio
+  document.querySelectorAll('.tema').forEach((b) => { b.onclick = () => { S.tema = b.dataset.tema; guardarAjustes(); aplicarTema(); }; });
+  function pintarPiezasAjuste() {
+    $('a-piezas').innerHTML = Object.keys(PIEZAS).map((k) => '<button class="tema' + (S.piezas === k ? ' activo' : '') + '" data-piezas="' + k + '"><span class="muestra-p" style="background:' + PIEZAS[k].cuerpo[0] + '"></span><span class="muestra-p" style="background:' + PIEZAS[k].cuerpo[1] + '"></span>' + PIEZAS[k].nombre + '</button>').join('');
+  }
+  $('a-piezas').onclick = (e) => {
+    const b = e.target.closest('[data-piezas]'); if (!b) return;
+    S.piezas = b.dataset.piezas; guardarAjustes(); pintarPiezasAjuste();
+    if (b3d) b3d.setColores(PIEZAS[S.piezas]);
+    if (game) renderPartida();
+  };
+  pintarPiezasAjuste();
+  $('a-pase').checked = S.pase; $('a-todo').checked = S.todo;
+  $('a-pase').onchange = (e) => { S.pase = e.target.checked; guardarAjustes(); };
+  $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
+  $('b-nueva').onclick = () => empezarEjercitos();
+  $('b-rapida').onclick = () => {
+    EJ.ia = null; EJ.online = false;
+    EJ.players = [0, 1].map((i) => ejercitoAzar('Jugador ' + (i + 1)));
+    irSorteo();
+  };
+  $('b-tuto').onclick = () => { EJ.online = false; tutoEmpezar(); };
+  $('b-online').onclick = () => abrirOnline();
+  $('b-continuar-on').onclick = () => { const so = store.get(KEY_ON); if (so) volverSala(so); };
+  $('b-ia').onclick = () => {
+    const ult = store.get('jdm-ia-nivel') || 'normal';
+    const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><b>' + t + '</b><small>' + d + '</small></button>';
+    dialogo('Jugar contra la máquina', '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo al azar y esconde a su líder.</p><div class="niveles-ia">' +
+      op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + '</div>' +
+      '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
+      el.querySelector('.niveles-ia').onclick = (e) => {
+        const b = e.target.closest('[data-nivel]'); if (!b) return;
+        const nv = b.dataset.nivel; store.set('jdm-ia-nivel', nv);
+        $('dialogo').hidden = true;
+        if ($('ia-azar').checked) {
+          EJ.ia = nv; EJ.players = [ejercitoAzar('Jugador'), ejercitoAzar('Máquina')];
+          EJ.players[1].leaderNum = window.IA.liderSugerido(EJ.players[1].army);
+          irSorteo();
+        } else empezarEjercitos(nv);
+      };
+    });
+  };
+  $('b-continuar').onclick = () => {
+    const sv = store.get(KEY_PART);
+    if (!sv) return;
+    game = J.Game.load(sv); sel = null; modo = null;
+    mostrar('partida'); dibujarTablero(); inicioTurno();
+  };
+  function refrescarInicio() {
+    const sv = store.get(KEY_PART); $('b-continuar').hidden = !(sv && !sv.over);
+    const so = store.get(KEY_ON); $('b-continuar-on').hidden = !(so && so.code);
+    if (so && so.code) $('b-continuar-on').textContent = 'Volver a la sala online ' + so.code;
+  }
+
+  // ------------------------------------------------------------------ ejército
+  const EJ = { i: 0, players: [], sel: null, filtro: 'Todos' };
+  function nuevoJugador(name) { return { name: name, army: new Array(16).fill(null), leaderNum: null, ocult: {}, sukraX: null }; }
+  function ejercitoAzar(name) {
+    const p = nuevoJugador(name);
+    p.army = J.randomArmy();
+    p.leaderNum = 1 + Math.floor(Math.random() * 16);
+    completarExtras(p);
+    return p;
+  }
+  function completarExtras(p) {
+    const otra = (no) => { const l = D.CHARS.filter((c) => c.id !== no); return l[Math.floor(Math.random() * l.length)].id; };
+    p.army.forEach((c, k) => {
+      if ((c === 'sango' || c === 'atar') && !p.ocult[k + 1]) p.ocult[k + 1] = otra(c);
+    });
+    Object.keys(p.ocult).forEach((n) => { const c = p.army[n - 1]; if (c !== 'sango' && c !== 'atar') delete p.ocult[n]; });
+    if (p.army.includes('sukra') && !p.sukraX) p.sukraX = otra('sukra');
+  }
+  function empezarEjercitos(nivelIA) {
+    EJ.ia = nivelIA || null; EJ.online = false;
+    EJ.players = [nuevoJugador(EJ.ia ? 'Jugador' : 'Jugador 1'), nuevoJugador(EJ.ia ? 'Máquina' : 'Jugador 2')];
+    EJ.i = 0; EJ.sel = null;
+    mostrar('ejercito'); renderEj();
+  }
+  function renderEj() {
+    const p = EJ.players[EJ.i];
+    $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : 'normal') + ')' : 'Ejército de ' + p.name;
+    $('ej-titulo').style.color = '';
+    $('ej-nombre').value = p.name;
+    const filtros = ['Todos'].concat(D.ELEMS);
+    $('ej-filtros').innerHTML = filtros.map((f) => '<button data-f="' + esc(f) + '" class="' + (EJ.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : '<span class="el-chip" style="background:' + elColor(f) + '"></span>') + esc(f) + '</button>').join('');
+    const lista = D.CHARS.filter((c) => EJ.filtro === 'Todos' || c.el === EJ.filtro);
+    $('ej-cartas').innerHTML = lista.map((c) => {
+      const k = p.army.indexOf(c.id);
+      return '<div class="carta-mini' + (k >= 0 ? ' elegida' : '') + '" data-id="' + c.id + '" data-num="' + (k + 1) + '" role="button" tabindex="0" aria-pressed="' + (k >= 0) + '">' +
+        '<img src="' + img(c.id, true) + '" alt="" loading="lazy"><div class="pie"><b>' + esc(c.name) + '</b><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.rol) +
+        '<br>' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + '</div><button class="lupa" data-ver="' + c.id + '" aria-label="Ver la carta">+</button></div>';
+    }).join('');
+    const n = p.army.filter(Boolean).length;
+    $('ej-cuenta').textContent = n;
+    $('ej-huecos').innerHTML = p.army.map((id, k) => {
+      const c = id ? D.BYID[id] : null;
+      return '<li class="hueco' + (EJ.sel === k ? ' sel' : '') + '" data-k="' + k + '"><span class="n">' + (k + 1) + '</span>' +
+        (c ? '<img src="' + img(id, true) + '" alt=""><span>' + esc(c.name) + '<br><small class="nota">' + esc(c.rol) + '</small></span>' : '<span></span><span class="vacío">vacío</span>') +
+        '<button class="lider' + (p.leaderNum === k + 1 ? ' si' : '') + '" data-lider="' + k + '" aria-label="Elegir líder" title="Líder">♛</button>' +
+        '<button data-quitar="' + k + '" aria-label="Quitar"' + (c ? '' : ' disabled') + '>×</button></li>';
+    }).join('');
+    completarExtras(p);
+    let extra = '';
+    p.army.forEach((id, k) => {
+      if (id === 'sango' || id === 'atar') {
+        extra += '<label>Ocultismo de la pieza ' + (k + 1) + ' (' + D.BYID[id].name + '): carta que mostrará<select data-ocult="' + (k + 1) + '">' +
+          D.CHARS.filter((c) => c.id !== id).map((c) => '<option value="' + c.id + '"' + (p.ocult[k + 1] === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
+      }
+    });
+    if (p.army.includes('sukra')) {
+      extra += '<label>Carta «x» de Sukra: si Sukra gana un combate y el rival tiene esta carta, esa pieza cae (salvo el líder)<select data-sukra="1">' +
+        D.CHARS.map((c) => '<option value="' + c.id + '"' + (p.sukraX === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
+    }
+    $('ej-extra').innerHTML = extra;
+    const listo = n === 16 && p.leaderNum && p.army[p.leaderNum - 1];
+    $('ej-estado').textContent = n < 16 ? 'elige ' + (16 - n) + ' más' : (listo ? 'listo' : 'elige a tu líder con la corona');
+    $('ej-listo').disabled = !listo;
+  }
+  $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; renderEj(); } };
+  function toggleCarta(id) {
+    const p = EJ.players[EJ.i];
+    const k = p.army.indexOf(id);
+    if (k >= 0) { p.army[k] = null; if (p.leaderNum === k + 1) p.leaderNum = null; }
+    else { const libre = p.army.indexOf(null); if (libre < 0) return; p.army[libre] = id; }
+    renderEj();
+  }
+  $('ej-cartas').onclick = (e) => {
+    const v = e.target.closest('[data-ver]'); if (v) { verCarta(v.dataset.ver); return; }
+    const c = e.target.closest('[data-id]'); if (c) toggleCarta(c.dataset.id);
+  };
+  $('ej-cartas').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.id) { e.preventDefault(); toggleCarta(e.target.dataset.id); } };
+  $('ej-huecos').onclick = (e) => {
+    const p = EJ.players[EJ.i];
+    const l = e.target.closest('[data-lider]');
+    if (l) { const k = +l.dataset.lider; if (p.army[k]) p.leaderNum = k + 1; renderEj(); return; }
+    const q = e.target.closest('[data-quitar]');
+    if (q) { const k = +q.dataset.quitar; p.army[k] = null; if (p.leaderNum === k + 1) p.leaderNum = null; renderEj(); return; }
+    const h = e.target.closest('[data-k]'); if (!h) return;
+    const k = +h.dataset.k;
+    if (EJ.sel === null) EJ.sel = k;
+    else {
+      const a = EJ.sel; EJ.sel = null;
+      [p.army[a], p.army[k]] = [p.army[k], p.army[a]];
+      if (p.leaderNum === a + 1) p.leaderNum = k + 1; else if (p.leaderNum === k + 1) p.leaderNum = a + 1;
+      const oa = p.ocult[a + 1], ok = p.ocult[k + 1]; delete p.ocult[a + 1]; delete p.ocult[k + 1];
+      if (oa) p.ocult[k + 1] = oa; if (ok) p.ocult[a + 1] = ok;
+    }
+    renderEj();
+  };
+  $('ej-extra').onchange = (e) => {
+    const p = EJ.players[EJ.i];
+    if (e.target.dataset.ocult) p.ocult[e.target.dataset.ocult] = e.target.value;
+    if (e.target.dataset.sukra) p.sukraX = e.target.value;
+  };
+  $('ej-nombre').oninput = (e) => { EJ.players[EJ.i].name = e.target.value.trim() || (EJ.ia ? 'Jugador' : 'Jugador ' + (EJ.i + 1)); if (!EJ.ia) $('ej-titulo').textContent = 'Ejército de ' + EJ.players[EJ.i].name; };
+  $('ej-azar').onclick = () => { const p = EJ.players[EJ.i]; const n = ejercitoAzar(p.name); Object.assign(p, n); renderEj(); };
+  $('ej-vaciar').onclick = () => { const p = EJ.players[EJ.i]; Object.assign(p, nuevoJugador(p.name)); renderEj(); };
+  $('ej-listo').onclick = () => {
+    if (EJ.online && ON) {
+      const p = EJ.players[EJ.i];
+      $('ej-listo').disabled = true;
+      OL.guardarAsiento(ON.code, ON.asiento, { nombre: p.name, listo: true, ejercito: { army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX || null } })
+        .then(() => { ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
+        .catch(() => { $('ej-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
+      return;
+    }
+    if (EJ.ia) {
+      const m = ejercitoAzar('Máquina');
+      m.leaderNum = window.IA.liderSugerido(m.army);
+      EJ.players[1] = m;
+      irSorteo(); return;
+    }
+    if (EJ.i === 0) {
+      EJ.i = 1; EJ.sel = null; EJ.filtro = 'Todos';
+      const go = () => { renderEj(); window.scrollTo(0, 0); };
+      if (S.pase && !S.todo) { mostrar('ejercito'); pase('Ejército de ' + EJ.players[1].name, 'Pasa el dispositivo al segundo jugador para que forme su ejército sin que el primero lo vea.', 'Preparación', go); }
+      else go();
+      renderEj();
+    } else irSorteo();
+  };
+
+  // ------------------------------------------------------------------ ejércitos guardados (5 espacios)
+  const KEY_EJS = 'jdm-ejercitos', N_EJS = 5;
+  const ejsGuardados = () => { const l = store.get(KEY_EJS); return Array.from({ length: N_EJS }, (_, k) => (l && l[k]) || null); };
+  function miniEjercito(e) {
+    return '<div class="ejg-minis">' + e.army.map((id, k) => '<span class="ejg-m' + (e.leaderNum === k + 1 ? ' lider' : '') + '" title="' + esc((k + 1) + '. ' + D.BYID[id].name + (e.leaderNum === k + 1 ? ' (líder)' : '')) + '"><img src="' + img(id, true) + '" alt="" loading="lazy"></span>').join('') + '</div>';
+  }
+  function abrirGuardados() {
+    const p = EJ.players[EJ.i], l = ejsGuardados();
+    const completo = p.army.every(Boolean) && p.leaderNum;
+    const fila = (e, k) => '<li class="ejg' + (e ? '' : ' vacio') + '">' +
+      '<div class="ejg-cab"><span class="ejg-n">' + (k + 1) + '</span>' + (e ? '<b>' + esc(e.nombre) + '</b><small>' + esc(new Date(e.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })) + '</small>' : '<span class="nota">Espacio libre</span>') + '</div>' +
+      (e ? miniEjercito(e) : '') +
+      '<div class="ejg-bot">' + (e ? '<button class="primario mini-btn" data-cargar="' + k + '">Usar este ejército</button>' : '') +
+      '<button class="mini-btn" data-guardar="' + k + '"' + (completo ? '' : ' disabled title="Completa los 16 y elige líder para guardarlo"') + '>' + (e ? 'Sobrescribir con el actual' : 'Guardar el actual aquí') + '</button>' +
+      (e ? '<button class="mini-btn" data-borrar="' + k + '" aria-label="Borrar">Borrar</button>' : '') + '</div></li>';
+    dialogo('Mis ejércitos', (completo ? '' : '<p class="nota">Para guardar el ejército actual, completa los 16 huecos y elige a tu líder.</p>') + '<ol class="ejg-lista">' + l.map(fila).join('') + '</ol>', [{ t: 'Cerrar' }], (cuerpo) => {
+      cuerpo.onclick = (ev) => {
+        const c = ev.target.closest('[data-cargar]'), g = ev.target.closest('[data-guardar]'), b = ev.target.closest('[data-borrar]');
+        if (c) {
+          const e = l[+c.dataset.cargar];
+          Object.assign(p, { army: e.army.slice(), leaderNum: e.leaderNum, ocult: Object.assign({}, e.ocult), sukraX: e.sukraX || null });
+          $('dialogo').hidden = true; EJ.sel = null; renderEj(); toast('Ejército «' + e.nombre + '» cargado');
+        } else if (g) {
+          const k = +g.dataset.guardar;
+          dialogo('Guardar en el espacio ' + (k + 1), '<label class="campo">Nombre del ejército<input id="ejg-nombre" maxlength="28" value="' + esc(l[k] ? l[k].nombre : 'Ejército ' + (k + 1)) + '"></label>', [
+            { t: 'Cancelar', fn: abrirGuardados },
+            { t: 'Guardar', primario: true, fn: () => {
+              const nombre = ($('ejg-nombre').value || '').trim() || 'Ejército ' + (k + 1);
+              l[k] = { nombre: nombre, army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX, fecha: Date.now() };
+              store.set(KEY_EJS, l); toast('Guardado en el espacio ' + (k + 1)); abrirGuardados();
+            } },
+          ], () => { const i = $('ejg-nombre'); i.focus(); i.select(); i.onkeydown = (ev2) => { if (ev2.key === 'Enter') $('dl-botones').lastChild.click(); }; });
+        } else if (b) {
+          const k = +b.dataset.borrar;
+          dialogo('Borrar «' + l[k].nombre + '»', '<p>Se borrará este ejército guardado.</p>', [{ t: 'Cancelar', fn: abrirGuardados }, { t: 'Borrar', primario: true, fn: () => { l[k] = null; store.set(KEY_EJS, l); abrirGuardados(); } }]);
+        }
+      };
+    });
+  }
+  $('ej-guardados').onclick = abrirGuardados;
+  // aviso breve en la parte de abajo
+  function toast(t) {
+    let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
+    el.textContent = t; el.classList.remove('sale'); void el.offsetWidth; el.classList.add('sale');
+  }
+
+  // ------------------------------------------------------------------ sorteo
+  function irSorteo() {
+    mostrar('sorteo'); $('so-titulo').textContent = '¿Quién empieza?'; document.querySelector('#sorteo .dado-escena').hidden = false;
+    const [a, b] = EJ.players;
+    caraDado($('so-dado'), 0); $('so-dado').classList.remove('rueda', 'cae');
+    $('so-texto').innerHTML = '<b>' + esc(a.name) + '</b>, ¿par o impar? Si aciertas, empiezas tú.';
+    $('so-botones').innerHTML = '<button data-p="0" class="primario grande">Par</button><button data-p="1" class="primario grande">Impar</button>';
+    $('so-botones').onclick = (e) => {
+      const bt = e.target.closest('[data-p]'); if (!bt) return;
+      const apuesta = +bt.dataset.p;
+      $('so-botones').innerHTML = '';
+      const d = $('so-dado'); d.classList.remove('cae'); d.classList.add('rueda');
+      $('so-texto').innerHTML = esc(a.name) + ' dice <b>' + (apuesta === 0 ? 'par' : 'impar') + '</b>…';
+      let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) fin(); }, 85);
+      function fin() {
+        clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae');
+        const v = 1 + Math.floor(Math.random() * 6); caraDado(d, v);
+        const acierta = (v % 2 === 0) === (apuesta === 0);
+        const first = acierta ? 0 : 1;
+        $('so-texto').innerHTML = 'Sale ' + v + ' (' + (v % 2 === 0 ? 'par' : 'impar') + '). ' + (acierta ? '¡Acierta!' : 'Falla.') + ' Empieza <b>' + esc(EJ.ia && first === 1 ? 'la máquina' : EJ.players[first].name) + '</b>.';
+        $('so-botones').innerHTML = '<button class="primario" id="so-ir">Empezar la partida</button>';
+        $('so-ir').onclick = () => {
+          game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: first, theme: S.tema });
+          if (EJ.ia) game.s.ia = { jugador: 1, nivel: EJ.ia };
+          sel = null; modo = null;
+          guardarPartida();
+          mostrar('partida'); dibujarTablero(); inicioTurno();
+        };
+      }
+    };
+  }
+
+  // cara del dado con sus puntos (0 = interrogante)
+  function caraDado(el, v) {
+    const P = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+    if (!v) { el.innerHTML = '<span class="dado-q">?</span>'; el.setAttribute('aria-label', 'Dado'); return; }
+    el.innerHTML = '<span class="pips">' + [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => '<i' + (P[v].includes(k) ? ' class="on"' : '') + '></i>').join('') + '</span>';
+    el.setAttribute('aria-label', 'Dado: ' + v);
+  }
+
+  // ------------------------------------------------------------------ partida
+  function guardarPartida() { if (game && !esOnline()) store.set(KEY_PART, game.s); }
+  // partida contra la máquina: game.s.ia = { jugador, nivel }
+  const IAJ = () => (game && game.s.ia ? game.s.ia.jugador : null);
+  const esIA = () => IAJ() !== null;
+  // partida online: game.s.online = { code, asiento }
+  const esOnline = () => !!(game && game.s.online);
+  const yoOn = () => game.s.online.asiento;
+  const viewer = () => (esOnline() ? yoOn() : esIA() ? 1 - IAJ() : game.cur);
+  const usaPase = () => S.pase && !S.todo && !esIA() && !esOnline();
+  // quién controla a cada jugador en este dispositivo: 'local', 'ia' o 'remoto'
+  const controlador = (j) => (esOnline() ? (j === yoOn() ? 'local' : 'remoto') : esIA() && j === IAJ() ? 'ia' : 'local');
+  // de quién es la decisión que se espera ahora en el tablero
+  function quienDecide() {
+    const pd = game.s.pending[0];
+    if (pd) return pd.type === 'flee' ? game.piece(pd.piece).owner : pd.player;
+    return game.cur;
+  }
+  const turnoIA = () => esIA() && !game.s.over && quienDecide() === IAJ();
+  // le toca decidir a alguien que no está en este dispositivo (la máquina o el rival online)
+  const turnoAjeno = () => !!game && !game.s.over && controlador(quienDecide()) !== 'local';
+  const nombreAjeno = () => (esIA() ? nombreIA() : game.name(1 - yoOn()));
+  const nombreIA = () => 'la máquina';
+  const RITMO = { pensar: 750, mostrar: 650 };
+  function jugarIA() {
+    clearTimeout(jugarIA.t);
+    if (!game || !turnoIA() || !$('combate').hidden) return;
+    const g = game;
+    jugarIA.t = setTimeout(() => {
+      if (game !== g || !turnoIA() || !$('combate').hidden) return;
+      const yo = IAJ(), nivel = game.s.ia.nivel;
+      if (game.s.pending.length) { trasAccion(game.resolvePending(window.IA.resolverPendiente(game, yo))); return; }
+      if (!game.anyLegalMove(yo)) { trasAccion(game.pass()); return; }
+      const mv = window.IA.elegirMovimiento(game, yo, nivel);
+      sel = mv.pid; renderPartida();
+      jugarIA.t = setTimeout(() => { if (game === g) mover(mv.pid, mv.cell); }, RITMO.mostrar);
+    }, RITMO.pensar);
+  }
+  function vista(pid) {
+    const p = game.piece(pid);
+    if (S.todo || game.s.over) return { card: p.card, leader: p.leader, own: p.owner === viewer(), all: true };
+    return game.view(viewer(), pid);
+  }
+
+  function inicioTurno() {
+    sel = null; modo = null;
+    if (game.s.over) { renderPartida(); fin(); return; }
+    const p = game.s.players[game.cur];
+    if (esIA()) {
+      renderPartida();
+      bannerTurno(game.cur === IAJ() ? 'Turno de ' + nombreIA() : 'Tu turno', game.cur);
+      jugarIA();
+      return;
+    }
+    if (esOnline()) {
+      renderPartida();
+      bannerTurno(game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + game.name(game.cur), game.cur);
+      return;
+    }
+    if (usaPase()) {
+      renderPartida(true);
+      pase('Turno de ' + p.name, 'Pasa el dispositivo a ' + p.name + '. Su ejército quedará a la vista.', 'Turno ' + game.s.turnNo, () => { renderPartida(); bannerTurno('Turno de ' + p.name, game.cur); }, game.cur);
+    } else { renderPartida(); bannerTurno('Turno de ' + p.name, game.cur); }
+  }
+
+  // tablero estático
+  function dibujarTablero() {
+    const th = TEMAS[S.tema];
+    let h = '<defs><filter id="sombra" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".6" stdDeviation=".6" flood-opacity=".55"/></filter></defs>';
+    h += '<circle r="103" fill="' + th.borde + '"/>';
+    T.cells.forEach((c) => {
+      let fill = c.r < 5 ? th.anillos[c.r] : (c.spawn !== null ? th.spawn : th.lateral);
+      if (c.r === 0) h += '<circle class="casilla" data-cell="0" r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
+      else h += '<path class="casilla" data-cell="' + c.idx + '" d="' + T.sectorPath(c) + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
+    });
+    // muros
+    const arco = (k0, k1) => { const [x0, y0] = T.polar(T.R[5], k0 * 5.625), [x1, y1] = T.polar(T.R[5], k1 * 5.625); return '<path d="M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + T.R[5] + ' ' + T.R[5] + ' 0 0 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + '" fill="none" stroke="' + th.muro + '" stroke-width="2.4" stroke-linecap="butt"/>'; };
+    h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
+    h += '<g id="t-dinamico"></g>';
+    $('tablero').innerHTML = h;
+    $('tablero').style.display = usa3d() ? 'none' : '';
+    $('tablero3d').hidden = !usa3d();
+    $('p-centrar').hidden = !usa3d();
+    $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
+    $('p-vista').hidden = !HAY3D;
+    if (usa3d()) {
+      if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid) => { pistaPieza(null); clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y) });
+      b3d.setTema(th); b3d.seguir();
+      vistaCam = null;
+    } else if (b3d) b3d.parar();
+    renderTablero();
+  }
+
+  function radioFicha(cell) { const r = T.cells[cell].r; return r === 5 ? 4.2 : r === 4 ? 5.2 : 5.8; }
+  const corona = (x, y, s) => '<path d="M' + (x - s) + ' ' + (y + s * .55) + 'L' + (x - s) + ' ' + (y - s * .35) + 'L' + (x - s * .5) + ' ' + y + 'L' + x + ' ' + (y - s * .75) + 'L' + (x + s * .5) + ' ' + y + 'L' + (x + s) + ' ' + (y - s * .35) + 'L' + (x + s) + ' ' + (y + s * .55) + 'Z" fill="#f0b93a" stroke="#3a2a05" stroke-width=".3"/>';
+
+  function destinos() {
+    if (!sel || modo || !game || game.s.over) return [];
+    return game.legalMoves(sel);
+  }
+
+  function renderTablero(oculto) {
+    if (usa3d() && b3d) { render3d(oculto); return; }
+    const g = $('t-dinamico'); if (!g) return;
+    let h = '';
+    const lm = game.s.lastMove;
+    if (lm && lm.from !== null && lm.to !== null && !oculto) {
+      const [x0, y0] = T.center(T.cells[lm.from]), [x1, y1] = T.center(T.cells[lm.to]);
+      h += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y1 + '" stroke="' + colorJ(lm.owner) + '" stroke-width="1.2" stroke-dasharray="1.6 1.2" opacity=".75"/>';
+      h += '<circle cx="' + x0 + '" cy="' + y0 + '" r="1.3" fill="' + colorJ(lm.owner) + '" opacity=".75"/>';
+    }
+    // casillas destacadas (huida, resurrección, objetivos)
+    if (foco != null && !oculto) { const [x, y] = T.center(T.cells[foco]); h += '<circle class="foco" cx="' + x + '" cy="' + y + '" r="6" fill="none" stroke="#f0b93a" stroke-width="1.4"/>'; }
+    if (modo && (modo.tipo === 'huida' || modo.tipo === 'res-casilla')) {
+      modo.celdas.forEach((c) => { const [x, y] = T.center(T.cells[c]); h += '<circle class="punto" cx="' + x + '" cy="' + y + '" r="2.6" fill="#f0b93a" stroke="#000" stroke-width=".3"/>'; });
+    }
+    const dest = oculto ? [] : destinos();
+    dest.forEach((m) => {
+      const [x, y] = T.center(T.cells[m.cell]);
+      if (m.enemy) h += '<circle class="punto" cx="' + x + '" cy="' + y + '" r="' + (radioFicha(m.cell) + 1.4) + '" fill="none" stroke="#ff4a3d" stroke-width="1" stroke-dasharray="1.4 .9"/>';
+      else h += '<circle class="punto" cx="' + x + '" cy="' + y + '" r="1.9" fill="#36c26b" stroke="#0c3a1d" stroke-width=".35"/>';
+    });
+    game.s.pieces.forEach((p) => {
+      if (!p.alive || p.cell === null) return;
+      const [x, y] = T.center(T.cells[p.cell]);
+      const r = radioFicha(p.cell);
+      const v = oculto ? { card: null, leader: null } : vista(p.id);
+      const c = v.card ? D.BYID[v.card] : null;
+      h += '<g class="pieza" data-pid="' + p.id + '" filter="url(#sombra)">';
+      if (sel === p.id) h += '<circle class="halo" cx="' + x + '" cy="' + y + '" r="' + (r + 1.3) + '"/>';
+      if (modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)) h += '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 1.4) + '" fill="none" stroke="#f0b93a" stroke-width=".9"/>';
+      h += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + colorJ(p.owner) + '" stroke="' + (p.owner ? '#9a9da3' : '#fff') + '" stroke-width=".55"/>';
+      h += '<text x="' + x + '" y="' + (y + .1) + '" font-size="' + (r * 1.05).toFixed(2) + '" style="fill:' + tintaJ(p.owner) + '">' + p.num + '</text>';
+      if (c) h += '<circle cx="' + (x + r * .74).toFixed(2) + '" cy="' + (y + r * .74).toFixed(2) + '" r="' + (r * .36).toFixed(2) + '" fill="' + elColor(c.el) + '" stroke="#fff" stroke-width=".35"/>';
+      if (v.leader) h += corona(x, y - r - .4, r * .55);
+      if (!v.own && c && v.fake === false && !v.all) { /* conocida */ }
+      h += '<title>' + esc('Pieza ' + p.num + ' de ' + game.name(p.owner) + (c ? ': ' + c.name : '') + (v.leader ? ' (líder)' : '')) + '</title></g>';
+    });
+    g.innerHTML = h;
+  }
+
+  function render3d(oculto) {
+    const vis = oculto ? null : viewer();
+    if (vis !== null && vis !== vistaCam) { b3d.setVista(vis, vistaCam === null); vistaCam = vis; }
+    const dest = oculto ? [] : destinos();
+    const pieces = game.s.pieces.filter((p) => p.alive && p.cell !== null).map((p) => {
+      const v = oculto ? { card: null, leader: null } : vista(p.id);
+      const c = v.card ? D.BYID[v.card] : null;
+      return { id: p.id, cell: p.cell, owner: p.owner, num: p.num, el: c ? elColor(c.el) : null, leader: !!v.leader, sel: !oculto && sel === p.id,
+        mark: !!(modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)) };
+    });
+    const marks = modo && (modo.tipo === 'huida' || modo.tipo === 'res-casilla') ? modo.celdas : [];
+    const lm = game.s.lastMove;
+    b3d.update({ pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco });
+  }
+
+  function clickTablero(cell, pid) {
+    if (!game || game.s.over) return;
+    if (turnoAjeno()) { toast('Le toca a ' + nombreAjeno() + '. Espera un momento.'); return; }
+    if (pid && cell == null) cell = game.piece(pid).cell;
+    // pulsar una pieza enemiga marcada como destino equivale a pulsar su casilla
+    if (modo) { clickModo(cell, pid); return; }
+    if (sel) {
+      const m = game.legalMoves(sel).find((x) => x.cell === cell);
+      if (m) { mover(sel, cell); return; }
+    }
+    if (pid) { sel = sel === pid ? null : pid; renderPartida(); if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel'); }
+    else { sel = null; renderPartida(); }
+  }
+  $('tablero').addEventListener('click', (e) => {
+    const pe = e.target.closest('[data-pid]'), ce = e.target.closest('[data-cell]');
+    const pid = pe ? pe.dataset.pid : null;
+    clickTablero(pid ? null : (ce ? +ce.dataset.cell : null), pid);
+  });
+  // registro: icono según lo que pasó, y pulsar una línea señala la casilla
+  function iconoLog(t) {
+    if (/^Empieza/.test(t)) return ['⚑', 'inicio'];
+    if (/abandona|empate|Ha caído el líder|líderes/.test(t)) return ['♛', 'fin'];
+    if (/^Cae |cae debilitada|se debilita/.test(t)) return ['✕', 'cae'];
+    if (/ataca/.test(t)) return ['⚔', 'ataque'];
+    if (/Revelación|Epifanía|revela|descubre/.test(t)) return ['◉', 'info'];
+    if (/huye|vuelve a su zona|nulo/.test(t)) return ['↩', 'huida'];
+    if (/resucita/.test(t)) return ['✚', 'res'];
+    if (/cambia/.test(t)) return ['⇄', 'cambio'];
+    if (/mueve/.test(t)) return ['➜', 'mueve'];
+    return ['•', 'otro'];
+  }
+  let foco = null;
+  $('p-log').addEventListener('click', (e) => {
+    const rb = e.target.closest('[data-res-cb]'); if (rb) { verResumen(+rb.dataset.resCb); return; }
+    const li = e.target.closest('[data-foco]'); if (!li) return;
+    foco = +li.dataset.foco; renderPartida();
+    clearTimeout(foco.t); clearTimeout(window.__focoT); window.__focoT = setTimeout(() => { foco = null; if (game) renderPartida(); }, 2200);
+  });
+
+  // ficha flotante al pasar el ratón por una pieza: lo que sabes de ella
+  function pistaPieza(pid, x, y) {
+    let el = $('pista-pieza');
+    if (!el) { el = document.createElement('div'); el.id = 'pista-pieza'; el.className = 'pista-pieza'; el.hidden = true; document.body.appendChild(el); }
+    if (!game || pid == null || !$('combate').hidden || !$('pase').hidden || !$('dialogo').hidden) { el.hidden = true; el.dataset.pid = ''; return; }
+    const p = game.piece(pid); if (!p) { el.hidden = true; return; }
+    if (el.dataset.pid !== String(pid)) {
+      const v = vista(pid), mio = p.owner === viewer() || v.own;
+      const c = v.card ? D.BYID[v.card] : null;
+      let lider = '';
+      if (v.leader === true) lider = '<span class="pp-lider">♛ Es el líder</span>';
+      else if (v.leader === false && !mio) lider = '<span class="pp-dim">No es el líder</span>';
+      else if (!mio) lider = '<span class="pp-dim">¿Líder? No lo sabes</span>';
+      const fuente = !mio && v.how ? '<span class="pp-dim">Lo sabes por ' + esc(v.how) + '</span>' : (!mio && v.card ? '<span class="pp-dim">Vista en combate</span>' : '');
+      el.innerHTML = (c ? '<img src="' + img(c.id, true) + '" alt="">' : '<div class="pp-dorso">?</div>') +
+        '<div class="pp-txt"><small><span class="bola" style="background:' + colorJ(p.owner) + '"></span>Pieza ' + p.num + ' · ' + esc(game.name(p.owner)) + '</small>' +
+        '<b>' + (c ? esc(c.name) + (v.fake ? ' <span class="pp-dim">(puede ser falsa)</span>' : '') : 'Carta desconocida') + '</b>' +
+        (c ? '<span>' + esc(c.el) + ' · ' + esc(c.rol) + (c.hp != null ? ' · HP ' + c.hp + ' · SPD ' + c.spd : '') + '</span>' : '') +
+        lider + fuente + (p.alive ? '' : '<span class="pp-dim">Caída</span>') + '</div>';
+      el.dataset.pid = pid;
+    }
+    el.hidden = false;
+    const W = el.offsetWidth, H = el.offsetHeight;
+    let lx = x + 18, ly = y + 18;
+    if (lx + W > window.innerWidth - 8) lx = x - W - 18;
+    if (ly + H > window.innerHeight - 8) ly = y - H - 18;
+    el.style.left = Math.max(8, lx) + 'px'; el.style.top = Math.max(8, ly) + 'px';
+  }
+  $('tablero').addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const pe = e.target.closest('[data-pid]'); pistaPieza(pe ? pe.dataset.pid : null, e.clientX, e.clientY);
+  });
+  $('tablero').addEventListener('pointerleave', () => pistaPieza(null));
+  $('p-vista').onclick = () => { S.vista3d = !S.vista3d; guardarAjustes(); dibujarTablero(); };
+  $('p-centrar').onclick = () => { if (b3d) { b3d.setVista(viewer()); } };
+
+  function mover(pid, cell) {
+    const humano = !turnoAjeno();
+    accion({ t: 'mueve', pid: pid, cell: cell });
+    const r = game.move(pid, cell);
+    sel = null;
+    if (humano) tutoEvento('mueve');
+    if (r.type === 'combat') { abrirCombate(r.session); return; }
+    trasAccion(r);
+  }
+
+  function trasAccion(r) {
+    guardarPartida();
+    if (r.type === 'over') { renderPartida(); fin(); return; }
+    if (r.type === 'pending') { renderPartida(); pendiente(); return; }
+    inicioTurno();
+  }
+
+  function pendiente() {
+    const pd = game.s.pending[0];
+    if (!pd) return;
+    if (turnoIA()) { jugarIA(); return; }
+    if (turnoAjeno()) { renderPartida(); return; }
+    if (pd.type === 'flee') {
+      const p = game.piece(pd.piece);
+      modo = { tipo: 'huida', celdas: game.freeSpawns(p.owner), pid: p.id, texto: game.name(p.owner) + ': elige la casilla de aparición a la que vuelve tu pieza ' + p.num + '.' };
+      renderPartida();
+    } else if (pd.type === 'resurrect') {
+      const caidas = game.fallen(pd.player).filter((p) => !p.leader);
+      dialogo('Tu líder ha llegado al centro', '<p>Puedes resucitar una criatura caída (una sola vez por partida). Volverá a tu zona de aparición con toda su vida.</p><div class="rejilla" id="dl-res">' +
+        caidas.map((p) => '<button class="carta-mini" data-res="' + p.id + '"><img src="' + img(p.card, true) + '" alt=""><div class="pie"><b>' + esc(D.BYID[p.card].name) + '</b>Pieza ' + p.num + '</div></button>').join('') + '</div>',
+      [{ t: 'No resucitar ahora', fn: () => resolverPend(null) }], (el) => {
+        el.querySelector('#dl-res').onclick = (e) => {
+          const b = e.target.closest('[data-res]'); if (!b) return;
+          $('dialogo').hidden = true;
+          const p = game.piece(b.dataset.res);
+          modo = { tipo: 'res-casilla', celdas: game.freeSpawns(pd.player), pid: p.id, texto: 'Elige la casilla de aparición donde vuelve ' + D.BYID[p.card].name + ' (pieza ' + p.num + ').' };
+          renderPartida();
+        };
+      });
+    }
+  }
+
+  function resolverPend(v) { accion({ t: 'pend', v: v }); trasAccion(game.resolvePending(v)); }
+  function clickModo(cell, pid) {
+    if (modo.tipo === 'huida' && modo.celdas.includes(cell)) { modo = null; resolverPend(cell); return; }
+    if (modo.tipo === 'res-casilla' && modo.celdas.includes(cell)) { const p = modo.pid; modo = null; resolverPend({ piece: p, cell: cell }); return; }
+    if (modo.tipo === 'revelar' && pid && modo.candidatos.includes(pid)) {
+      const who = modo.pid; modo = null;
+      const r = game.doReveal(who, pid);
+      const p = game.piece(pid);
+      dialogo('Revelación', '<p>La pieza ' + p.num + ' del rival es:</p><img class="carta-grande" src="' + img(p.card) + '" alt="">', [{ t: 'Entendido', primario: true, fn: () => trasAccion(r) }]);
+      return;
+    }
+  }
+
+  function textoEstado() {
+    if (modo) return modo.texto + (modo.tipo === 'revelar' ? '' : '');
+    if (esOnline() && turnoAjeno()) return 'Esperando a que juegue ' + game.name(1 - yoOn()) + '…';
+    return null;
+  }
+
+  function renderPartida(oculto) {
+    if (!game) return;
+    const pl = game.s.players[game.cur];
+    $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span>' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) +
+      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small>turno ' + game.s.turnNo + '</small>';
+    const av = textoEstado();
+    $('p-aviso').hidden = !av;
+    if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
+    const cb = $('p-cancelar'); if (cb) cb.onclick = () => { modo = null; renderPartida(); };
+    renderTablero(oculto);
+    if (oculto) { $('p-ficha').className = 'ficha vacia'; $('p-ficha').innerHTML = ''; $('p-propio').innerHTML = ''; $('p-rival').innerHTML = ''; $('p-log').innerHTML = ''; return; }
+    renderFicha();
+    const yo = S.todo ? game.cur : viewer();
+    $('p-t-propio').textContent = S.todo ? 'Ejército de ' + game.name(yo) : 'Tu ejército';
+    $('p-t-rival').textContent = S.todo ? 'Ejército de ' + game.name(1 - yo) : 'Lo que sabes de ' + game.name(1 - yo);
+    $('p-propio').innerHTML = mini(yo);
+    $('p-rival').innerHTML = mini(1 - yo);
+    const ultimos = game.s.log.slice(-80);
+    let turnoAnt = null;
+    $('p-log').innerHTML = ultimos.map((l) => {
+      const sep = l.n !== turnoAnt && l.n != null ? '<li class="log-turno">Turno ' + l.n + '</li>' : ''; turnoAnt = l.n;
+      const ic = iconoLog(l.t);
+      return sep + '<li class="log-' + ic[1] + (l.c != null ? ' con-casilla' : '') + '"' + (l.c != null ? ' data-foco="' + l.c + '" title="Ver dónde pasó"' : '') + '><span class="log-ic" style="--jc:' + (l.p >= 0 ? colorJ(l.p) : 'var(--linea)') + '">' + ic[0] + '</span><span>' + esc(l.t) + '</span>' + (l.r != null ? '<button class="log-res mini-btn" data-res-cb="' + l.r + '" title="Ver el resumen del combate">Resumen</button>' : '') + '</li>';
+    }).join('');
+    const lg = $('p-log'); lg.scrollTop = lg.scrollHeight;
+    $('p-pasar').hidden = game.s.over || turnoAjeno() || !!modo || game.s.pending.length > 0 || game.anyLegalMove(game.cur);
+  }
+  function mini(owner) {
+    return game.s.pieces.filter((p) => p.owner === owner).map((p) => {
+      const v = vista(p.id);
+      return '<button class="fm' + (p.alive ? '' : ' muerta') + (v.leader ? ' lider' : '') + (sel === p.id ? ' sel' : '') + '" data-sel="' + p.id + '" title="' + esc('Pieza ' + p.num + (v.card ? ': ' + D.BYID[v.card].name : '')) + '">' +
+        (v.card ? '<img src="' + img(v.card, true) + '" alt="">' : '<span class="q">?</span>') + '<span class="num">' + p.num + '</span></button>';
+    }).join('');
+  }
+  // ---------------------------------------------------------------- mano de cartas en abanico
+  function verMano(titulo, cartas) {
+    $('mano-tit').textContent = titulo;
+    const n = cartas.length, mid = (n - 1) / 2;
+    const ancho = Math.min(window.innerWidth - 40, 1300);
+    const cw = Math.max(100, Math.min(190, window.innerHeight * 0.26, window.innerWidth * 0.34));
+    const paso = Math.min(cw * 0.62, (ancho - cw * 2.1) / Math.max(1, n - 1));
+    const ang = Math.min(5.5, 70 / Math.max(1, n));
+    $('mano-cartas').style.setProperty('--cw', cw + 'px');
+    $('mano-cartas').style.setProperty('--zoom', Math.min(2.2, (window.innerHeight * 0.62) / (cw * 1925.3 / 1378.2), (window.innerWidth * 0.92) / cw).toFixed(2));
+    $('mano-cartas').innerHTML = cartas.map((c, k) => {
+      const d = k - mid;
+      return '<div class="naipe' + (c.muerta ? ' muerta' : '') + '" tabindex="0" style="--x:' + (d * paso).toFixed(1) + 'px;--r:' + (d * ang).toFixed(2) + 'deg;--y:' + (Math.abs(d) * Math.abs(d) * 1.1).toFixed(1) + 'px;--i:' + k + ';z-index:' + (k + 1) + '">' +
+        '<img src="' + img(c.card) + '" alt="' + esc(D.BYID[c.card].name) + '" decoding="async" draggable="false">' +
+        (c.num ? '<span class="n">' + c.num + '</span>' : '') + (c.lider ? '<span class="cor">♛</span>' : '') + '</div>';
+    }).join('');
+    manoGeo = { n: n, mid: mid, paso: paso }; manoSel = -1; $('mano-cartas').classList.remove('con-ver');
+    $('mano').hidden = false;
+    const cont = $('mano-cartas');
+    cont.classList.remove('reparte'); void cont.offsetWidth; cont.classList.add('reparte');
+    clearTimeout(verMano.t); verMano.t = setTimeout(() => cont.classList.remove('reparte'), 650 + n * 35);
+  }
+  // La carta que se amplía se decide por la posición horizontal del cursor sobre el abanico (posición de reposo de
+  // cada carta), no por la carta que queda bajo el cursor: así no parpadea cuando la carta ampliada se aparta.
+  let manoGeo = null, manoSel = -1, manoRaf = 0, manoX = 0;
+  function manoElegir(k) {
+    if (k === manoSel) return;
+    const ns = $('mano-cartas').children;
+    if (ns[manoSel]) ns[manoSel].classList.remove('ver');
+    manoSel = k;
+    if (ns[k]) {
+      ns[k].classList.add('ver');
+      const im = ns[k].querySelector('img'); // al ampliarla, la versión nítida
+      if (im && !/_g\.webp$/.test(im.getAttribute('src'))) { const g = new Image(); const u = im.getAttribute('src').replace(/\.webp$/, '_g.webp'); g.onload = () => { im.src = u; }; g.src = u; }
+    }
+    $('mano-cartas').classList.toggle('con-ver', k >= 0);
+  }
+  function manoIndice(x) {
+    const r = $('mano-cartas').getBoundingClientRect();
+    const k = Math.round((x - (r.left + r.width / 2)) / manoGeo.paso + manoGeo.mid);
+    return Math.max(0, Math.min(manoGeo.n - 1, k));
+  }
+  // ¿está el cursor sobre la carta ampliada? (aunque tape la baraja): ahí manda la lupa y no se cambia de carta
+  function manoEnCarta(x, y) {
+    if (!manoGeo || manoSel < 0) return false;
+    const n = $('mano-cartas').children[manoSel]; if (!n) return false;
+    const r = n.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+  window.__manoEnCarta = manoEnCarta;
+  $('mano-cartas').addEventListener('pointermove', (e) => {
+    if (!manoGeo || e.pointerType !== 'mouse') return;
+    if (manoEnCarta(e.clientX, e.clientY)) return;
+    manoX = e.clientX;
+    if (!manoRaf) manoRaf = requestAnimationFrame(() => { manoRaf = 0; manoElegir(manoIndice(manoX)); });
+  });
+  $('mano-cartas').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') manoElegir(-1); });
+  $('mano-cartas').onclick = (e) => {
+    if (!manoGeo || !e.target.closest('.naipe')) { manoElegir(-1); return; }
+    const k = manoIndice(e.clientX);
+    manoElegir(k === manoSel && e.pointerType !== 'mouse' ? -1 : k);
+  };
+  document.addEventListener('keydown', (e) => {
+    if (!manoGeo || $('mano').hidden) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); manoElegir(Math.max(0, Math.min(manoGeo.n - 1, (manoSel < 0 ? Math.round(manoGeo.mid) : manoSel) + (e.key === 'ArrowRight' ? 1 : -1)))); }
+  });
+  $('ej-mano').onclick = () => {
+    const p = EJ.players[EJ.i];
+    const cartas = p.army.map((id, k) => id ? { card: id, num: k + 1, lider: p.leaderNum === k + 1 } : null).filter(Boolean);
+    if (!cartas.length) return;
+    verMano('Ejército de ' + p.name, cartas);
+  };
+  $('mano-cerrar').onclick = () => { $('mano').hidden = true; };
+  $('mano').addEventListener('click', (e) => { if (e.target.id === 'mano') $('mano').hidden = true; });
+  $('p-mano').onclick = () => {
+    const yo = S.todo ? game.cur : viewer();
+    verMano(S.todo ? 'Ejército de ' + game.name(yo) : 'Tu ejército', game.s.pieces.filter((p) => p.owner === yo).sort((a, b) => a.num - b.num).map((p) => ({ card: p.card, num: p.num, muerta: !p.alive, lider: p.leader })));
+  };
+  $('p-propio').onclick = $('p-rival').onclick = (e) => { const b = e.target.closest('[data-sel]'); if (!b) return; sel = b.dataset.sel; renderPartida(); if (game.piece(sel).owner === viewer() && !turnoAjeno()) tutoEvento('sel'); };
+
+  function htmlMovs(c) {
+    return '<ul>' + c.moves.map((m) => {
+      const tags = [];
+      if (m.pw) tags.push((m.hits > 1 ? m.pw + '×' + m.hits : m.pw) + ' PT');
+      if (m.el === 'T') tags.push('de tipo'); else if (m.el === 'C') tags.push('común');
+      if (m.prio) tags.push('prioridad'); if (m.acc < 6) tags.push(m.acc + '/6');
+      return '<li><b>' + esc(m.name) + '</b>' + (tags.length ? ' (' + esc(tags.join(', ')) + ')' : '') + (m.txt ? ': ' + esc(m.txt) : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function renderFicha() {
+    const f = $('p-ficha');
+    if (!sel) { f.className = 'ficha vacia'; f.innerHTML = game.s.over ? '' : 'Pulsa una de tus piezas para ver su carta y moverla. Los puntos verdes son casillas libres y los círculos rojos, combates.'; return; }
+    const p = game.piece(sel); const v = vista(sel);
+    const c = v.card ? D.BYID[v.card] : null;
+    f.className = 'ficha';
+    let h = c ? '<img src="' + img(c.id) + '" alt="Carta de ' + esc(c.name) + '" data-zoom="' + c.id + '">' : '<div class="dorso">' + p.num + '</div>';
+    h += '<div><div class="rol">Pieza ' + p.num + ' de ' + esc(game.name(p.owner)) + (p.alive ? '' : ' · caída') + '</div>';
+    if (c) {
+      h += '<h3>' + esc(c.name) + (v.leader ? ' <span style="color:var(--oro)">♛</span>' : '') + '</h3><div class="rol"><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.el + ' · ' + c.rol) + '</div>';
+      h += '<div class="stats">' + (c.hp == null ? '<span>Copia al rival</span>' : '<span>HP ' + c.hp + '</span><span>SPD ' + c.spd + '</span>') + '</div>';
+      h += '<div class="hab"><b>Habilidad:</b> ' + esc(c.abTxt) + '</div>' + htmlMovs(c);
+      if (!v.own && v.how) h += '<div class="nota">Lo sabes por: ' + esc(v.how) + (v.how === 'combate' ? '' : '') + '</div>';
+    } else {
+      h += '<h3>Carta oculta</h3><div class="nota">' + (v.leader === false ? 'Sabes que no es el líder.' : 'Todavía no sabes qué criatura es.') + '</div>';
+      if (v.leader) h += '<div><b style="color:var(--oro)">♛ Es el líder rival</b></div>';
+    }
+    h += '</div>';
+    const acc = p.owner === game.cur && !game.s.over ? game.boardActions(p.id) : [];
+    if (acc.length) h += '<div class="acciones botones">' + acc.map((a) => '<button data-acc="' + a.sp + '">Usar ' + esc(a.name) + '</button>').join('') + '</div>';
+    f.innerHTML = h;
+  }
+  $('p-ficha').onclick = (e) => {
+    const z = e.target.closest('[data-zoom]'); if (z) { verCarta(z.dataset.zoom); return; }
+    const a = e.target.closest('[data-acc]'); if (!a) return;
+    const p = game.piece(sel);
+    if (a.dataset.acc === 'revelacion') {
+      modo = { tipo: 'revelar', pid: p.id, candidatos: game.revealCandidates(p.owner), texto: 'Revelación: pulsa la pieza enemiga cuya carta quieres ver.' };
+      sel = null; renderPartida();
+    } else if (a.dataset.acc === 'epifania') {
+      dialogo('Epifanía', '<p>Khepri (pieza ' + p.num + ') se sacrificará y verás las cartas de todas las piezas enemigas que tiene al lado. Gasta tu turno.</p>', [
+        { t: 'Cancelar' },
+        { t: 'Sacrificar a Khepri', primario: true, fn: () => {
+          const r = game.doEpifania(p.id); sel = null;
+          const ids = r.revealed || [];
+          dialogo('Epifanía', ids.length ? '<div class="rejilla">' + ids.map((id) => { const q = game.piece(id); return '<div class="carta-mini"><img src="' + img(q.card, true) + '" alt=""><div class="pie"><b>' + esc(D.BYID[q.card].name) + '</b>Pieza ' + q.num + '</div></div>'; }).join('') + '</div>' : '<p>No había piezas enemigas al lado.</p>', [{ t: 'Entendido', primario: true, fn: () => trasAccion(r) }]);
+        } },
+      ]);
+    }
+  };
+  $('p-pasar').onclick = () => { if (turnoAjeno()) return; accion({ t: 'pasa' }); trasAccion(game.pass()); };
+  $('p-menu').onclick = () => { guardarPartida(); if (esOnline()) salirOnline(); refrescarInicio(); mostrar('inicio'); };
+  $('p-abandonar').onclick = () => {
+    if (game.s.over) return;
+    const quien = esOnline() ? yoOn() : esIA() ? 1 - IAJ() : game.cur;
+    dialogo('Abandonar la partida', '<p>' + esc(game.name(quien)) + ' perderá la partida.</p>', [{ t: 'Seguir jugando' }, { t: 'Abandonar', primario: true, fn: () => { accion({ t: 'abandona', j: quien }); game.resign(quien); trasAccion({ type: 'over' }); } }]);
+  };
+
+  function fin() {
+    const o = game.s.over; if (!o) return;
+    if (esOnline()) store.del(KEY_ON); else store.del(KEY_PART);
+    const empate = o.winner === 'draw';
+    const t = empate ? 'Empate' : esIA() ? (o.winner === IAJ() ? 'Gana la máquina' : '¡Has ganado!') : esOnline() ? (o.winner === yoOn() ? '¡Has ganado!' : 'Gana ' + game.name(o.winner)) : '¡Victoria de ' + game.name(o.winner) + '!';
+    const vivos = (i) => game.s.pieces.filter((p) => p.owner === i && p.alive).length;
+    const bajas = (i) => (game.s.kills || []).filter((k) => k.victimOwner === 1 - i).length;
+    const lado = (i) => {
+      const L = game.leaderOf(i), gana = !empate && o.winner === i;
+      return '<div class="vic-lado' + (gana ? ' gana' : ' pierde') + '" style="--jc:' + colorJ(i) + '">' +
+        '<div class="vic-nombre"><span class="bola" style="background:' + colorJ(i) + '"></span>' + esc(game.name(i)) + '</div>' +
+        '<div class="vic-carta"><img src="' + img(L.card) + '" alt="Líder: ' + esc(D.BYID[L.card].name) + '">' + (L.alive ? '' : '<span class="vic-sello">Caído</span>') + '</div>' +
+        '<div class="vic-lider">Líder: <b>' + esc(D.BYID[L.card].name) + '</b> · pieza ' + L.num + '</div>' +
+        '<div class="vic-stats"><span><b>' + vivos(i) + '</b>/16 en pie</span><span><b>' + bajas(i) + '</b> derrotas causadas</span></div></div>';
+    };
+    const cuerpo = '<div class="victoria' + (empate ? ' empate' : '') + '">' + (empate ? '' : '<div class="confeti">' + Array.from({ length: 28 }, (_, k) => '<i style="--x:' + Math.round(Math.random() * 100) + '%;--d:' + (Math.random() * 1.2).toFixed(2) + 's;--c:' + ['#f0b93a', '#e9e4d8', colorJ(o.winner), '#9fd36b'][k % 4] + '"></i>').join('') + '</div>') +
+      '<p class="vic-razon">' + esc(o.reason) + ' · ' + game.s.turnNo + (game.s.turnNo === 1 ? ' turno' : ' turnos') + '</p><div class="vic-lados">' + lado(0) + '<span class="vic-vs">VS</span>' + lado(1) + '</div>' +
+      '<p class="nota">El tablero muestra ahora todas las cartas.</p></div>';
+    dialogo(t, cuerpo, [
+      { t: 'Ver el tablero', fn: () => { sel = null; renderPartida(); } },
+      { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('inicio'); } },
+    ]);
+    renderPartida();
+    $('dialogo').classList.add('es-victoria');
+  }
+
+  // ------------------------------------------------------------------ combate
+  function abrirCombate(s) {
+    sesion = s;
+    $('combate').hidden = false;
+    renderCombate();
+    tutoEvento('combate');
+  }
+  const nombreLado = (i) => game.name(sesion.owner(i));
+
+  // ---------------------------------------------------------------- carta de combate
+  // filas de ataque impresas en la carta (en % de la carta): zona del nombre y la potencia de cada ataque
+  // la carta del juego es la mockup: el diseño de 1500x2000 recortado a x 60,6-1438,8 e y 37-1962,3
+  const MARCO = { x: 60.6, y: 37, w: 1378.2, h: 1925.3 };
+  const pctX = (px) => (px - MARCO.x) / MARCO.w * 100, pctY = (px) => (px - MARCO.y) / MARCO.h * 100;
+  const FILAS = [[81.5, 3.7], [85.3, 3.9]].map(([t, h]) => [pctY(t * 20), h * 20 / MARCO.h * 100]);
+  const COL_ATQ = [pctX(22.0 * 15), 27.5 * 15 / MARCO.w * 100]; // left, width
+  // cartas que imprimen sus ataques en orden inverso al de la ficha
+  const ORDEN_FILAS = { nixie: [1, 0], inti: [1, 0], giru: [1, 0] };
+  const NUM = window.NUMEROS;
+  const imgV = (id) => (NUM.cartas[id] && NUM.cartas[id].hp ? 'img/cartas/' + id + '_v.webp' : imgG(id)); // carta sin los números de HP y SPD
+  const reducido = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cbA = { c: null, n: 0, hp: null, t: null, visto: [null, null] }, filtroMov = null;
+
+  // número dibujado con los glifos de la propia carta
+  function numHtml(cardId, key, val) {
+    const m = NUM.cartas[cardId] && NUM.cartas[cardId][key];
+    if (!m || val == null) return '';
+    let x = m.x0 * 1500 - 4;
+    return String(Math.max(0, Math.round(val))).split('').map((ch) => {
+      const g = NUM.glifos[ch];
+      const h = '<img class="dig" alt="" src="img/digitos/' + ch + '.png" style="left:' + pctX(x).toFixed(3) + '%;top:' + pctY(m.ref * 2000 + g.rel).toFixed(3) + '%;width:' + (g.w / MARCO.w * 100).toFixed(3) + '%;height:' + (g.h / MARCO.h * 100).toFixed(3) + '%">';
+      x += g.w + NUM.hueco;
+      return h;
+    }).join('');
+  }
+  // vida que enseña la carta (con Ocultismo, la de la carta falsa)
+  function hpVisible(i, hp) {
+    const s = sesion, c = s.c, sh = s.shown(i), card = D.BYID[sh.card];
+    const real = c.ok ? c.S[i] : null;
+    const maxhp = real && real.maxhp ? real.maxhp : (card.hp || 0);
+    if (hp == null) hp = maxhp;
+    hp = Math.max(0, hp);
+    return sh.fake ? Math.max(0, (card.hp || 0) - (maxhp - hp)) : hp;
+  }
+  function spdVisible(i) {
+    const s = sesion, sh = s.shown(i), card = D.BYID[sh.card];
+    if (sh.fake || !s.st || !s.c.ok) return card.spd;
+    return s.st[1 + i][IDX.SPD];
+  }
+  function pintarHp(i, hp) {
+    const el = $('cb-hp' + i); if (!el) return;
+    const id = sesion.shown(i).card;
+    if (NUM.cartas[id] && NUM.cartas[id].hp) el.innerHTML = numHtml(id, 'hp', hpVisible(i, hp));
+    else el.innerHTML = '<span class="hp-ficha">HP ' + hpVisible(i, hp) + '</span>';
+  }
+
+  // opciones de la pregunta actual que corresponden al ataque mi de la carta
+  function opsDeMov(q, mi) {
+    return q.options.map((o, k) => ({ o: o, k: k })).filter((x) => x.o.o && (x.o.o[0] === mi || (x.o.o[0] === 'fire' && mi === 0)));
+  }
+  function zonasActivas(i, q, animando) {
+    const s = sesion, c = s.c;
+    if (animando || !q || q.type !== 'choose' || q.who !== i || !c.ok) return false;
+    if (controlador(s.owner(i)) !== 'local') return false;
+    const sh = s.shown(i);
+    return !sh.fake && !c.S[i].transformed && sh.card === s.pieces[i].card;
+  }
+  // por qué no se puede usar un ataque ahora
+  function motivoNo(i, mi, q) {
+    const c = sesion.c, st = sesion.st, me = st[1 + i], op = st[2 - i], X = c.S[i], Y = c.S[1 - i], m = X.moves[mi];
+    if (q.options.some((o) => o.forced)) return 'Rebobinar obliga a ' + X.name + ' a repetir su último ataque.';
+    if (me[IDX.CHG]) return X.name + ' está cargando un ataque y este turno tiene que lanzarlo.';
+    if (q.mode === 'fprio' || q.mode === 'jump') {
+      if (!m.prio) return 'En este momento solo puedes adelantarte con un ataque con prioridad, y ' + m.name + ' no la tiene. Si no quieres adelantarte, pulsa «' + (q.mode === 'fprio' ? 'No usar prioridad' : 'Esperar') + '».';
+      if (Y.ab === 'ignore_prio') return Y.name + ' anula la prioridad de tus ataques.';
+    }
+    if (me[IDX.ECK] === mi && me[IDX.ECF] === 0 && me[IDX.ECT] > 0) return 'Eclipse ha bloqueado ' + m.name + ' durante este turno.';
+    if (mi === 0 && (me[IDX.NM1] & 1)) return m.name + ' está bloqueado este turno.';
+    if ((me[IDX.NOA] & 1) && m.kind === 'atk') return X.name + ' no puede atacar este turno.';
+    if (m.uses !== null && !m.game && me[IDX.U0 + mi] >= m.uses) return 'Ya has gastado ' + (m.uses === 1 ? 'el único uso' : 'los ' + m.uses + ' usos') + ' de ' + m.name + '.';
+    if (m.kind === 'heal' && Y.ab === 'heal_block' && me[IDX.HP] > op[IDX.HP]) return Y.name + ' no te deja curarte mientras tengas más vida que él.';
+    if (m.kind === 'flee') return Y.ab === 'no_escape' ? Y.name + ' no deja huir del combate.' : 'No tienes ninguna casilla de aparición libre a la que huir.';
+    if ((m.sp === 'dilema' || m.sp === 'ppt') && Y.el0 !== X.el0 && Y.el0 !== D.BEATS[X.el0]) return m.name + ' solo funciona contra criaturas de tipo ' + X.el0 + ' o ' + D.BEATS[X.el0] + '.';
+    if (m.sp === 'dilema' || m.sp === 'ppt') return m.name + ' no se puede usar contra el líder.';
+    if (m.kind === 'board' || m.kind === 'sacrifice') return m.name + ' no se puede usar en esta situación.';
+    return m.name + ' no se puede usar ahora.';
+  }
+  // aviso si el ataque no le hará nada al rival (sin revelar nada que no se vea)
+  function sinEfecto(i, mi) {
+    const s = sesion, c = s.c, st = s.st, X = c.S[i], Y = c.S[1 - i], m = X.moves[mi];
+    if (s.shown(1 - i).fake) return null;
+    const el = c.elemOf(i, m);
+    if ((m.kind === 'atk' || m.kind === 'charge' || m.kind === 'status') && m.sp !== 'refraccion' && c.immune([st[1], st[2]], 1 - i, el) && !(m.kind !== 'status' && X.ab === 'break_imm'))
+      return Y.name + ' es inmune a los ataques de tipo ' + el + ': ' + m.name + ' no le hará nada.';
+    if (m.prio && Y.ab === 'prio_immune' && (m.kind === 'atk' || m.kind === 'status')) return Y.name + ' es inmune a los ataques con prioridad: ' + m.name + ' no le hará nada.';
+    if (m.kind === 'status' && Y.ab === 'status_immune' && m.sp !== 'refraccion') return Y.name + ' es inmune a los movimientos de estado: ' + m.name + ' no le hará nada.';
+    if (m.sp === 'simbiosis' && st[1 + i][IDX.HP] < X.maxhp) return 'Simbiosis falla si ' + X.name + ' no tiene toda la vida.';
+    return null;
+  }
+  function zonasHtml(i, q, src) {
+    const s = sesion, real = s.c.S[i];
+    const orden = ORDEN_FILAS[s.pieces[i].card] || [0, 1];
+    const fx = COL_ATQ[0] / 100, fw = COL_ATQ[1] / 100;
+    return orden.map((mi, fila) => {
+      const m = real.moves[mi]; if (!m) return '';
+      const ok = opsDeMov(q, mi).length > 0;
+      const fy = FILAS[fila][0] / 100, fh = FILAS[fila][1] / 100;
+      const bg = 'background-image:url(' + src + ');background-size:' + (100 / fw).toFixed(2) + '% ' + (100 / fh).toFixed(2) + '%;background-position:' + (fx / (1 - fw) * 100).toFixed(3) + '% ' + (fy / (1 - fh) * 100).toFixed(3) + '%';
+      return '<button class="zona-mov' + (ok ? '' : ' no') + (filtroMov === mi ? ' activa' : '') + '" data-mi="' + mi + '" style="left:' + COL_ATQ[0].toFixed(3) + '%;width:' + COL_ATQ[1].toFixed(3) + '%;top:' + FILAS[fila][0].toFixed(3) + '%;height:' + FILAS[fila][1].toFixed(3) + '%" aria-label="' + esc(m.name + (ok ? '' : ' (no disponible)')) + '"><span class="pop" style="' + bg + '"></span></button>';
+    }).join('');
+  }
+
+  function cartaHtml(i, zonas, q, grande) {
+    const s = sesion, sh = s.shown(i), card = D.BYID[sh.card];
+    const src = imgV(card.id);
+    let h = '<div class="carta-cb' + (zonas ? ' elige' : '') + (grande ? ' grande' : '') + '"' + (grande ? '' : ' id="cb-carta' + i + '"') + '>';
+    h += '<img class="arte" src="' + src + '" alt="Carta de ' + esc(card.name) + '"' + (grande ? '' : (zonas ? ' data-grande="' + i + '"' : ' data-zoom="' + card.id + '"')) + '>';
+    if (s.c.ok) {
+      h += '<span class="num num-hp"' + (grande ? '' : ' id="cb-hp' + i + '"') + '>' + (NUM.cartas[card.id] && NUM.cartas[card.id].hp ? numHtml(card.id, 'hp', hpVisible(i, cbA.hp ? cbA.hp[i] : null)) : '<span class="hp-ficha">HP ' + hpVisible(i, cbA.hp ? cbA.hp[i] : null) + '</span>') + '</span>';
+      h += '<span class="num"' + (grande ? '' : ' id="cb-spd' + i + '"') + '>' + numHtml(card.id, 'spd', spdVisible(i)) + '</span>';
+    }
+    if (zonas) h += zonasHtml(i, q, src);
+    return h + '</div>';
+  }
+
+  function ladoHtml(i, animando) {
+    const s = sesion, p = s.pieces[i], c = s.c;
+    const sh = s.shown(i);
+    const real = c.ok ? c.S[i] : null;
+    const v = s.st ? s.st[1 + i] : null;
+    const q = s.prompt();
+    const cayo = !animando && s.lastCode && ((s.lastCode === 'A' && i === 1) || (s.lastCode === 'B' && i === 0) || s.lastCode === 'D');
+    const zonas = zonasActivas(i, q, animando);
+    let h = '<div class="quien"><span class="bola" style="background:' + colorJ(p.owner) + '"></span>' + esc(nombreLado(i)) + ' · pieza ' + p.num + (p.leader ? ' <span style="color:var(--oro)">♛ líder</span>' : '') + '<span class="papel">' + (i === 0 ? 'ataca' : 'defiende') + '</span></div>';
+    h += cartaHtml(i, zonas, q);
+    const chips = [];
+    if (v && real && !sh.fake) {
+      const el = D.ELEMS[v[IDX.EL]];
+      if (el !== real.el0) chips.push('<span class="chip"><span class="el-chip" style="background:' + elColor(el) + '"></span>Ahora es ' + esc(el) + '</span>');
+      if (v[IDX.IMM] > 0) chips.push('<span class="chip mal">Inmovilizado</span>');
+      if (v[IDX.ACC] < 6) chips.push('<span class="chip mal">Precisión ' + v[IDX.ACC] + '/6</span>');
+      if (v[IDX.CHG]) chips.push('<span class="chip bien">Cargando</span>');
+      if ((v[IDX.NM1] & 3)) chips.push('<span class="chip mal">Ataque 1 bloqueado</span>');
+      if ((v[IDX.NOA] & 3)) chips.push('<span class="chip mal">No puede atacar</span>');
+      if (v[IDX.ECK] >= 0) chips.push('<span class="chip mal">Eclipse: ' + esc((real.moves[v[IDX.ECK]] || {}).name || '') + '</span>');
+      if (v[IDX.SH]) chips.push('<span class="chip bien">Refracción</span>');
+      if (v[IDX.FURY]) chips.push('<span class="chip bien">Furia +' + 40 * v[IDX.FURY] + '</span>');
+      if (v[IDX.HN]) chips.push('<span class="chip mal">Próximo ataque a la mitad</span>');
+      const base = D.BYID[p.card];
+      if (real.transformed) chips.push('<span class="chip">Transformado en ' + esc(real.copiedFrom) + '</span>');
+      else if (!real.ab && base.ab) chips.push('<span class="chip mal">Habilidad anulada</span>');
+      else if (real.ab && real.ab !== base.ab) { const src = D.CHARS.find((x) => x.ab === real.ab); chips.push('<span class="chip">Copia: ' + esc(src ? src.abTxt : real.ab) + '</span>'); }
+    }
+    h += '<div class="chips">' + chips.join('') + '</div>';
+    const el = $('cb-l' + i);
+    const volteo = cbA.visto[i] !== null && cbA.visto[i] !== sh.card; // Ocultismo: se revela la carta real
+    cbA.visto[i] = sh.card;
+    el.className = 'cb-lado lado' + i + (cayo ? ' cayo' : '') + (zonas ? ' decide' : '') + (volteo ? ' volteo' : '');
+    el.innerHTML = h;
+  }
+
+  const lineaLog = (l) => '<li class="' + esc(l.c) + '">' + esc(l.t) + '</li>';
+  const cabecera = (s) => (s.history.length ? 'Combate · relevo ' + s.history.length : 'Combate') + (s.st ? ' · ronda ' + s.st[0] : '');
+
+  function renderCombate() {
+    const s = sesion;
+    clearTimeout(cbA.t);
+    if (cbA.c !== s.c) {
+      const nuevo = !cbA.c || !s.history.length;
+      cbA = { c: s.c, n: 0, hp: s.hp0 ? s.hp0.slice() : null, t: null, visto: [null, null] };
+      filtroMov = null;
+      if (!reducido()) entrada(nuevo);
+    }
+    if (cbA.n < s.c.log.length && !reducido()) { reproducir(); return; }
+    cbA.n = s.c.log.length;
+    cbA.hp = s.st ? [s.st[1][IDX.HP], s.st[2][IDX.HP]] : null;
+    pintarCombate();
+  }
+
+  // entrada del combate: las cartas llegan volando y se dan la vuelta
+  function entrada(completa) {
+    const caja = $('combate').querySelector('.cb-caja');
+    caja.classList.remove('entra'); void caja.offsetWidth; caja.classList.add('entra');
+    clearTimeout(entrada.t); entrada.t = setTimeout(() => caja.classList.remove('entra'), 900);
+    if (completa) {
+      const vs = document.createElement('div'); vs.className = 'vs'; vs.textContent = 'VS';
+      caja.appendChild(vs); setTimeout(() => vs.remove(), 1500);
+    }
+  }
+  // texto grande sobre una carta (o en el centro)
+  function sello(dest, txt, cls) {
+    const n = document.createElement('span');
+    n.className = 'sello ' + (cls || '');
+    n.textContent = txt;
+    (dest || $('combate').querySelector('.cb-caja')).appendChild(n);
+    setTimeout(() => n.remove(), 1400);
+  }
+  function quienEs(texto) {
+    const c = sesion.c; if (!c.ok) return -1;
+    const a = texto.startsWith(c.S[0].name + ' '), b = texto.startsWith(c.S[1].name + ' ');
+    return a && !b ? 0 : b && !a ? 1 : -1;
+  }
+  function contar(i, de, a) {
+    const pasos = Math.min(14, Math.abs(a - de)); let k = 0;
+    const id = setInterval(() => { k++; pintarHp(i, Math.round(de + (a - de) * (k / pasos))); if (k >= pasos) clearInterval(id); }, 38);
+  }
+
+  // reproduce, paso a paso, lo que ha pasado desde la última vez
+  function reproducir() {
+    const s = sesion, lg = s.c.log;
+    ladoHtml(0, true); ladoHtml(1, true);
+    $('cb-ronda').textContent = cabecera(s);
+    $('cb-pregunta').innerHTML = '<button id="cb-saltar" class="saltar">Saltar animación ›</button>';
+    $('cb-saltar').onclick = () => { cbA.n = lg.length; renderCombate(); };
+    $('cb-log').innerHTML = lg.slice(0, cbA.n).map(lineaLog).join('');
+    let ultimo = -1;
+    const paso = () => {
+      if (sesion !== s || cbA.c !== s.c) return;
+      if (cbA.n >= lg.length) { renderCombate(); return; }
+      const e = lg[cbA.n++];
+      $('cb-log').insertAdjacentHTML('beforeend', lineaLog(e));
+      $('cb-log').scrollTop = $('cb-log').scrollHeight;
+      let espera = 260;
+      const w = quienEs(e.t);
+      if (e.c === 'round') { sello(null, e.t.toUpperCase(), 'ronda'); espera = 700; }
+      else if (e.c === 'mv' && w >= 0) {
+        ultimo = w;
+        const carta = $('cb-carta' + w);
+        if (carta) { carta.classList.remove('embiste'); void carta.offsetWidth; carta.classList.add('embiste'); }
+        espera = 420;
+      } else if (e.c === 'imm') { const d = w >= 0 ? w : 1 - ultimo; if (d >= 0 && d <= 1) sello($('cb-carta' + d), 'INMUNE', 'inmune'); espera = 650; }
+      else if (e.c === 'miss') { const d = ultimo >= 0 ? 1 - ultimo : -1; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); espera = 650; }
+      if (e.hp && cbA.hp) {
+        [0, 1].forEach((i) => {
+          const d = e.hp[i] - cbA.hp[i];
+          if (!d) return;
+          const antes = cbA.hp[i]; cbA.hp[i] = e.hp[i];
+          contar(i, antes, e.hp[i]);
+          const carta = $('cb-carta' + i);
+          if (carta) {
+            sello(carta, (d > 0 ? '+' : '−') + Math.abs(d), d > 0 ? 'cura' : 'dano');
+            if (d < 0) { carta.classList.remove('golpeada'); void carta.offsetWidth; carta.classList.add('golpeada'); }
+          }
+          espera = 900;
+        });
+        if (espera === 900 && [0, 1].some((i) => e.hp[i] <= 0 && cbA.hp[i] <= 0)) { /* el KO llega en su propia línea */ }
+      }
+      if (e.c === 'ko') {
+        const d = w >= 0 ? w : -1;
+        if (d >= 0) { const carta = $('cb-carta' + d); if (carta) { carta.classList.add('derribada'); sello(carta, 'K.O.', 'ko'); } }
+        espera = 1000;
+      }
+      cbA.t = setTimeout(paso, espera);
+    };
+    cbA.t = setTimeout(paso, cbA.n === 0 ? 1150 : 150);
+  }
+
+  // ---------------------------------------------------------------- resumen del combate
+  function resumenCombate(s, titulo, code) {
+    const logs = s.history.map((h) => h.log).concat([s.c.log]);
+    const st = [0, 1].map(() => ({ dano: 0, cura: 0, ataques: 0, fallos: 0, inmune: 0 }));
+    let prev = null, ultimo = -1;
+    const nombres = [0, 1].map((i) => (s.c.ok ? s.c.S[i].name : ''));
+    logs.forEach((lg) => {
+      prev = null;
+      lg.forEach((e) => {
+        if (e.c === 'mv') { const i = nombres.findIndex((n) => n && e.t.indexOf(n + ' ') === 0); if (i >= 0) { st[i].ataques++; ultimo = i; } }
+        if (e.c === 'miss' && ultimo >= 0) st[ultimo].fallos++;
+        if (e.c === 'imm' && ultimo >= 0) st[ultimo].inmune++;
+        if (e.hp && prev) [0, 1].forEach((i) => { const d = prev[i] - e.hp[i]; if (d > 0) st[i].dano += d; else if (d < 0) st[i].cura -= d; });
+        if (e.hp) prev = e.hp;
+      });
+    });
+    const lados = [0, 1].map((i) => {
+      const sh = s.shown(i), c = D.BYID[sh.card], o = s.owner(i);
+      const hpFin = s.st ? Math.max(0, s.st[1 + i][IDX.HP]) : null;
+      const cae = code === 'D' || (code === 'A' && i === 1) || (code === 'B' && i === 0);
+      return { card: c.id, nombre: c.name, owner: o, jugador: game.name(o), recibido: st[i].dano, causado: st[1 - i].dano, curado: st[i].cura, ataques: st[i].ataques, fallos: st[i].fallos, inmune: st[i].inmune, hp: hpFin, cae: cae, huye: (code === 'EA' && i === 0) || (code === 'EB' && i === 1) };
+    });
+    return { titulo: titulo, rondas: s.st ? s.st[0] : 0, relevos: s.history.length, lados: lados, turno: game.s.turnNo };
+  }
+  function htmlResumen(r, conVivos) {
+    const lado = (l) => '<div class="rs-lado' + (l.cae ? ' cae' : '') + '"><div class="rs-cab"><img src="' + img(l.card, true) + '" alt=""><div><b>' + esc(l.nombre) + '</b><small><span class="bola" style="background:' + colorJ(l.owner) + '"></span>' + esc(l.jugador) + '</small>' +
+      '<span class="rs-estado">' + (l.cae ? 'Cae' : l.huye ? 'Huye' : 'Sigue en pie' + (l.hp != null ? ' · ' + l.hp + ' HP' : '')) + '</span></div></div>' +
+      '<dl><dt>Daño causado</dt><dd>' + l.causado + '</dd><dt>Daño recibido</dt><dd>' + l.recibido + '</dd>' + (l.curado ? '<dt>Curación</dt><dd>' + l.curado + '</dd>' : '') +
+      '<dt>Ataques</dt><dd>' + l.ataques + (l.fallos || l.inmune ? ' <small>(' + [l.fallos ? l.fallos + (l.fallos === 1 ? ' fallado' : ' fallados') : '', l.inmune ? l.inmune + ' sin efecto' : ''].filter(Boolean).join(', ') + ')</small>' : '') + '</dd></dl></div>';
+    return '<div class="resumen"><div class="rs-meta">' + r.rondas + (r.rondas === 1 ? ' ronda' : ' rondas') + (r.relevos ? ' · ' + r.relevos + ' relevo(s)' : '') + '</div><div class="rs-lados">' + lado(r.lados[0]) + lado(r.lados[1]) + '</div>' +
+      (conVivos && r.vivos ? '<div class="rs-vivos">Tras el combate: ' + [0, 1].map((o) => '<span><span class="bola" style="background:' + colorJ(o) + '"></span>' + esc(game.name(o)) + ' <b>' + r.vivos[o] + '</b>/16</span>').join('') + '</div>' : '') + '</div>';
+  }
+  function verResumen(k) {
+    const r = game.s.combates && game.s.combates[k]; if (!r) return;
+    dialogo('Combate del turno ' + r.turno + ': ' + r.titulo, htmlResumen(r, true), [{ t: 'Cerrar', primario: true }]);
+  }
+
+  function pintarCombate() {
+    const s = sesion;
+    ladoHtml(0); ladoHtml(1);
+    $('cb-ronda').textContent = cabecera(s);
+    const q = s.prompt();
+    const pq = $('cb-pregunta');
+    if (!q) { pq.innerHTML = ''; }
+    else if (q.type === 'end') {
+      const t = tituloFin(s, q);
+      const res = q.swap ? null : resumenCombate(s, t, s.lastCode);
+      // online, continúa quien tiene el turno (el atacante); el otro lo espera
+      const espera = esOnline() && controlador(game.cur) !== 'local';
+      pq.innerHTML = '<div class="resultado">' + esc(t) + '</div>' + (res ? htmlResumen(res) : '') +
+        (espera ? '<div class="texto piensa">Esperando a que ' + esc(game.name(game.cur)) + ' continúe<span class="puntos"><i></i><i></i><i></i></span></div>' : '<button class="primario" id="cb-seguir">Continuar</button>');
+      if (!espera) $('cb-seguir').onclick = () => { accion({ t: 'fin' }); seguirCombate(s, res); };
+    } else {
+      const who = q.who, own = s.owner(who);
+      const nombre = game.name(own), criatura = s.c.ok ? s.c.S[who].name : D.BYID[s.pieces[who].card].name;
+      if (controlador(own) !== 'local') {
+        // decide la máquina o el rival online: se muestra que piensa
+        pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(esIA() ? nombreIA() : nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto piensa">' + (q.secret && esOnline() ? 'Elige en secreto' : 'Pensando') + '<span class="puntos"><i></i><i></i><i></i></span></div>';
+        if (esIA() && !q._ia) {
+          q._ia = true;
+          setTimeout(() => { if (sesion !== s || s.prompt() !== q) return; responder(window.IA.responderCombate(s, game.s.ia.nivel)); }, q.secret ? 350 : 950);
+        }
+        $('cb-log').innerHTML = s.c.log.map(lineaLog).join('');
+        $('cb-log').scrollTop = $('cb-log').scrollHeight;
+        return;
+      }
+      if (q.secret && usaPase() && !q._visto) {
+        pq.innerHTML = '';
+        pase('Elección secreta de ' + nombre, 'Pasa el dispositivo a ' + nombre + ' (' + criatura + '). El otro jugador no debe mirar.', 'Combate', () => { q._visto = true; renderCombate(); });
+        return;
+      }
+      const zonas = zonasActivas(who, q, false);
+      let ops;
+      if (q.type === 'target') {
+        ops = q.candidates.map((pid) => {
+          const p = game.piece(pid); const vv = game.view(own, pid); const cc = vv.card ? D.BYID[vv.card] : null;
+          return { label: 'Pieza ' + p.num + (cc ? ': ' + cc.name : ''), tags: vv.leader ? ['líder'] : [], k: pid };
+        });
+      } else if (q.type === 'mini' || q.type === 'alux') ops = q.options.map((o) => (typeof o === 'string' ? { label: o, tags: [] } : o));
+      else ops = q.options;
+      let lista = ops.map((o, k) => ({ o: o, k: k }));
+      let texto = q.text || '';
+      if (zonas) {
+        // los ataques se eligen en la carta; aquí solo quedan las otras opciones (esperar, no usar prioridad…)
+        if (filtroMov !== null) { lista = opsDeMov(q, filtroMov); texto = 'Elige qué ataque del rival bloqueas.'; }
+        else {
+          lista = lista.filter((x) => !x.o.o || x.o.o[0] === 'pass');
+          texto += (texto ? ' ' : '') + 'Pulsa el nombre del ataque en la carta.';
+        }
+      }
+      pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto">' + esc(texto) + '</div><div class="aviso-mov" id="cb-aviso" hidden></div>' +
+        lista.map(({ o, k }) => '<button class="op' + (o.o === null ? ' no' : '') + '" data-op="' + k + '"><span>' + esc(o.label) + (o.forced ? ' (obligado por Rebobinar)' : '') + '</span>' +
+          ((o.tags && o.tags.length) ? '<span class="tags">' + o.tags.map((t) => '<span>' + esc(t) + '</span>').join('') + '</span>' : '') + (o.txt ? '<small>' + esc(o.txt) + '</small>' : '') + '</button>').join('') +
+        (zonas && filtroMov !== null ? '<button class="op no" id="cb-volver"><span>Volver</span></button>' : '');
+      const vb = $('cb-volver'); if (vb) vb.onclick = (e) => { e.stopPropagation(); filtroMov = null; pintarCombate(); };
+      pq.onclick = (e) => {
+        const b = e.target.closest('[data-op]'); if (!b) return;
+        const k = +b.dataset.op;
+        pq.onclick = null;
+        responder(q.type === 'target' ? ops[k].k : k);
+      };
+    }
+    $('cb-log').innerHTML = s.c.log.map(lineaLog).join('');
+    $('cb-log').scrollTop = $('cb-log').scrollHeight;
+  }
+
+  function tituloFin(s, q) {
+    const code = s.lastCode;
+    if (q.swap) return 'Entra un nuevo combatiente';
+    if (code === 'A' || code === 'B') { const w = code === 'A' ? 0 : 1; return '¡Gana ' + (s.c.ok ? s.c.S[w].name : D.BYID[s.pieces[w].card].name) + '!'; }
+    if (code === 'D') return 'Caen los dos';
+    if (code === 'EA' || code === 'EB') return 'Huida';
+    return 'Combate nulo';
+  }
+  // cierra el final de un combate (o da paso al siguiente combatiente). Devuelve el resultado de la partida si terminó.
+  function cerrarCombate(s, res) {
+    s.answer(0);
+    if (!s.result) return null;
+    $('combate').hidden = true; const r = game.applyCombat(s); sesion = null;
+    if (res) { // se guarda para volver a verlo desde el registro
+      res.vivos = [0, 1].map((o) => game.s.pieces.filter((p) => p.owner === o && p.alive).length);
+      game.s.combates = game.s.combates || []; game.s.combates.push(res);
+      for (let k = game.s.log.length - 1; k >= 0; k--) if (/ataca/.test(game.s.log[k].t)) { game.s.log[k].r = game.s.combates.length - 1; break; }
+    }
+    return r;
+  }
+  function seguirCombate(s, res) {
+    const r = cerrarCombate(s, res);
+    if (r) { trasAccion(r); tutoEvento('fin-combate'); }
+    else renderCombate();
+    return r;
+  }
+  function responder(v) { accion({ t: 'resp', v: v }); filtroMov = null; sesion.answer(v); renderCombate(); }
+
+  function avisoMov(txt) {
+    const a = $('cb-aviso');
+    if (a) { a.textContent = txt; a.hidden = false; a.classList.remove('salta'); void a.offsetWidth; a.classList.add('salta'); }
+  }
+  // pulsar un ataque en la carta
+  function elegirMov(mi, enDialogo) {
+    const q = sesion && sesion.prompt(); if (!q || q.type !== 'choose') return;
+    const who = q.who;
+    const ops = opsDeMov(q, mi);
+    const cerrar = () => { if (enDialogo) $('dialogo').hidden = true; };
+    if (!ops.length) {
+      const t = motivoNo(who, mi, q);
+      if (enDialogo) { const a = document.querySelector('#dl-cuerpo .aviso-mov'); if (a) { a.textContent = t; a.hidden = false; a.classList.remove('salta'); void a.offsetWidth; a.classList.add('salta'); } }
+      else avisoMov(t);
+      return;
+    }
+    const seguir = () => { cerrar(); if (ops.length === 1) responder(ops[0].k); else { filtroMov = mi; pintarCombate(); } };
+    const aviso = ops[0].o.forced ? null : sinEfecto(who, mi);
+    if (aviso) {
+      const otro = sesion.c.S[who].moves[1 - mi];
+      const hayOtro = otro && opsDeMov(q, 1 - mi).length;
+      dialogo('¿Seguro?', '<p>' + esc(aviso) + '</p>', [
+        { t: 'Usarlo igualmente', fn: seguir },
+        { t: hayOtro ? 'Elegir otro ataque' : 'Volver', primario: true },
+      ]);
+      return;
+    }
+    seguir();
+  }
+  // carta en grande para elegir con comodidad en pantallas pequeñas
+  function elegirEnGrande(i) {
+    const q = sesion.prompt(); const card = D.BYID[sesion.shown(i).card];
+    dialogo('Elige el ataque de ' + card.name, cartaHtml(i, true, q, true) + '<div class="aviso-mov" hidden></div>', [{ t: 'Cerrar' }], (el) => {
+      el.querySelector('.carta-cb').onclick = (e) => { const z = e.target.closest('[data-mi]'); if (z) elegirMov(+z.dataset.mi, true); };
+    });
+  }
+  $('combate').addEventListener('click', (e) => {
+    const zm = e.target.closest('[data-mi]');
+    if (zm) {
+      // en pantallas estrechas la carta es pequeña: se abre en grande para elegir con el dedo
+      const carta = zm.closest('.carta-cb');
+      if (carta && carta.clientWidth < 260) { elegirEnGrande(+carta.id.slice(-1)); return; }
+      elegirMov(+zm.dataset.mi);
+      return;
+    }
+    const g = e.target.closest('[data-grande]'); if (g) { if (g.clientWidth < 260) elegirEnGrande(+g.dataset.grande); return; }
+    const z = e.target.closest('[data-zoom]'); if (z) verCarta(z.dataset.zoom);
+  });
+
+  // ------------------------------------------------------------------ lupa para la letra pequeña de las cartas
+  // con ratón: al pasar por encima de una carta; con el dedo: deslizando sobre la carta ampliada
+  (function lupa() {
+    const L = document.createElement('div'); L.className = 'lupa-carta'; L.hidden = true; document.body.appendChild(L);
+    const SEL = '.carta-cb .arte, .carta-grande, .naipe.ver img, .ficha img';
+    const fuente = (el) => el.getAttribute('src').replace(/(_v|_g|_m)?\.webp$/, '_g.webp');
+    let actual = null;
+    function mover(el, x, y, dedo) {
+      const r = el.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) { ocultar(); return; }
+      const Z = r.width < 200 ? 3.2 : r.width < 380 ? 2.6 : 2.1;
+      const T = Math.round(Math.min(window.innerWidth * 0.46, dedo ? 190 : 240));
+      if (actual !== el) { L.style.backgroundImage = 'url(' + fuente(el) + ')'; actual = el; }
+      L.style.width = L.style.height = T + 'px';
+      L.style.backgroundSize = (r.width * Z) + 'px ' + (r.height * Z) + 'px';
+      L.style.backgroundPosition = (T / 2 - (x - r.left) * Z) + 'px ' + (T / 2 - (y - r.top) * Z) + 'px';
+      // con el dedo, la lupa va por encima del dedo para que no lo tape
+      let lx = x - T / 2, ly = dedo ? y - T - 40 : y - T / 2;
+      if (ly < 4) ly = y + 40;
+      L.style.left = Math.max(4, Math.min(window.innerWidth - T - 4, lx)) + 'px'; L.style.top = ly + 'px';
+      L.hidden = false;
+    }
+    function ocultar() { L.hidden = true; actual = null; }
+    const ratonFino = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') {
+        if (!ratonFino) return;
+        let el = e.target.closest && e.target.closest(SEL);
+        // en la mano, la lupa solo sobre la carta ampliada (también donde tapa la baraja)
+        if (el && el.closest('.naipe')) el = window.__manoEnCarta(e.clientX, e.clientY) ? $('mano-cartas').querySelector('.naipe.ver img') : null;
+        else if (!el && e.target.closest && e.target.closest('#mano-cartas') && window.__manoEnCarta(e.clientX, e.clientY)) el = $('mano-cartas').querySelector('.naipe.ver img');
+        // encima de un ataque o de un número la lupa sigue funcionando: usa la carta de debajo
+        if (!el && e.target.closest) { const cb = e.target.closest('.carta-cb'); if (cb) el = cb.querySelector('.arte'); }
+        if (el) mover(el, e.clientX, e.clientY, false); else if (!L.hidden) ocultar();
+      } else if (actual) mover(actual, e.clientX, e.clientY, true);
+    }, { passive: true });
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const el = e.target.closest && e.target.closest('.carta-grande');
+      if (el) mover(el, e.clientX, e.clientY, true);
+    });
+    ['pointerup', 'pointercancel', 'scroll'].forEach((t) => document.addEventListener(t, (e) => { if (t === 'scroll' || e.pointerType !== 'mouse') ocultar(); }, true));
+    document.addEventListener('pointerleave', ocultar);
+  })();
+
+  // acceso para pruebas automáticas
+  window.__jdm = { get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), ritmo: RITMO, get on() { return ON; } };
+
+
+  // ------------------------------------------------------------------ partidas online (salas con código)
+  // Las dos partes aplican la misma lista de acciones con la misma semilla. Cada uno solo escribe sus propias decisiones.
+  let ON = null; // { code, asiento, meta, asientos, n (acciones aplicadas), recibidas {n: acción}, mias {n: texto}, ocupado, rival }
+  const OL = window.ONLINE;
+  function accion(a) {
+    if (!esOnline() || ON.remoto) return;
+    const n = ++ON.n;
+    ON.mias[n] = JSON.stringify(a);
+    OL.enviar(ON.code, n, a).catch(() => {
+      // un reintento; si vuelve a fallar, se avisa
+      OL.enviar(ON.code, n, a).catch(() => toast('No se pudo enviar tu jugada. Comprueba la conexión y vuelve a la sala desde el inicio.'));
+    });
+  }
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  // ¿puede el rival hacer ahora esta acción?
+  function accionValida(a) {
+    if (!game || game.s.over) return false;
+    const rival = 1 - yoOn();
+    if (a.t === 'abandona') return a.j === rival;
+    if (a.t === 'resp') { const q = sesion && sesion.prompt(); return !!q && q.type !== 'end' && sesion.owner(q.who) === rival; }
+    if (a.t === 'fin') { const q = sesion && sesion.prompt(); return !!q && q.type === 'end' && game.cur === rival; }
+    if (sesion) return false;
+    if (a.t === 'pend') return game.s.pending.length > 0 && quienDecide() === rival;
+    if (a.t === 'mueve' || a.t === 'pasa') return !game.s.pending.length && game.cur === rival;
+    return false;
+  }
+  // aplica una acción sin pantalla (para ponerse al día al volver a la sala)
+  function aplicarSil(a) {
+    if (a.t === 'mueve') { const r = game.move(a.pid, a.cell); if (r.type === 'combat') sesion = r.session; }
+    else if (a.t === 'resp') sesion.answer(a.v);
+    else if (a.t === 'fin') { const q = sesion.prompt(); const res = q.swap ? null : resumenCombate(sesion, tituloFin(sesion, q), sesion.lastCode); cerrarCombate(sesion, res); }
+    else if (a.t === 'pend') game.resolvePending(a.v);
+    else if (a.t === 'pasa') game.pass();
+    else if (a.t === 'abandona') game.resign(a.j);
+  }
+  // aplica una jugada del rival con su animación
+  async function aplicarVivo(a) {
+    ON.remoto = true;
+    try {
+      if (a.t === 'mueve') {
+        sel = a.pid; renderPartida(); ON.remoto = false; await espera(450); ON.remoto = true;
+        mover(a.pid, a.cell);
+      } else if (a.t === 'resp') responder(a.v);
+      else if (a.t === 'fin') {
+        const s0 = sesion, q = s0.prompt();
+        const res = q.swap ? null : resumenCombate(s0, tituloFin(s0, q), s0.lastCode);
+        const r = seguirCombate(s0, res);
+        if (r && res && !game.s.over) dialogo('Combate terminado: ' + res.titulo, htmlResumen(res, true), [{ t: 'Seguir', primario: true }]);
+      } else if (a.t === 'pend') { modo = null; trasAccion(game.resolvePending(a.v)); }
+      else if (a.t === 'pasa') trasAccion(game.pass());
+      else if (a.t === 'abandona') { game.resign(a.j); trasAccion({ type: 'over' }); }
+    } finally { ON.remoto = false; }
+  }
+  async function procesar() {
+    if (!ON || ON.ocupado || !game || !esOnline()) return;
+    ON.ocupado = true;
+    try {
+      for (;;) {
+        const n = ON.n + 1, a = ON.recibidas[n];
+        if (!a) break;
+        if (ON.mias[n]) { if (ON.mias[n] !== JSON.stringify(limpiaAcc(a))) desincronizada(); ON.n = n; continue; }
+        if (!accionValida(a)) { desincronizada(); break; }
+        ON.n = n;
+        try { await aplicarVivo(a); } catch (e) { console.error(e); desincronizada(); break; }
+      }
+    } finally { ON.ocupado = false; }
+  }
+  const limpiaAcc = (a) => { const c = Object.assign({}, a); delete c.n; return c; };
+  function desincronizada() {
+    if (ON.avisada) return; ON.avisada = true;
+    dialogo('La partida se ha desincronizado', '<p>Las dos pantallas no coinciden (puede pasar si los dos jugáis a la vez o se corta la conexión). Vuelve a cargar la sala para ponerte al día.</p>', [{ t: 'Volver a cargar', primario: true, fn: () => { const so = store.get(KEY_ON); salirOnline(true); if (so) volverSala(so); } }]);
+  }
+  function salirOnline(mantener) {
+    OL.dejar(); if (!mantener && game && game.s.over) store.del(KEY_ON);
+    ON = null;
+  }
+
+  // ---------------------------------------------------------------- vestíbulo
+  async function abrirOnline() {
+    dialogo('Jugar online', '<p class="nota">Conectando…</p>', [{ t: 'Cancelar' }]);
+    const ok = await OL.disponible();
+    if ($('dialogo').hidden) return;
+    if (!ok) {
+      dialogo('Jugar online', window.FIREBASE_CONFIG ? '<p>No se ha podido conectar con el servidor de salas. Comprueba tu conexión a internet y vuelve a intentarlo.</p>' : '<p>El modo online todavía no está activado en esta versión del juego.</p>', [{ t: 'Entendido', primario: true }]);
+      return;
+    }
+    const nom = (store.get('jdm-nombre') || '');
+    dialogo('Jugar online', '<label class="campo">Tu nombre<input id="on-nombre" maxlength="20" value="' + esc(nom) + '" placeholder="Jugador"></label>' +
+      '<div class="on-opciones"><div class="on-op"><h4>Crear una sala</h4><p class="nota">Te doy un código para que se lo pases a tu rival.</p><button class="primario" id="on-crear">Crear sala</button></div>' +
+      '<div class="on-op"><h4>Unirme a una sala</h4><input id="on-codigo" maxlength="8" placeholder="Código" autocomplete="off" spellcheck="false"><button id="on-unir">Unirme</button></div></div><p class="aviso-mov" id="on-error" hidden></p>',
+    [{ t: 'Cancelar' }], (el) => {
+      const nombre = () => { const v = ($('on-nombre').value || '').trim().slice(0, 20) || 'Jugador'; store.set('jdm-nombre', v); return v; };
+      const fallo = (e) => { const x = $('on-error'); x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
+      $('on-crear').onclick = async () => {
+        el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try { const r = await OL.crear(nombre()); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+      };
+      const unir = async () => {
+        el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try { const r = await OL.unirse($('on-codigo').value, nombre()); $('dialogo').hidden = true; entrarSala(r.code, r.asiento, nombre()); } catch (e) { fallo(e); }
+      };
+      $('on-unir').onclick = unir;
+      $('on-codigo').onkeydown = (e) => { if (e.key === 'Enter') unir(); };
+    });
+  }
+  function entrarSala(code, asiento, nombre) {
+    store.set(KEY_ON, { code: code, asiento: asiento, cid: OL.cid() });
+    ON = { code: code, asiento: asiento, meta: null, asientos: [null, null], n: 0, recibidas: {}, mias: {}, ocupado: false, rival: false, cargado: false, nombre: nombre };
+    OL.escuchar(code, {
+      asiento: asiento,
+      meta: (m) => { ON.meta = m; alCambiarSala(); },
+      asientos: (l) => { ON.asientos = l; ON.asLoaded = true; alCambiarSala(); },
+      acciones: (lista, confirmada) => {
+        lista.forEach((a) => { if (a && typeof a.n === 'number' && !ON.recibidas[a.n]) ON.recibidas[a.n] = a; });
+        if (confirmada) ON.cargado = true;
+        alCambiarSala(); procesar();
+      },
+      aviso: (n, a) => { if (!ON.recibidas[n]) { ON.recibidas[n] = Object.assign({ n: n }, a); procesar(); } },
+      rival: (si) => { ON.rival = si; if (game && esOnline() && !$('partida').hidden) renderPartida(); else if (!$('sorteo').hidden) renderSala(); },
+      error: (t) => toast(t),
+    });
+    ON.fase = 'carga';
+    clearInterval(entrarSala.t);
+    entrarSala.t = setInterval(() => { if (!ON) { clearInterval(entrarSala.t); return; } if (game && esOnline() && !game.s.over) OL.refrescar(); }, 5000);
+    mostrar('sorteo'); renderSala();
+  }
+  function volverSala(so) { OL.disponible().then((ok) => { if (!ok) { toast('No se puede conectar con la sala desde aquí.'); return; } OL.usarCid(so.cid); entrarSala(so.code, so.asiento, store.get('jdm-nombre') || 'Jugador'); }); }
+
+  // la sala ha cambiado: decidir qué pantalla toca
+  function alCambiarSala() {
+    if (!ON || !ON.meta || !ON.asLoaded) return;
+    const mio = ON.asientos[ON.asiento];
+    if (game && esOnline()) return; // ya se juega: lo lleva procesar()
+    if (ON.fase === 'carga' || ON.fase === 'sala') {
+      if (!mio || !mio.listo) { if (ON.fase !== 'ejercito') { ON.fase = 'ejercito'; ejercitoOnline(mio); } return; }
+      ON.fase = 'sala';
+      // si la partida ya empezó (hay acciones), entrar directamente
+      if (ON.meta.apuesta != null && listosAmbos() && ON.cargado && Object.keys(ON.recibidas).length) { empezarOnline(true); return; }
+      renderSala();
+    }
+  }
+  const listosAmbos = () => ON.asientos[0] && ON.asientos[0].listo && ON.asientos[1] && ON.asientos[1].listo;
+  function ejercitoOnline(mio) {
+    EJ.ia = null; EJ.online = true; EJ.sel = null; EJ.filtro = 'Todos';
+    EJ.players = [nuevoJugador('Jugador'), nuevoJugador('Jugador')];
+    EJ.i = ON.asiento;
+    const p = EJ.players[EJ.i]; p.name = (mio && mio.nombre) || ON.nombre || 'Jugador';
+    mostrar('ejercito'); renderEj();
+  }
+  function renderSala() {
+    if (!ON) return;
+    mostrar_('sorteo');
+    const m = ON.meta, A = ON.asientos;
+    const estado = (k) => {
+      const a = A[k];
+      if (!a || !a.cid) return '<span class="pp-dim">Esperando a que entre…</span>';
+      return '<b>' + esc(a.nombre || 'Jugador') + '</b>' + (k === ON.asiento ? ' <small>(tú)</small>' : '') + ' · ' + (a.listo ? '<span class="on-listo">ejército listo</span>' : '<span class="pp-dim">formando su ejército…</span>');
+    };
+    let h = '<div class="sala-cod"><small>Código de la sala</small><b>' + esc(ON.code) + '</b><button class="mini-btn" id="sala-copiar">Copiar</button></div>' +
+      '<p class="nota">Pásale este código a tu rival: abre esta misma web, entra en «Jugar online» › «Unirme a una sala» y lo escribe.</p>' +
+      '<ul class="sala-jug"><li><span class="bola" style="background:' + colorJ(0) + '"></span>' + estado(0) + '</li><li><span class="bola" style="background:' + colorJ(1) + '"></span>' + estado(1) + '</li></ul>';
+    let bot = '';
+    if (!m) h = '<p>Conectando con la sala…</p>';
+    else if (listosAmbos()) {
+      if (m.apuesta == null) {
+        if (ON.asiento === 0) { h += '<p><b>' + esc(A[0].nombre) + '</b>, ¿par o impar? Si aciertas, empiezas tú.</p>'; bot = '<button data-ap="0" class="primario grande">Par</button><button data-ap="1" class="primario grande">Impar</button>'; }
+        else h += '<p>' + esc(A[0].nombre) + ' está eligiendo par o impar…</p>';
+      } else {
+        const v = dadoSala(), first = primeroSala();
+        if (!ON.dadoVisto) { ON.dadoVisto = true; animarDado(v); }
+        h += '<p>' + esc(A[0].nombre) + ' dijo <b>' + (m.apuesta === 0 ? 'par' : 'impar') + '</b>. Sale ' + v + '. Empieza <b>' + esc(A[first].nombre) + '</b>.</p>';
+        bot = '<button class="primario" id="sala-ir">Empezar la partida</button>';
+      }
+    }
+    $('so-titulo').textContent = m && listosAmbos() ? '¿Quién empieza?' : 'Sala online';
+    document.querySelector('#sorteo .dado-escena').hidden = !(m && listosAmbos());
+    $('so-texto').innerHTML = h;
+    $('so-botones').innerHTML = bot + '<button id="sala-salir">Salir de la sala</button>';
+    if (!ON.dadoVisto) { caraDado($('so-dado'), 0); }
+    const cp = $('sala-copiar'); if (cp) cp.onclick = () => { try { navigator.clipboard.writeText(ON.code); toast('Código copiado'); } catch (e) { /* nada */ } };
+    $('so-botones').onclick = (e) => {
+      const ap = e.target.closest('[data-ap]');
+      if (ap) { e.target.disabled = true; OL.apostar(ON.code, +ap.dataset.ap).catch(() => toast('No se pudo enviar. Inténtalo otra vez.')); return; }
+      if (e.target.id === 'sala-ir') empezarOnline(false);
+      if (e.target.id === 'sala-salir') { salirOnline(true); refrescarInicio(); mostrar('inicio'); }
+    };
+  }
+  function mostrar_(id) { if ($(id).hidden) mostrar(id); }
+  const tiradaSala = () => J.rngSemilla((ON.meta.semilla ^ 0x5bd1e995) >>> 0)();
+  const dadoSala = () => 1 + Math.floor(tiradaSala() * 6);
+  const primeroSala = () => ((dadoSala() % 2 === 0) === (ON.meta.apuesta === 0) ? 0 : 1);
+  function animarDado(v) {
+    const d = $('so-dado'); d.classList.remove('cae'); d.classList.add('rueda');
+    let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) { clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae'); caraDado(d, v); } }, 85);
+  }
+  // valida un ejército que llega de la sala (datos de otro jugador)
+  function ejercitoValido(e) {
+    if (!e || !Array.isArray(e.army) || e.army.length !== 16) return false;
+    if (new Set(e.army).size !== 16 || !e.army.every((id) => D.BYID[id])) return false;
+    if (!(e.leaderNum >= 1 && e.leaderNum <= 16)) return false;
+    return true;
+  }
+  function empezarOnline(silencioso) {
+    if (!ON || game && esOnline()) return;
+    const A = ON.asientos;
+    if (!listosAmbos() || ON.meta.apuesta == null) return;
+    if (!ejercitoValido(A[0].ejercito) || !ejercitoValido(A[1].ejercito)) { toast('El ejército de un jugador no es válido.'); return; }
+    const jug = [0, 1].map((k) => { const e = A[k].ejercito; return { name: String(A[k].nombre || ('Jugador ' + (k + 1))).slice(0, 20), army: e.army.slice(), leaderNum: e.leaderNum, ocult: Object.assign({}, e.ocult || {}), sukraX: D.BYID[e.sukraX] ? e.sukraX : null }; });
+    jug.forEach((p) => Object.keys(p.ocult).forEach((n) => { if (!D.BYID[p.ocult[n]]) delete p.ocult[n]; }));
+    if (jug[0].name === jug[1].name) jug[1].name += ' (2)';
+    game = J.Game.create({ players: jug, first: primeroSala(), theme: S.tema, semilla: ON.meta.semilla });
+    game.s.online = { code: ON.code, asiento: ON.asiento };
+    sel = null; modo = null; sesion = null;
+    // ponerse al día con lo que ya se jugó
+    const hechas = [];
+    for (let n = 1; ON.recibidas[n]; n++) hechas.push(ON.recibidas[n]);
+    try { hechas.forEach((a) => { aplicarSil(a); ON.n++; }); } catch (e) { console.error(e); }
+    mostrar('partida'); dibujarTablero();
+    if (game.s.over) { renderPartida(); fin(); return; }
+    if (sesion) { $('combate').hidden = false; cbA.c = null; renderCombate(); renderPartida(); }
+    else if (game.s.pending.length) { renderPartida(); pendiente(); }
+    else inicioTurno();
+    if (!silencioso && !hechas.length) toast('¡Empieza la partida!');
+    procesar();
+  }
+
+  // ------------------------------------------------------------------ tutorial guiado (opcional)
+  // Partida real contra la máquina (fácil) con ejércitos al azar; unas tarjetas señalan cada parte y esperan a que
+  // el jugador haga lo que se le pide. Se puede saltar en cualquier momento.
+  const TUTO_PASOS = [
+    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
+    { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.' },
+    { el: '#p-propio', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
+    { el: '#p-rival', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
+    { el: '.tablero-caja', pos: 'esquina', titulo: 'Elige una pieza', texto: 'Pulsa una de tus piezas en el tablero (o en la lista de tu ejército).', espera: 'sel' },
+    { el: '#p-ficha', titulo: 'Su carta', texto: 'Aquí ves la carta de la pieza elegida: vida (HP), velocidad (SPD), habilidad y sus dos ataques. Púlsala para verla en grande.' },
+    { el: '.tablero-caja', pos: 'esquina', titulo: 'Muévete', texto: 'Los puntos verdes son las casillas a las que puedes ir. Un círculo rojo es una pieza enemiga: entrar en su casilla empieza un combate. Mueve tu pieza.', espera: 'mueve' },
+    { titulo: 'Turnos', texto: 'Un movimiento por turno. Ahora juega la máquina. Ve acercándote al rival: cuando una pieza entre en la casilla de otra enemiga (o al revés), empezará un combate y seguiré contigo.' },
+    { espera: 'combate', oculto: true },
+    { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
+    { espera: 'fin-combate', oculto: true },
+    { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
+    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida). Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+  ];
+  const tuto = { activo: false, k: 0 };
+  function tutoCapa() {
+    let c = $('tuto');
+    if (!c) {
+      c = document.createElement('div'); c.id = 'tuto'; c.className = 'tuto'; c.hidden = true;
+      c.innerHTML = '<div class="tuto-foco"></div><div class="tuto-carta" role="dialog" aria-live="polite"><div class="tuto-paso"></div><h3></h3><p></p><div class="botones peq"><button class="tuto-saltar">Saltar tutorial</button><button class="primario tuto-sig">Siguiente</button></div></div>';
+      document.body.appendChild(c);
+      c.querySelector('.tuto-saltar').onclick = () => tutoFin(true);
+      c.querySelector('.tuto-sig').onclick = () => tutoSiguiente();
+      window.addEventListener('resize', () => { if (tuto.activo) tutoColocar(); });
+      window.addEventListener('scroll', () => { if (tuto.activo) tutoColocar(); }, { passive: true });
+    }
+    return c;
+  }
+  function tutoEmpezar() {
+    EJ.ia = 'facil';
+    EJ.players = [ejercitoAzar('Jugador'), ejercitoAzar('Máquina')];
+    EJ.players[1].leaderNum = window.IA.liderSugerido(EJ.players[1].army);
+    game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: 0, theme: S.tema });
+    game.s.ia = { jugador: 1, nivel: 'facil' };
+    sel = null; modo = null; guardarPartida();
+    mostrar('partida'); dibujarTablero(); inicioTurno();
+    tuto.activo = true; tuto.k = 0;
+    setTimeout(tutoPintar, 500);
+  }
+  function tutoPintar() {
+    const c = tutoCapa(), p = TUTO_PASOS[tuto.k];
+    if (!tuto.activo || !p) { c.hidden = true; return; }
+    c.hidden = !!p.oculto;
+    c.classList.toggle('esperando', !!p.espera);
+    c.classList.toggle('sin-foco', !p.el);
+    if (p.oculto) return;
+    const vis = TUTO_PASOS.filter((x) => !x.oculto);
+    c.querySelector('.tuto-paso').textContent = 'Tutorial · ' + (vis.indexOf(p) + 1) + ' de ' + vis.length;
+    c.querySelector('h3').textContent = p.titulo;
+    c.querySelector('p').textContent = p.texto;
+    const sig = c.querySelector('.tuto-sig');
+    sig.hidden = !!p.espera; sig.textContent = p.fin ? 'Terminar' : 'Siguiente';
+    c.querySelector('.tuto-saltar').hidden = !!p.fin;
+    const el = p.el && document.querySelector(p.el);
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: r.height > window.innerHeight * 0.7 || p.pos === 'esquina' ? 'start' : 'center', behavior: reducido() ? 'auto' : 'smooth' });
+    }
+    c.classList.remove('entra'); void c.offsetWidth; c.classList.add('entra');
+    tutoColocar();
+    setTimeout(tutoColocar, 400);
+    if (!p.espera) sig.focus({ preventScroll: true });
+  }
+  function tutoColocar() {
+    const c = $('tuto'); if (!c || c.hidden) return;
+    const p = TUTO_PASOS[tuto.k], foco = c.querySelector('.tuto-foco'), carta = c.querySelector('.tuto-carta');
+    const el = p && p.el && document.querySelector(p.el);
+    const W = window.innerWidth, H = window.innerHeight;
+    if (!el) { foco.style.cssText = 'left:50%;top:50%;width:0;height:0'; carta.style.left = Math.max(10, (W - carta.offsetWidth) / 2) + 'px'; carta.style.top = Math.max(10, (H - carta.offsetHeight) / 2) + 'px'; return; }
+    const r = el.getBoundingClientRect(), m = 6;
+    foco.style.cssText = 'left:' + (r.left - m) + 'px;top:' + (r.top - m) + 'px;width:' + (r.width + 2 * m) + 'px;height:' + (r.height + 2 * m) + 'px';
+    const cw = carta.offsetWidth, ch = carta.offsetHeight;
+    // la tarjeta va al lado con más sitio
+    let x, y;
+    if (p.pos === 'esquina') {
+      // sobre el tablero: en la esquina superior izquierda (en pantallas estrechas, arriba del todo)
+      if (W >= 900) { x = r.left + 16; y = Math.max(r.top, 0) + 74; } else { x = (W - cw) / 2; y = Math.min(r.bottom + 10, H - ch - 10); }
+    } else if (p.pos && p.pos.indexOf('bajo:') === 0 && document.querySelector(p.pos.slice(5)) && W >= 900) {
+      const r2 = document.querySelector(p.pos.slice(5)).getBoundingClientRect();
+      x = r2.left + (r2.width - cw) / 2; y = r2.bottom + 12;
+    } else if (W - r.right > cw + 24) { x = r.right + 16; y = r.top; }
+    else if (r.left > cw + 24) { x = r.left - cw - 16; y = r.top; }
+    else if (H - r.bottom > ch + 24) { x = r.left + (r.width - cw) / 2; y = r.bottom + 14; }
+    else if (r.top > ch + 24) { x = r.left + (r.width - cw) / 2; y = r.top - ch - 14; }
+    else { x = (W - cw) / 2; y = H - ch - 14; }
+    carta.style.left = Math.max(10, Math.min(W - cw - 10, x)) + 'px';
+    carta.style.top = Math.max(10, Math.min(H - ch - 10, y)) + 'px';
+  }
+  function tutoSiguiente() {
+    if (!tuto.activo) return;
+    if (TUTO_PASOS[tuto.k].fin) { tutoFin(); return; }
+    tuto.k++; tutoPintar();
+  }
+  function tutoEvento(ev) {
+    if (!tuto.activo) return;
+    // el evento puede adelantarse a la explicación (por ejemplo, atacar en el primer movimiento)
+    for (let k = tuto.k; k < Math.min(TUTO_PASOS.length, tuto.k + 3); k++) {
+      if (TUTO_PASOS[k].espera === ev) { tuto.k = k + 1; clearTimeout(tutoEvento.t); tutoEvento.t = setTimeout(tutoPintar, ev === 'combate' ? 1700 : ev === 'fin-combate' ? 900 : 250); $('tuto').hidden = true; return; }
+      if (k > tuto.k && !TUTO_PASOS[k].oculto && TUTO_PASOS[k].espera) break;
+    }
+  }
+  function tutoFin(saltado) {
+    tuto.activo = false;
+    const c = $('tuto'); if (c) c.hidden = true;
+    if (saltado) toast('Tutorial cerrado. La partida sigue: ¡a por su líder!');
+  }
+
+  // ------------------------------------------------------------------ arranque
+  aplicarTema(); refrescarInicio(); mostrar('inicio');
+  // ------------------------------------------------------------------ atajos de teclado
+  const visible = (el) => el && !el.hidden && el.offsetParent !== null;
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) { if (e.key === 'Escape') t.blur(); return; }
+    const dlg = !$('dialogo').hidden, cb = !$('combate').hidden, pase = !$('pase').hidden, mano = !$('mano').hidden;
+    const k = e.key;
+    if (k === 'Escape') {
+      if (dlg) { $('dialogo').hidden = true; return; }
+      if (mano) { $('mano').hidden = true; return; }
+      if (!cb && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; renderPartida(); }
+      return;
+    }
+    if (k === ' ' || k === 'Enter') {
+      if (t && t.tagName === 'BUTTON' && k === 'Enter') return; // el botón con foco ya responde
+      const b = pase ? $('pa-ok') : dlg ? $('dl-botones').querySelector('button.primario') || $('dl-botones').lastElementChild
+        : cb ? ($('cb-saltar') || $('cb-seguir')) : null;
+      if (visible(b)) { e.preventDefault(); b.click(); }
+      return;
+    }
+    if (k === '1' || k === '2' || k === '3' || k === '4') {
+      const n = +k - 1;
+      const raiz = dlg ? $('dl-cuerpo') : cb ? $('combate') : null; if (!raiz) return;
+      const zonas = raiz.querySelectorAll('.zona-mov');
+      const ops = dlg ? [] : raiz.querySelectorAll('#cb-pregunta [data-op]');
+      const b = zonas.length ? zonas[n] : ops[n];
+      if (b) { e.preventDefault(); b.click(); }
+      return;
+    }
+    if ((k === 'm' || k === 'M') && game && !cb && !dlg && !pase && !$('partida').hidden) { if (mano) $('mano').hidden = true; else $('p-mano').click(); }
+  });
+}

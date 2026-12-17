@@ -1,0 +1,71 @@
+// Geometría del tablero: 6 anillos (1, 4, 8, 16, 32, 64 casillas), conexiones como la torre y muros laterales.
+(function (G) {
+  const N = [1, 4, 8, 16, 32, 64];
+  const R = [0, 8.5, 27, 45, 63, 81, 100]; // radios de los bordes de cada anillo (sobre 100)
+  const cells = [];
+  const index = {};
+  N.forEach((n, r) => {
+    for (let k = 0; k < n; k++) {
+      const c = { idx: cells.length, r: r, k: k, n: n };
+      // ángulos en grados, sentido horario desde las 12
+      c.a0 = (k * 360) / n; c.a1 = ((k + 1) * 360) / n; c.am = (c.a0 + c.a1) / 2;
+      c.spawn = null; c.lateral = false; c.wall = false;
+      if (r === 5) {
+        if (k >= 24 && k <= 39) c.spawn = 0;            // abajo: jugador 1
+        else if (k >= 56 || k <= 7) c.spawn = 1;        // arriba: jugador 2
+        else {
+          c.lateral = true;
+          // muro entre el quinto y el sexto anillo, con hueco a la altura de las 3 (k 15-16) y de las 9 (k 47-48)
+          c.wall = !(k === 15 || k === 16 || k === 47 || k === 48);
+        }
+      }
+      index[r + ':' + k] = c.idx;
+      cells.push(c);
+    }
+  });
+  const at = (r, k) => index[r + ':' + (((k % N[r]) + N[r]) % N[r])];
+
+  function neighbors(idx) {
+    const c = cells[idx]; const out = [];
+    if (c.r === 0) { for (let k = 0; k < 4; k++) out.push(at(1, k)); return out; }
+    out.push(at(c.r, c.k - 1)); out.push(at(c.r, c.k + 1));
+    // hacia dentro
+    if (c.r === 1) out.push(0);
+    else if (!(c.r === 5 && c.wall)) out.push(at(c.r - 1, Math.floor(c.k / 2)));
+    // hacia fuera
+    if (c.r < 5) {
+      for (const kk of [2 * c.k, 2 * c.k + 1]) {
+        const o = cells[at(c.r + 1, kk)];
+        if (!(o.r === 5 && o.wall)) out.push(o.idx);
+      }
+    }
+    return out;
+  }
+  const ADJ = cells.map((c) => neighbors(c.idx));
+
+  // casilla de aparición de la pieza número n (1-16) de cada jugador, de izquierda a derecha según su punto de vista
+  function spawnCell(player, n) {
+    if (player === 0) return at(5, 40 - n);
+    return at(5, 8 - n);
+  }
+  const SPAWNS = [[], []];
+  for (let n = 1; n <= 16; n++) { SPAWNS[0].push(spawnCell(0, n)); SPAWNS[1].push(spawnCell(1, n)); }
+
+  // dibujo
+  function polar(rad, deg) { const a = ((deg - 90) * Math.PI) / 180; return [rad * Math.cos(a), rad * Math.sin(a)]; }
+  function sectorPath(c) {
+    if (c.r === 0) return null;
+    const r0 = R[c.r], r1 = R[c.r + 1];
+    const [x0, y0] = polar(r1, c.a0), [x1, y1] = polar(r1, c.a1), [x2, y2] = polar(r0, c.a1), [x3, y3] = polar(r0, c.a0);
+    const f = (v) => v.toFixed(3);
+    return 'M' + f(x0) + ' ' + f(y0) + 'A' + r1 + ' ' + r1 + ' 0 0 1 ' + f(x1) + ' ' + f(y1) + 'L' + f(x2) + ' ' + f(y2) + 'A' + r0 + ' ' + r0 + ' 0 0 0 ' + f(x3) + ' ' + f(y3) + 'Z';
+  }
+  function center(c) {
+    if (c.r === 0) return [0, 0];
+    return polar((R[c.r] + R[c.r + 1]) / 2, c.am);
+  }
+
+  const API = { N, R, cells, ADJ, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
+  G.TABLERO = API;
+  if (typeof module !== 'undefined') module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);

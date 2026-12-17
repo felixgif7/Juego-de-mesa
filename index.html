@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juego de mesa: versión digital</title>
+<meta name="claude:search" content="Versión digital jugable de un juego de mesa de estrategia para dos jugadores en el mismo dispositivo. Cada jugador forma un ejército de 16 criaturas de 48, esconde a su líder y mueve piezas por un tablero circular de seis anillos; al chocar dos piezas hay un combate por turnos con vida, velocidad, ataques y habilidades. Recuerda a un ajedrez con combates estilo Pokémon.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Ccircle cx=%225%22 cy=%225%22 r=%224.5%22 fill=%22%23d23a2f%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tema="grafito">
+
+<!-- INICIO -->
+<section id="inicio" class="pantalla">
+  <div class="hero">
+    <div class="hero-txt">
+      <h1>48 criaturas,<br>un líder secreto</h1>
+      <p class="sub">Versión digital del juego de mesa. Forma tu ejército, esconde a tu líder y derrota al del rival. Juega contra la máquina, contra otra persona en el mismo dispositivo o online.</p>
+      <div class="botones">
+        <button id="b-nueva" class="primario">Partida a dos jugadores</button>
+        <button id="b-ia" class="primario">Jugar contra la máquina</button>
+        <button id="b-online" class="primario">Jugar online</button>
+        <button id="b-rapida">Partida rápida (ejércitos al azar)</button>
+        <button id="b-tuto">Tutorial guiado</button>
+        <button id="b-continuar-on" hidden>Volver a la sala online</button>
+        <button id="b-continuar" hidden>Continuar la partida guardada</button>
+      </div>
+    </div>
+    <div class="hero-cartas" id="hero-cartas" aria-hidden="true"></div>
+  </div>
+  <h2 class="ajustes-tit">Ajustes</h2>
+  <div class="ajustes">
+    <div class="ajuste">
+      <h3>Tablero</h3>
+      <div class="temas">
+        <button class="tema" data-tema="grafito"><span class="muestra m-grafito"></span>Grafito y plata</button>
+        <button class="tema" data-tema="taupe"><span class="muestra m-taupe"></span>Taupe y gris</button>
+      </div>
+    </div>
+    <div class="ajuste">
+      <h3>Piezas</h3>
+      <div class="temas" id="a-piezas"></div>
+    </div>
+    <div class="ajuste">
+      <h3>Información oculta</h3>
+      <label class="check"><input type="checkbox" id="a-pase" checked> Pantalla de cambio de turno, para no ver las cartas del rival</label>
+      <label class="check"><input type="checkbox" id="a-todo"> Modo prueba: ver todas las cartas (para jugar solo)</label>
+    </div>
+    <div class="ajuste">
+      <h3>Atajos de teclado</h3>
+      <ul class="atajos">
+        <li><kbd>1</kbd> <kbd>2</kbd> Elegir el primer o segundo ataque de la carta</li>
+        <li><kbd>Espacio</kbd> Saltar la animación, continuar o aceptar</li>
+        <li><kbd>Esc</kbd> Cerrar o cancelar la selección</li>
+        <li><kbd>M</kbd> Ver tu ejército como mano · <kbd>←</kbd> <kbd>→</kbd> recorrerla</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- EJÉRCITO -->
+<section id="ejercito" class="pantalla" hidden>
+  <header class="barra">
+    <h2 id="ej-titulo">Ejército</h2>
+    <label class="nombre">Nombre <input id="ej-nombre" maxlength="20"></label>
+    <div class="botones">
+      <button id="ej-guardados">Mis ejércitos</button>
+      <button id="ej-azar">Al azar</button>
+      <button id="ej-vaciar">Vaciar</button>
+      <button id="ej-listo" class="primario" disabled>Listo</button>
+    </div>
+  </header>
+  <div class="ej-cuerpo">
+    <div class="catalogo">
+      <div class="filtros" id="ej-filtros"></div>
+      <div class="rejilla" id="ej-cartas"></div>
+    </div>
+    <aside class="mi-ejercito">
+      <h3><span id="ej-cuenta">0</span>/16 · <span id="ej-estado">elige 16 criaturas</span></h3>
+      <p class="ayuda">El número de cada hueco es el de la pieza. Pulsa dos huecos para cambiarlos de sitio y la corona para elegir al líder. La pieza 1 empieza a tu izquierda.</p>
+      <button id="ej-mano" class="mini-btn">Ver mi ejército como mano</button>
+      <ol class="huecos" id="ej-huecos"></ol>
+      <div id="ej-extra"></div>
+    </aside>
+  </div>
+</section>
+
+<!-- SORTEO -->
+<section id="sorteo" class="pantalla" hidden>
+  <div class="caja-central">
+    <h2 id="so-titulo">¿Quién empieza?</h2>
+    <div id="so-texto" class="so-texto"></div>
+    <div class="dado-escena"><div class="dado grande" id="so-dado"></div></div>
+    <div class="botones" id="so-botones"></div>
+  </div>
+</section>
+
+<!-- PARTIDA -->
+<section id="partida" class="pantalla" hidden>
+  <div class="mesa">
+    <div class="tablero-caja">
+      <svg id="tablero" viewBox="-104 -104 208 208" role="img" aria-label="Tablero"></svg>
+      <div id="tablero3d" hidden role="img" aria-label="Tablero en 3D. Arrastra para girarlo y usa la rueda o pellizca para acercarte."></div>
+      <button id="p-centrar" class="flotante" hidden title="Volver a la vista desde tu lado">Centrar vista</button>
+    </div>
+    <aside class="panel">
+      <div class="turno" id="p-turno"></div>
+      <div class="aviso" id="p-aviso" hidden></div>
+      <div class="ficha" id="p-ficha"></div>
+      <div class="listas">
+        <div class="tit-fila"><h4 id="p-t-propio">Tu ejército</h4><button id="p-mano" class="mini-btn">Ver como mano</button></div>
+        <div class="fichas-mini" id="p-propio"></div>
+        <h4 id="p-t-rival">Lo que sabes del rival</h4>
+        <div class="fichas-mini" id="p-rival"></div>
+      </div>
+      <details class="registro" open><summary>Registro</summary><ol id="p-log"></ol></details>
+      <div class="botones peq">
+        <button id="p-pasar" hidden>Pasar turno</button>
+        <button id="p-vista" hidden>Vista 2D</button>
+        <button id="p-menu">Menú</button>
+        <button id="p-abandonar">Abandonar</button>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<div id="banner-turno" class="banner-turno" hidden></div>
+
+<!-- COMBATE -->
+<div id="combate" class="capa" hidden>
+  <div class="cb-caja">
+    <div class="cb-cabecera"><span id="cb-ronda">Combate</span></div>
+    <div class="cb-lados">
+      <div class="cb-lado" id="cb-l0"></div>
+      <div class="cb-centro">
+        <div class="cb-pregunta" id="cb-pregunta"></div>
+        <ol class="cb-log" id="cb-log"></ol>
+      </div>
+      <div class="cb-lado" id="cb-l1"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PASE DE DISPOSITIVO -->
+<div id="pase" class="capa opaca" hidden>
+  <div class="caja-central">
+    <div class="pa-ficha" id="pa-ficha"></div>
+    <p class="peq-tit" id="pa-sub">Cambio de turno</p>
+    <h2 id="pa-titulo"></h2>
+    <p id="pa-texto"></p>
+    <button id="pa-ok" class="primario">Ya lo tengo</button>
+  </div>
+</div>
+
+<!-- MANO DE CARTAS -->
+<div id="mano" class="capa" hidden>
+  <div class="mano-cab"><h3 id="mano-tit">Tu ejército</h3><button id="mano-cerrar">Cerrar</button></div>
+  <div class="abanico" id="mano-cartas"></div>
+  <p class="mano-ayuda">Pasa el cursor por encima de una carta (o tócala) para verla entera.</p>
+</div>
+
+<!-- DIÁLOGO -->
+<div id="dialogo" class="capa" hidden>
+  <div class="dl-caja">
+    <h3 id="dl-titulo"></h3>
+    <div id="dl-cuerpo"></div>
+    <div class="botones" id="dl-botones"></div>
+  </div>
+</div>
+
+<script src="js/lib/three.min.js"></script>
+<script src="js/datos.js"></script>
+<script src="js/numeros.js"></script>
+<script src="js/tablero.js"></script>
+<script src="js/tablero3d.js"></script>
+<script src="js/motor.js"></script>
+<script src="js/juego.js"></script>
+<script src="js/ia_tabla.js"></script>
+<script src="js/ia.js"></script>
+<script src="js/config_firebase.js"></script>
+<script src="js/online.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

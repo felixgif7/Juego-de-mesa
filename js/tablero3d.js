@@ -1,0 +1,408 @@
+// Tablero en 3D con Three.js (r128): casillas en relieve, muros, piezas torneadas y cámara detrás del jugador que mueve.
+// Coordenadas: las del tablero 2D (x a la derecha, y hacia abajo, radio 100) pasan a (x, altura, z=y).
+(function (G) {
+  const T = G.TABLERO;
+  const ALTO = 1.6, BISEL = 0.06, HUECO = 0.75; // relieve de las casillas
+  const SUP = ALTO + BISEL; // altura de la cara superior
+
+  function disponible() {
+    try { const c = document.createElement('canvas'); return !!(G.THREE && (c.getContext('webgl') || c.getContext('experimental-webgl'))); } catch (e) { return false; }
+  }
+
+  function crear(host, opts) {
+    const THREE = G.THREE;
+    const col = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+    let PAL = opts.colores; // { cuerpo: [..], tinta: [..], metal }
+    let COLORES = PAL.cuerpo;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(G.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const lienzo = renderer.domElement;
+    lienzo.className = 'lienzo3d';
+    host.appendChild(lienzo);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(44, 1, 5, 1200);
+    // entorno sencillo (estudio con paneles de luz) para que el metal tenga reflejos
+    {
+      const env = new THREE.Scene();
+      const caja = new THREE.Mesh(new THREE.BoxGeometry(100, 100, 100), new THREE.MeshBasicMaterial({ color: 0x2b2c30, side: THREE.BackSide }));
+      env.add(caja);
+      [[0, 49, 0, 60, 60, 2.2], [-49, 18, 0, 30, 40, 1.2], [49, 22, 10, 26, 34, 1.0], [0, 20, -49, 50, 20, 0.8], [0, 10, 49, 50, 14, 0.6]].forEach(([x, y, z, w, h, k]) => {
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide }));
+        p.position.set(x, y, z); p.lookAt(0, 0, 0); env.add(p);
+      });
+      const pm = new THREE.PMREMGenerator(renderer);
+      scene.environment = pm.fromScene(env, 0.04).texture;
+    }
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2a30, 0.35));
+    const sol = new THREE.DirectionalLight(0xffffff, 0.8);
+    sol.position.set(70, 170, 90);
+    sol.castShadow = true;
+    sol.shadow.mapSize.set(2048, 2048);
+    Object.assign(sol.shadow.camera, { left: -125, right: 125, top: 125, bottom: -125, near: 20, far: 450 });
+    sol.shadow.bias = -0.0006;
+    scene.add(sol);
+    const relleno = new THREE.DirectionalLight(0xbfd4ff, 0.25);
+    relleno.position.set(-90, 60, -120);
+    scene.add(relleno);
+
+    // ------------------------------------------------------------ tablero
+    let grupoTablero = null; const mallaCasilla = [];
+    const rad = (deg) => ((deg - 90) * Math.PI) / 180;
+    // punto (radio, grados) en coordenadas de forma: (x, -y) para que al girar quede z = y
+    const pf = (r, deg) => new THREE.Vector2(r * Math.cos(rad(deg)), -r * Math.sin(rad(deg)));
+
+    // casilla con los lados radiales paralelos a la línea, a distancia h: así todas las líneas tienen el mismo grosor
+    function formaCasilla(r0, r1, a0, a1, h) {
+      const off = (r) => (Math.asin(Math.min(1, h / r)) * 180) / Math.PI;
+      const s = new THREE.Shape();
+      const arco = (r, de, a, primero) => {
+        const pasos = Math.max(2, Math.ceil(Math.abs(a - de) / 3));
+        for (let i = 0; i <= pasos; i++) { const p = pf(r, de + ((a - de) * i) / pasos); (primero && i === 0) ? s.moveTo(p.x, p.y) : s.lineTo(p.x, p.y); }
+      };
+      arco(r1, a0 + off(r1), a1 - off(r1), true);
+      arco(r0, a1 - off(r0), a0 + off(r0), false);
+      return s;
+    }
+    function formaSector(r0, r1, a0, a1) {
+      const s = new THREE.Shape();
+      const pasos = Math.max(2, Math.ceil((a1 - a0) / 3));
+      for (let i = 0; i <= pasos; i++) { const p = pf(r1, a0 + ((a1 - a0) * i) / pasos); i ? s.lineTo(p.x, p.y) : s.moveTo(p.x, p.y); }
+      for (let i = pasos; i >= 0; i--) { const p = pf(r0, a0 + ((a1 - a0) * i) / pasos); s.lineTo(p.x, p.y); }
+      return s;
+    }
+    function extruir(forma, prof, bisel) {
+      const g = new THREE.ExtrudeGeometry(forma, { depth: prof, bevelEnabled: !!bisel, bevelThickness: bisel || 0, bevelSize: bisel || 0, bevelSegments: 2, curveSegments: 24 });
+      g.rotateX(-Math.PI / 2);
+      return g;
+    }
+
+    function construirTablero(tema) {
+      if (grupoTablero) { scene.remove(grupoTablero); grupoTablero.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+      mallaCasilla.length = 0;
+      const g = new THREE.Group();
+      const mat = (hex, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: col(hex), roughness: 0.62, metalness: 0.05, envMapIntensity: 0.35 }, extra || {}));
+      // base y canto
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(105, 107, 7, 160), mat(tema.borde, { roughness: 0.45, metalness: 0.25 }));
+      base.position.y = -3.5; base.receiveShadow = true; base.castShadow = true; g.add(base);
+      // relleno blanco entre casillas: las líneas de separación quedan macizas, casi a ras
+      const fondo = new THREE.Mesh(new THREE.CylinderGeometry(100 + HUECO / 2, 100 + HUECO / 2, SUP - 0.08, 192), mat('#f7f6f2', { roughness: 0.7 }));
+      fondo.position.y = (SUP - 0.08) / 2; fondo.receiveShadow = true; g.add(fondo);
+      const mats = {};
+      T.cells.forEach((c) => {
+        const hex = c.r < 5 ? tema.anillos[c.r] : (c.spawn !== null ? tema.spawn : tema.lateral);
+        mats[hex] = mats[hex] || mat(hex);
+        let forma;
+        if (c.r === 0) { forma = new THREE.Shape(); forma.absarc(0, 0, T.R[1] - HUECO / 2, 0, Math.PI * 2, false); }
+        else {
+          const r0 = T.R[c.r] + HUECO / 2, r1 = T.R[c.r + 1] - HUECO / 2;
+          forma = formaCasilla(r0, r1, c.a0, c.a1, HUECO / 2);
+        }
+        const m = new THREE.Mesh(extruir(forma, ALTO, BISEL), mats[hex]);
+        m.position.y = BISEL; m.receiveShadow = true; m.castShadow = false;
+        m.userData.cell = c.idx;
+        g.add(m); mallaCasilla[c.idx] = m;
+      });
+      // muros entre el quinto y el sexto anillo
+      const matMuro = mat(tema.muro, { roughness: 0.35, metalness: 0.3 });
+      [[8, 15], [17, 24], [40, 47], [49, 56]].forEach(([k0, k1]) => {
+        const m = new THREE.Mesh(extruir(formaSector(T.R[5] - 1.1, T.R[5] + 1.1, k0 * 5.625, k1 * 5.625), 5.2, 0.25), matMuro);
+        m.position.y = 0.25; m.castShadow = true; m.receiveShadow = true; g.add(m);
+      });
+      // franja de color de cada zona de aparición en el canto
+      [[0, 135, 225], [1, 315, 405]].forEach(([p, a0, a1]) => {
+        const m = new THREE.Mesh(extruir(formaSector(102.2, 104.6, a0 + 0.5, a1 - 0.5), 0.6, 0.2), mat(COLORES[p], { roughness: 0.3, metalness: PAL.metal, envMapIntensity: 1 }));
+        m.position.y = 0.2; g.add(m);
+      });
+      scene.add(g); grupoTablero = g;
+      pedir();
+    }
+
+    // ------------------------------------------------------------ piezas
+    // perfil torneado: base ancha, cuello, collarín y cabeza plana donde va el número
+    const PERFIL = [[0, 0], [3.7, 0], [3.85, 0.35], [3.75, 1.0], [3.25, 1.35], [2.35, 2.0], [2.0, 3.1], [2.15, 4.1], [2.95, 4.85], [3.2, 5.35], [3.15, 5.85], [2.9, 6.15], [0, 6.15]]
+      .map(([r, y]) => new THREE.Vector2(r, y));
+    const geoCuerpo = new THREE.LatheGeometry(PERFIL, 40);
+    geoCuerpo.computeVertexNormals();
+    const geoCara = new THREE.CircleGeometry(2.6, 40); geoCara.rotateX(-Math.PI / 2);
+    const geoBanda = new THREE.TorusGeometry(3.02, 0.36, 10, 40); geoBanda.rotateX(Math.PI / 2);
+    const geoAro = new THREE.TorusGeometry(2.98, 0.34, 8, 40); geoAro.rotateX(Math.PI / 2);
+    const geoPunta = new THREE.ConeGeometry(0.55, 2.1, 10);
+    const geoPerla = new THREE.SphereGeometry(0.38, 10, 8);
+    const matOro = new THREE.MeshStandardMaterial({ color: col('#f0b93a'), roughness: 0.25, metalness: 0.85, emissive: col('#5a3a00'), emissiveIntensity: 0.35 });
+    const matCuerpo = [0, 1].map(() => new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.1 }));
+    function pintarMateriales() { matCuerpo.forEach((m, i) => { m.color.copy(col(COLORES[i])); m.metalness = PAL.metal; m.roughness = PAL.metal > 0.3 ? 0.28 : 0.38; m.envMapIntensity = PAL.metal > 0.3 ? 1.1 : 0.6; m.needsUpdate = true; }); }
+    pintarMateriales();
+    const texNum = {};
+    function texturaNumero(owner, num) {
+      const k = owner + ':' + num + ':' + COLORES[owner]; if (texNum[k]) return texNum[k];
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      const x = cv.getContext('2d');
+      x.fillStyle = COLORES[owner]; x.beginPath(); x.arc(64, 64, 64, 0, Math.PI * 2); x.fill();
+      const gr = x.createRadialGradient(52, 44, 8, 64, 64, 66); gr.addColorStop(0, 'rgba(255,255,255,.28)'); gr.addColorStop(1, 'rgba(0,0,0,.18)');
+      x.fillStyle = gr; x.fill();
+      const tinta = PAL.tinta[owner];
+      x.strokeStyle = tinta; x.globalAlpha = 0.7; x.lineWidth = 4; x.beginPath(); x.arc(64, 64, 57, 0, Math.PI * 2); x.stroke(); x.globalAlpha = 1;
+      x.font = '800 ' + (num > 9 ? 62 : 74) + 'px "Nunito Sans", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = tinta; x.fillText(String(num), 64, 68);
+      const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+      texNum[k] = t; return t;
+    }
+    function crearPieza(d) {
+      const g = new THREE.Group();
+      const cuerpo = new THREE.Mesh(geoCuerpo, matCuerpo[d.owner]); cuerpo.castShadow = true; cuerpo.receiveShadow = true; g.add(cuerpo);
+      const cara = new THREE.Mesh(geoCara, new THREE.MeshBasicMaterial({ map: texturaNumero(d.owner, d.num), toneMapped: false }));
+      cara.position.y = 6.17; g.add(cara);
+      const banda = new THREE.Mesh(geoBanda, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.3, emissiveIntensity: 0.45 }));
+      banda.position.y = 4.95; banda.visible = false; g.add(banda);
+      const corona = new THREE.Group();
+      const aro = new THREE.Mesh(geoAro, matOro); aro.position.y = 6.2; corona.add(aro);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const p = new THREE.Mesh(geoPunta, matOro); p.position.set(Math.cos(a) * 2.95, 7.25, Math.sin(a) * 2.95); p.castShadow = true; corona.add(p);
+        const q = new THREE.Mesh(geoPerla, matOro); q.position.set(Math.cos(a) * 2.95, 8.35, Math.sin(a) * 2.95); corona.add(q);
+      }
+      corona.visible = false; g.add(corona);
+      g.traverse((o) => { o.userData.pid = d.id; });
+      g.userData = { pid: d.id, cara, banda, corona, pos: null, anim: null, el: null };
+      scene.add(g);
+      return g;
+    }
+
+    function puntoCasilla(cell) {
+      const [x, y] = T.center(T.cells[cell]);
+      return new THREE.Vector3(x, SUP, y);
+    }
+    const escalaCasilla = (cell) => (T.cells[cell].r === 5 ? 0.98 : 1.1);
+
+    // ------------------------------------------------------------ marcas
+    const grupoMarcas = new THREE.Group(); scene.add(grupoMarcas);
+    const geoDisco = new THREE.CylinderGeometry(3.0, 3.0, 0.5, 32);
+    const geoAnillo = new THREE.TorusGeometry(4.9, 0.42, 8, 48); geoAnillo.rotateX(Math.PI / 2);
+    const geoHalo = new THREE.TorusGeometry(4.6, 0.55, 8, 48); geoHalo.rotateX(Math.PI / 2);
+    const geoPaso = new THREE.CylinderGeometry(0.75, 0.75, 0.25, 16);
+    const matVerde = new THREE.MeshStandardMaterial({ color: col('#36c26b'), emissive: col('#1d8a45'), emissiveIntensity: 0.7, roughness: 0.4 });
+    const matRojo = new THREE.MeshStandardMaterial({ color: col('#ff4a3d'), emissive: col('#b31a10'), emissiveIntensity: 0.8, roughness: 0.4 });
+    const matOroMarca = new THREE.MeshStandardMaterial({ color: col('#f0b93a'), emissive: col('#a06a00'), emissiveIntensity: 0.8, roughness: 0.3 });
+    const matPaso = COLORES.map((h) => new THREE.MeshBasicMaterial({ color: col(h), transparent: true, opacity: 0.8 }));
+    let pulsantes = [];
+
+    // ------------------------------------------------------------ estado
+    const piezas = new Map();
+    let datos = { pieces: [], dest: [], marks: [], last: null };
+
+    function update(d) {
+      datos = d;
+      const vivas = new Set();
+      d.pieces.forEach((p) => {
+        vivas.add(p.id);
+        let g = piezas.get(p.id);
+        if (!g) { g = crearPieza(p); piezas.set(p.id, g); }
+        const u = g.userData;
+        const destino = puntoCasilla(p.cell);
+        if (!u.pos) { g.position.copy(destino); u.pos = destino.clone(); }
+        else if (u.pos.distanceTo(destino) > 0.01) { u.anim = { de: g.position.clone(), a: destino.clone(), t0: performance.now(), dur: 520 }; u.pos = destino.clone(); }
+        const e = escalaCasilla(p.cell); g.scale.set(e, e, e);
+        if (p.el) { u.banda.visible = true; u.banda.material.color.copy(col(p.el)); u.banda.material.emissive.copy(col(p.el)); } else u.banda.visible = false;
+        u.corona.visible = !!p.leader;
+        u.sel = !!p.sel;
+      });
+      for (const [id, g] of piezas) if (!vivas.has(id)) { scene.remove(g); piezas.delete(id); }
+      // marcas
+      while (grupoMarcas.children.length) grupoMarcas.remove(grupoMarcas.children[0]);
+      pulsantes = [];
+      (d.dest || []).forEach((m) => {
+        const v = puntoCasilla(m.cell);
+        const o = new THREE.Mesh(m.enemy ? geoAnillo : geoDisco, m.enemy ? matRojo : matVerde);
+        o.position.copy(v); o.position.y += m.enemy ? 0.5 : 0.25;
+        o.userData.cell = m.cell; if (m.enemy) o.scale.setScalar(escalaCasilla(m.cell));
+        grupoMarcas.add(o); pulsantes.push(o);
+      });
+      (d.marks || []).forEach((cell) => {
+        const o = new THREE.Mesh(geoDisco, matOroMarca); o.position.copy(puntoCasilla(cell)); o.position.y += 0.25; o.userData.cell = cell;
+        grupoMarcas.add(o); pulsantes.push(o);
+      });
+      if (d.foco != null) { // casilla señalada desde el registro
+        const o = new THREE.Mesh(geoAnillo, matOroMarca); o.position.copy(puntoCasilla(d.foco)); o.position.y += 0.6;
+        o.scale.setScalar(escalaCasilla(d.foco) * 1.25); grupoMarcas.add(o); pulsantes.push(o);
+      }
+      d.pieces.forEach((p) => {
+        if (!p.sel && !p.mark) return;
+        const o = new THREE.Mesh(geoHalo, p.sel ? matOroMarca : matOroMarca); o.position.copy(puntoCasilla(p.cell)); o.position.y += 0.4;
+        o.scale.setScalar(escalaCasilla(p.cell)); o.userData.pid = p.id; grupoMarcas.add(o); pulsantes.push(o);
+      });
+      if (d.last && d.last.from !== null && d.last.to !== null && d.last.from !== undefined) {
+        const a = puntoCasilla(d.last.from), b = puntoCasilla(d.last.to);
+        const n = Math.max(3, Math.round(a.distanceTo(b) / 3.2));
+        for (let i = 0; i <= n; i++) {
+          if (i === n) continue;
+          const o = new THREE.Mesh(geoPaso, matPaso[d.last.owner]); o.position.lerpVectors(a, b, i / n); o.position.y += 0.15;
+          if (i === 0) o.scale.setScalar(1.8);
+          grupoMarcas.add(o);
+        }
+      }
+      pedir();
+    }
+
+    // ------------------------------------------------------------ cámara
+    const cam = { yaw: 0, elev: 0.74, zoom: 1, objYaw: 0, anim: null };
+    const OBJETIVO = new THREE.Vector3(0, 0, 6);
+    let ancho = 1, alto = 1, distBase = 230;
+    function colocarCamara() {
+      const d = distBase * cam.zoom;
+      const z = new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.elev), Math.sin(cam.elev), Math.cos(cam.yaw) * Math.cos(cam.elev));
+      const t = OBJETIVO.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cam.yaw);
+      camera.position.copy(t).addScaledVector(z, d);
+      camera.lookAt(t);
+    }
+    function ajustarDistancia() {
+      // la menor distancia con la que todo el canto del tablero cabe en pantalla
+      const zoom = cam.zoom; cam.zoom = 1;
+      const borde = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; borde.push(new THREE.Vector3(Math.cos(a) * 107, 0, Math.sin(a) * 107)); }
+      const limX = camera.aspect < 1 ? 1.06 : 0.97; // en vertical se recortan un poco los lados para ganar tamaño
+      for (distBase = 120; distBase < 900; distBase += 4) {
+        colocarCamara(); camera.updateMatrixWorld();
+        if (borde.every((p) => { const q = p.clone().project(camera); return Math.abs(q.x) < limX && q.y < 0.95 && q.y > -0.97; })) break;
+      }
+      cam.zoom = zoom; colocarCamara();
+    }
+    function redimensionar() {
+      const w = host.clientWidth, h = host.clientHeight;
+      if (!w || !h) return;
+      if (w === ancho && h === alto) return;
+      ancho = w; alto = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      ajustarDistancia(); pedir();
+    }
+    const ro = G.ResizeObserver ? new ResizeObserver(redimensionar) : null;
+    if (ro) ro.observe(host); else G.addEventListener('resize', redimensionar);
+
+    function setVista(jugador, inmediato) {
+      let objetivo = jugador === 1 ? Math.PI : 0;
+      // giro por el camino más corto
+      while (objetivo - cam.yaw > Math.PI) objetivo -= 2 * Math.PI;
+      while (cam.yaw - objetivo > Math.PI) objetivo += 2 * Math.PI;
+      const reduce = G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (inmediato || reduce) { cam.yaw = objetivo; cam.elev = 0.74; cam.zoom = 1; cam.anim = null; colocarCamara(); pedir(); return; }
+      cam.anim = { y0: cam.yaw, y1: objetivo, e0: cam.elev, e1: 0.74, z0: cam.zoom, z1: 1, t0: performance.now(), dur: 1100 };
+      pedir();
+    }
+
+    // ------------------------------------------------------------ interacción
+    const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+    function tocar(ev) {
+      const r = lienzo.getBoundingClientRect();
+      ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const obj = [...piezas.values(), grupoMarcas, ...mallaCasilla];
+      const hits = ray.intersectObjects(obj, true);
+      for (const h of hits) {
+        let o = h.object;
+        while (o && o.userData.pid === undefined && o.userData.cell === undefined) o = o.parent;
+        if (!o) continue;
+        if (o.userData.pid !== undefined) return { pid: o.userData.pid };
+        if (o.userData.cell !== undefined) return { cell: o.userData.cell };
+      }
+      return null;
+    }
+    const punteros = new Map(); let arrastre = null, pellizco = null;
+    lienzo.addEventListener('pointerdown', (e) => {
+      punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (punteros.size === 2) { const [a, b] = [...punteros.values()]; pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; arrastre = null; return; }
+      arrastre = { x: e.clientX, y: e.clientY, yaw: cam.yaw, elev: cam.elev, movido: false };
+      cam.anim = null;
+    });
+    lienzo.addEventListener('pointermove', (e) => {
+      if (punteros.has(e.pointerId)) punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pellizco && punteros.size === 2) {
+        const [a, b] = [...punteros.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+        cam.zoom = Math.min(1.5, Math.max(0.55, pellizco.z * (pellizco.d / Math.max(d, 1)))); colocarCamara(); pedir(); return;
+      }
+      if (arrastre) {
+        if (opts.onHover) opts.onHover(null);
+        const dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
+        if (!arrastre.movido && Math.hypot(dx, dy) > 7) { arrastre.movido = true; try { lienzo.setPointerCapture(e.pointerId); } catch (er) { /* nada */ } }
+        if (arrastre.movido) {
+          cam.yaw = arrastre.yaw - dx * 0.006;
+          if (e.pointerType === 'mouse') cam.elev = Math.min(1.45, Math.max(0.42, arrastre.elev + dy * 0.004));
+          colocarCamara(); pedir();
+        }
+        return;
+      }
+      if (e.pointerType === 'mouse') { const t = tocar(e); lienzo.style.cursor = t ? 'pointer' : 'grab'; if (opts.onHover) opts.onHover(t && t.pid !== undefined ? t.pid : null, e.clientX, e.clientY); }
+    });
+    function soltar(e) {
+      punteros.delete(e.pointerId);
+      if (punteros.size < 2) pellizco = null;
+      if (arrastre && !arrastre.movido && e.type === 'pointerup') { const t = tocar(e); opts.onClick(t ? t.cell : null, t ? t.pid : null); }
+      arrastre = null;
+    }
+    lienzo.addEventListener('pointerleave', () => { if (opts.onHover) opts.onHover(null); });
+    lienzo.addEventListener('pointerup', soltar);
+    lienzo.addEventListener('pointercancel', soltar);
+    lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.min(1.5, Math.max(0.55, cam.zoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); colocarCamara(); pedir(); }, { passive: false });
+
+    // ------------------------------------------------------------ bucle
+    let pedido = false, vivo = true;
+    function pedir() { if (!pedido && vivo) { pedido = true; G.requestAnimationFrame(cuadro); } }
+    const suave = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    function cuadro(ahora) {
+      pedido = false;
+      if (!vivo) return;
+      redimensionar();
+      let seguir = false;
+      if (cam.anim) {
+        const a = cam.anim; const t = Math.min(1, (ahora - a.t0) / a.dur); const s = suave(t);
+        cam.yaw = a.y0 + (a.y1 - a.y0) * s; cam.elev = a.e0 + (a.e1 - a.e0) * s; cam.zoom = a.z0 + (a.z1 - a.z0) * s;
+        colocarCamara(); if (t < 1) seguir = true; else cam.anim = null;
+      }
+      for (const g of piezas.values()) {
+        const u = g.userData;
+        let elev = u.sel ? 1.6 : 0;
+        if (u.anim) {
+          const t = Math.min(1, (ahora - u.anim.t0) / u.anim.dur); const s = suave(t);
+          g.position.lerpVectors(u.anim.de, u.anim.a, s);
+          g.position.y += Math.sin(Math.PI * t) * Math.min(14, 4 + u.anim.de.distanceTo(u.anim.a) * 0.25);
+          if (t < 1) seguir = true; else { u.anim = null; g.position.copy(u.pos); }
+        } else g.position.y = u.pos.y + elev;
+        if (u.sel) { g.position.y = u.pos.y + elev + Math.sin(ahora / 320) * 0.35; seguir = true; }
+        u.cara.rotation.y = cam.yaw; // el número siempre derecho para quien mira
+      }
+      if (pulsantes.length) {
+        const k = 1 + Math.sin(ahora / 260) * 0.08;
+        pulsantes.forEach((o) => { const b = o.userData.base || (o.userData.base = o.scale.x); o.scale.set(b * k, 1, b * k); });
+        seguir = true;
+      }
+      renderer.render(scene, camera);
+      if (seguir) pedir();
+    }
+
+    let temaActual = null;
+    function setColores(pal) {
+      PAL = pal; COLORES = pal.cuerpo; pintarMateriales();
+      for (const g of piezas.values()) scene.remove(g);
+      piezas.clear();
+      matPaso.forEach((m, i) => m.color.copy(col(COLORES[i])));
+      if (temaActual) construirTablero(temaActual);
+      update(datos);
+    }
+    colocarCamara();
+    return {
+      setColores,
+      lienzo,
+      setTema(t) { temaActual = t; construirTablero(t); },
+      setVista,
+      update,
+      pedir,
+      parar() { vivo = false; },
+      seguir() { if (!vivo) { vivo = true; pedir(); } },
+    };
+  }
+
+  G.TABLERO3D = { disponible, crear };
+})(window);

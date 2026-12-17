@@ -1,0 +1,575 @@
+// Lógica de la partida: piezas, turnos, información oculta, combates y habilidades de tablero.
+// No toca la pantalla: la interfaz (ui.js) y las pruebas automáticas usan esta misma lógica.
+(function (G) {
+  const D = G.DATOS || require('./datos.js');
+  const T = G.TABLERO || require('./tablero.js');
+  const MO = G.MOTOR || require('./motor.js');
+  const { Combat, Dice, NeedInput, IDX } = MO;
+
+  const COLORS = ['#d23a2f', '#2a5bd7'];
+  const rnd = (n, rng) => Math.floor((rng || Math.random)() * n);
+  // generador pseudoaleatorio con semilla (mulberry32): en una partida online los dos dispositivos sacan las mismas tiradas
+  function rngSemilla(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0; let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ------------------------------------------------------------------ partida
+  class Game {
+    static create(setup) {
+      const g = new Game();
+      g.s = {
+        v: 1, theme: setup.theme || 'grafito', hide: setup.hide !== false,
+        players: setup.players.map((p, i) => ({ name: p.name || ('Jugador ' + (i + 1)), color: COLORS[i], sukraX: p.sukraX || null, resUsed: false })),
+        pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
+      };
+      setup.players.forEach((p, i) => {
+        p.army.forEach((card, n) => {
+          const id = 'p' + i + '-' + (n + 1);
+          g.s.pieces.push({ id: id, owner: i, num: n + 1, card: card, leader: n + 1 === p.leaderNum, cell: T.SPAWNS[i][n], alive: true, uses: {}, ocult: (p.ocult || {})[n + 1] || null });
+        });
+      });
+      g.addLog('Empieza ' + g.s.players[g.s.cur].name + '.', -1);
+      if (setup.semilla != null) g.rng = rngSemilla(setup.semilla);
+      return g;
+    }
+    static load(s) { const g = new Game(); g.s = s; return g; }
+
+    get cur() { return this.s.cur; }
+    piece(id) { return this.s.pieces.find((p) => p.id === id); }
+    pieceAt(cell) { return this.s.pieces.find((p) => p.alive && p.cell === cell) || null; }
+    alivePieces(owner) { return this.s.pieces.filter((p) => p.alive && p.owner === owner); }
+    fallen(owner) { return this.s.pieces.filter((p) => !p.alive && p.owner === owner); }
+    leaderOf(owner) { return this.s.pieces.find((p) => p.owner === owner && p.leader); }
+    addLog(t, p, cell) { const e = { t: t, p: p === undefined ? this.s.cur : p, n: this.s.turnNo }; if (cell != null) e.c = cell; this.s.log.push(e); }
+    freeSpawns(owner) { return T.SPAWNS[owner].filter((c) => !this.pieceAt(c)); }
+    name(i) { return this.s.players[i].name; }
+
+    legalMoves(pid) {
+      const p = this.piece(pid);
+      if (!p || !p.alive || p.owner !== this.s.cur || this.s.over || this.s.pending.length) return [];
+      return T.ADJ[p.cell].map((c) => {
+        const o = this.pieceAt(c);
+        if (o && o.owner === p.owner) return null;
+        return { cell: c, enemy: o ? o.id : null };
+      }).filter(Boolean);
+    }
+    anyLegalMove(owner) { return this.alivePieces(owner).some((p) => this.legalMoves(p.id).length); }
+
+    // ---------------------------------------------------------- conocimiento (información oculta)
+    know(viewer, pid) { return this.s.know[viewer][pid] || null; }
+    learn(viewer, pid, info) {
+      const k = this.s.know[viewer][pid] || {};
+      Object.assign(k, info);
+      this.s.know[viewer][pid] = k;
+    }
+    // lo que el jugador `viewer` sabe de una pieza
+    view(viewer, pid) {
+      const p = this.piece(pid);
+      if (p.owner === viewer || this.s.over) return { card: p.card, leader: p.leader, own: true };
+      const k = this.know(viewer, pid) || {};
+      return { card: k.card || null, fake: !!k.fake, leader: k.leader === undefined ? null : k.leader, own: false, how: k.how };
+    }
+
+    // ---------------------------------------------------------- acciones del turno
+    move(pid, cell) {
+      const mv = this.legalMoves(pid).find((m) => m.cell === cell);
+      if (!mv) throw new Error('Movimiento no permitido');
+      const p = this.piece(pid);
+      if (mv.enemy) {
+        const e = this.piece(mv.enemy);
+        this.addLog(this.name(p.owner) + ': la pieza ' + p.num + ' ataca a la pieza ' + e.num + ' del rival.', undefined, e.cell);
+        this.combat = new CombatSession(this, p, e, this.rng ? { rng: this.rng } : undefined);
+        return { type: 'combat', session: this.combat };
+      }
+      const from = p.cell;
+      p.cell = cell;
+      this.s.lastMove = { from: from, to: cell, owner: p.owner };
+      this.addLog(this.name(p.owner) + ' mueve la pieza ' + p.num + '.', undefined, cell);
+      this.arrived(p);
+      return this.afterAction();
+    }
+
+    // el jugador no tiene ningún movimiento posible
+    pass() {
+      if (this.anyLegalMove(this.s.cur)) throw new Error('Hay movimientos posibles');
+      this.addLog(this.name(this.s.cur) + ' no puede mover y pasa.');
+      return this.afterAction();
+    }
+
+    resign(player) {
+      this.s.over = { winner: 1 - player, reason: this.name(player) + ' abandona la partida.' };
+      this.addLog(this.s.over.reason, player);
+    }
+
+    // acciones de tablero sin combate (Revelación de Nixie, Epifanía de Khepri)
+    boardActions(pid) {
+      return []; // Felix (16-dic): los movimientos solo se usan en combate
+      const p = this.piece(pid);
+      if (!p || !p.alive || p.owner !== this.s.cur || this.s.over || this.s.pending.length) return [];
+      const c = D.BYID[p.card]; const out = [];
+      c.moves.forEach((m, k) => {
+        if (m.sp === 'revelacion' && !p.uses.revelacion && this.revealCandidates(p.owner).length) out.push({ k: k, sp: 'revelacion', name: m.name });
+        if (m.sp === 'epifania') out.push({ k: k, sp: 'epifania', name: m.name });
+      });
+      return out;
+    }
+    revealCandidates(owner, exclude) {
+      return this.alivePieces(1 - owner).filter((e) => !(exclude || []).includes(e.id) && !(this.know(owner, e.id) || {}).card).map((e) => e.id);
+    }
+    doReveal(pid, target) {
+      const p = this.piece(pid), e = this.piece(target);
+      p.uses.revelacion = 1;
+      this.learn(p.owner, e.id, { card: e.card, fake: false, leader: e.leader, how: 'Revelación' });
+      this.addLog(this.name(p.owner) + ' usa Revelación con la pieza ' + p.num + ' y descubre la pieza ' + e.num + ' del rival.');
+      return this.afterAction();
+    }
+    doEpifania(pid) {
+      const p = this.piece(pid);
+      const adj = T.ADJ[p.cell].map((c) => this.pieceAt(c)).filter((e) => e && e.owner !== p.owner);
+      adj.forEach((e) => this.learn(p.owner, e.id, { card: e.card, fake: false, how: 'Epifanía' }));
+      this.addLog(this.name(p.owner) + ' sacrifica la pieza ' + p.num + ' con Epifanía y descubre ' + (adj.length ? adj.length + ' pieza(s) enemiga(s).' : 'que no hay piezas enemigas al lado.'));
+      this.killPiece(p, null);
+      return this.afterAction({ revealed: adj.map((e) => e.id) });
+    }
+
+    // una pieza llega a una casilla: resurrección si es el líder en el centro
+    arrived(p) {
+      if (p.alive && p.leader && p.cell === T.CENTER) {
+        const pl = this.s.players[p.owner];
+        const fallen = this.fallen(p.owner).filter((f) => !f.leader);
+        if (!pl.resUsed && fallen.length && this.freeSpawns(p.owner).length) {
+          this.s.pending.push({ type: 'resurrect', player: p.owner });
+        }
+      }
+    }
+
+    killPiece(p, killer) {
+      p.alive = false; p.cell = null;
+      if (killer) this.s.kills.push({ turn: this.s.turnNo, killer: killer.id, victimOwner: p.owner });
+    }
+
+    checkLeaders() {
+      const dead = [0, 1].filter((i) => !this.leaderOf(i).alive);
+      if (dead.length === 2) this.s.over = { winner: 'draw', reason: 'Los dos líderes han caído: empate.' };
+      else if (dead.length === 1) this.s.over = { winner: 1 - dead[0], reason: 'Ha caído el líder de ' + this.name(dead[0]) + '.' };
+      if (this.s.over) this.addLog(this.s.over.reason, -1);
+    }
+
+    // tras una acción: si no queda nada pendiente, pasa el turno
+    afterAction(extra) {
+      this.checkLeaders();
+      if (this.s.over) return Object.assign({ type: 'over' }, extra || {});
+      if (this.s.pending.length) return Object.assign({ type: 'pending', pending: this.s.pending[0] }, extra || {});
+      this.endTurn();
+      return Object.assign({ type: 'turn' }, extra || {});
+    }
+    endTurn() {
+      const next = this.s.nextPlayer !== undefined && this.s.nextPlayer !== null ? this.s.nextPlayer : 1 - this.s.cur;
+      this.s.nextPlayer = null;
+      this.s.cur = next;
+      this.s.turnNo += 1;
+      this.combat = null;
+    }
+
+    // ---------------------------------------------------------- pendientes (huida, resurrección)
+    resolvePending(answer) {
+      const pd = this.s.pending[0];
+      if (pd.type === 'flee') {
+        const p = this.piece(pd.piece);
+        if (!this.freeSpawns(p.owner).includes(answer)) throw new Error('Casilla no válida');
+        p.cell = answer;
+        this.addLog('La pieza ' + p.num + ' de ' + this.name(p.owner) + ' vuelve a su zona de aparición.', p.owner);
+      } else if (pd.type === 'resurrect') {
+        const pl = this.s.players[pd.player];
+        if (answer) {
+          const p = this.piece(answer.piece);
+          if (p.owner !== pd.player || p.alive || !this.freeSpawns(pd.player).includes(answer.cell)) throw new Error('Resurrección no válida');
+          p.alive = true; p.cell = answer.cell; p.uses = {};
+          pl.resUsed = true;
+          this.addLog(this.name(pd.player) + ' resucita la pieza ' + p.num + '.', pd.player);
+        } else this.addLog(this.name(pd.player) + ' decide no resucitar por ahora.', pd.player);
+      }
+      this.s.pending.shift();
+      return this.afterAction();
+    }
+
+    // ---------------------------------------------------------- final de un combate
+    applyCombat(sess) {
+      const r = sess.result;
+      const [A, B] = sess.pieces; // A atacante (lado 0), B defensor (lado 1)
+      const combatCell = sess.combatCell;
+      let attackerOrigin = A.cell;
+      const sideName = (i) => this.name(sess.pieces[i].owner);
+      const dead = [false, false];
+      if (r.code === 'A') dead[1] = true;
+      else if (r.code === 'B') dead[0] = true;
+      else if (r.code === 'D') { dead[0] = dead[1] = true; }
+
+      // habilidades al morir y al ganar (Alfred, Sukra), con la habilidad efectiva del combate
+      const eff = sess.effAbs();
+      [0, 1].forEach((i) => {
+        if (dead[i]) {
+          const p = sess.pieces[i];
+          const killer = sess.pieces[1 - i];
+          const dondeCae = p.cell;
+          this.killPiece(p, r.epifania === i ? null : killer);
+          this.addLog('Cae la pieza ' + p.num + ' de ' + sideName(i) + ' (' + D.BYID[p.card].name + ').', p.owner, dondeCae);
+          if (eff[i] === 'board_reveal_leader') {
+            const L = this.leaderOf(1 - p.owner);
+            this.learn(p.owner, L.id, { leader: true, how: 'Alfred' });
+            this.addLog('Alfred revela a ' + this.name(p.owner) + ' dónde está el líder rival.', p.owner);
+          }
+        }
+      });
+      if (r.epifania !== null && r.epifania !== undefined) {
+        const kp = sess.pieces[r.epifania];
+        const cell = r.epifania === 0 ? attackerOrigin : combatCell;
+        const adj = T.ADJ[cell].map((c) => this.pieceAt(c)).filter((e) => e && e.owner !== kp.owner);
+        adj.forEach((e) => this.learn(kp.owner, e.id, { card: e.card, fake: false, leader: e.leader, how: 'Epifanía' }));
+        this.addLog('Epifanía descubre ' + adj.length + ' pieza(s) enemiga(s)' + (adj.some((e) => e.leader) ? ', entre ellas el líder' : '') + '.', kp.owner);
+      }
+      [0, 1].forEach((i) => {
+        if (!dead[i] && dead[1 - i] && eff[i] === 'board_card_x' && r.code !== 'D') {
+          const p = sess.pieces[i]; const X = this.s.players[p.owner].sukraX;
+          const vic = X && this.alivePieces(1 - p.owner).find((e) => e.card === X && !e.leader);
+          if (vic) {
+            this.killPiece(vic, p);
+            this.learn(p.owner, vic.id, { card: vic.card, fake: false, how: 'Sukra' });
+            this.addLog('Sukra gana: la pieza ' + vic.num + ' del rival (' + D.BYID[X].name + ') cae debilitada.', p.owner);
+          }
+        }
+      });
+
+      // posiciones
+      if (r.code === 'A') { A.cell = combatCell; this.s.lastMove = { from: attackerOrigin, to: combatCell, owner: A.owner }; this.arrived(A); }
+      else if (r.code === 'B' || r.code === 'D') { this.s.lastMove = { from: attackerOrigin, to: combatCell, owner: A.owner }; }
+      else if (r.code === 'EA' || r.code === 'EB') {
+        const fi = r.code === 'EA' ? 0 : 1; const fp = sess.pieces[fi];
+        if (fi === 1) { fp.cell = null; A.cell = combatCell; this.arrived(A); }
+        else { fp.cell = null; }
+        this.s.pending.unshift({ type: 'flee', piece: fp.id });
+        // Felix (16-dic): los turnos siguen alternándose con normalidad
+        this.addLog('La pieza ' + fp.num + ' de ' + sideName(fi) + ' huye del combate.', fp.owner);
+      } else if (r.code === 'NULO') {
+        this.addLog('Combate nulo: la pieza atacante se queda en su casilla.', A.owner);
+      }
+      this.combat = null;
+      return this.afterAction();
+    }
+  }
+
+  // ------------------------------------------------------------------ combate en la partida
+  // Lado 0 = pieza atacante, lado 1 = pieza defensora. Las preguntas se hacen con un generador:
+  // prompt() devuelve la pregunta actual y answer(v) la responde.
+  class CombatSession {
+    constructor(game, att, def, opts) {
+      this.g = game; this.pieces = [att, def]; this.combatCell = def.cell; this.rng = (opts && opts.rng) || Math.random;
+      this.history = []; // combates anteriores encadenados (relevos y cambios)
+      this.usosCombate = {}; // movimientos de un uso por combate ya gastados (pieza:movimiento)
+      this.spdMods = (opts && opts.spdMods) || [0, 0];
+      this.start();
+    }
+    start() {
+      this.newCombat();
+      this.st = this.c.ok ? this.c.initial() : null;
+      this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
+      this.result = null;
+      this.q = null;
+      this.it = this.run();
+      this.advance(undefined);
+    }
+    newCombat() {
+      this.c = new Combat(this.pieces[0].card, this.pieces[1].card, { env: this.env(), spdMods: this.spdMods });
+      this.hidden = [false, false];
+      if (this.c.ok) {
+        [0, 1].forEach((i) => {
+          const p = this.pieces[i], ab = this.c.S[i].ab, opp = this.c.S[1 - i];
+          if (ab === 'board_ocultismo' && p.ocult && opp.ab !== 'board_see_true_card' && opp.ab !== 'board_mark') {
+            this.hidden[i] = true; this.c.S[i].alias = D.BYID[p.ocult].name;
+          }
+        });
+        this.c.onAct = (i) => {
+          if (this.hidden[i]) {
+            this.hidden[i] = false; this.c.S[i].alias = null;
+            const p = this.pieces[i];
+            this.g.learn(1 - p.owner, p.id, { card: p.card, fake: false, how: 'combate' });
+            this.c.L('¡Era ' + this.c.S[i].realName + '! Al actuar se revela su carta real.', 'ab');
+          }
+        };
+      }
+      this.reveal();
+    }
+    owner(i) { return this.pieces[i].owner; }
+    effAbs() { return this.c.ok ? [this.c.S[0].ab, this.c.S[1].ab] : [null, null]; }
+
+    env() {
+      const self = this;
+      return {
+        boardMoveOk(i, m, Y) {
+          const p = self.pieces[i], g = self.g;
+          if (m.sp === 'epifania') return true;
+          if (m.game && p.uses[m.sp]) return false;
+          if (m.combate && self.usosCombate[p.id + ':' + m.sp]) return false; // Felix (16-dic): Conmutación y Suplantación, 1 uso por combate
+          if (m.sp === 'revelacion') return g.revealCandidates(p.owner, self.pieces.map((x) => x.id)).length > 0;
+          if (Y.ab === 'no_escape' || Y.ab === 'board_mark') return false;
+          if (m.sp === 'relevo') return !p.leader && self.allyCandidates(i).length > 0;
+          if (m.sp === 'conmutacion' || m.sp === 'suplantacion') return self.enemyCandidates(i).length > 0;
+          return false;
+        },
+        canFlee(i) { return self.g.freeSpawns(self.owner(i)).length > 0; },
+        isLeader(j) { return self.pieces[j].leader; },
+        represalia(i) {
+          const me = self.pieces[i], t = self.g.s.turnNo - 1;
+          return self.g.s.kills.some((k) => k.turn === t && k.victimOwner === me.owner);
+        },
+        useGameMove(i, m) { self.pendingUses.push([i, m.sp, !!m.combate && !m.game]); },
+      };
+    }
+    allyCandidates(i) { const ids = this.pieces.map((x) => x.id); return this.g.alivePieces(this.owner(i)).filter((p) => !ids.includes(p.id)).map((p) => p.id); }
+    enemyCandidates(i) { const ids = this.pieces.map((x) => x.id); return this.g.alivePieces(1 - this.owner(i)).filter((p) => !ids.includes(p.id)).map((p) => p.id); }
+
+    // qué carta ve cada jugador de cada lado (Ocultismo)
+    shown(i) {
+      const p = this.pieces[i];
+      if (this.hidden && this.hidden[i]) return { card: p.ocult, fake: true };
+      return { card: p.card, fake: false };
+    }
+    reveal() {
+      [0, 1].forEach((i) => {
+        const p = this.pieces[i], sh = this.shown(i);
+        this.g.learn(1 - p.owner, p.id, { card: sh.card, fake: sh.fake, leader: p.leader, how: 'combate' });
+      });
+    }
+
+    prompt() { return this.q; }
+    answer(v) { this.advance(v); }
+    advance(v) {
+      const r = this.it.next(v);
+      if (r.done) { this.q = null; this.result = r.value; }
+      else this.q = r.value;
+    }
+
+    // ejecuta un paso del motor; si necesita una decisión (objetivo, minijuego) la pregunta y repite el paso con las mismas tiradas
+    *attempt(fn) {
+      let rec = [];
+      for (;;) {
+        const d = new Dice(rec, this.rng);
+        const logLen = this.c.log.length;
+        this.pendingUses = [];
+        try {
+          const out = fn(d);
+          this.pendingUses.forEach(([i, sp, porCombate]) => { if (porCombate) this.usosCombate[this.pieces[i].id + ':' + sp] = 1; else this.pieces[i].uses[sp] = 1; });
+          return out;
+        } catch (e) {
+          if (!(e instanceof NeedInput)) throw e;
+          rec = d.rec.slice();
+          this.c.log.length = logLen;
+          this.c.inputs[e.key] = yield* this.askInput(e);
+        }
+      }
+    }
+    *askInput(e) {
+      const i = e.info.i, sp = e.info.sp;
+      if (sp === 'relevo') return yield { type: 'target', who: i, sp: sp, candidates: this.allyCandidates(i), text: 'Elige el aliado que entra en combate.' };
+      if (sp === 'conmutacion' || sp === 'suplantacion') return yield { type: 'target', who: i, sp: sp, candidates: this.enemyCandidates(i), text: 'Elige la pieza enemiga que pasa a combatir.' };
+      if (sp === 'revelacion') return yield { type: 'target', who: i, sp: sp, candidates: this.g.revealCandidates(this.owner(i), this.pieces.map((x) => x.id)), text: 'Elige la carta enemiga que quieres ver.' };
+      if (sp === 'ppt') {
+        const names = ['Piedra', 'Papel', 'Tijera'];
+        for (;;) {
+          const a = yield { type: 'mini', who: i, secret: true, sp: sp, options: names, text: 'Elige en secreto.' };
+          const b = yield { type: 'mini', who: 1 - i, secret: true, sp: sp, options: names, text: 'Elige en secreto.' };
+          this.c.L(this.c.S[i].name + ' saca ' + names[a] + '; ' + this.c.S[1 - i].name + ' saca ' + names[b] + '.', 'dice');
+          if (a === b) { this.c.L('Empate: se repite.', 'dim'); continue; }
+          const iWins = (a === 0 && b === 2) || (a === 1 && b === 0) || (a === 2 && b === 1);
+          return iWins ? 1 - i : i;
+        }
+      }
+      if (sp === 'dilema') {
+        const keep = yield { type: 'mini', who: i, secret: true, sp: sp, options: ['Me quedo la carta ganadora', 'Me quedo la carta perdedora'], text: 'Mira las dos cartas y elige cuál te quedas. La otra se la das al rival boca abajo.' };
+        const sw = yield { type: 'mini', who: 1 - i, secret: true, sp: sp, options: ['Me quedo mi carta', 'Cambio de carta'], text: 'El rival te da una carta boca abajo. ¿La cambias por la suya?' };
+        let aliceWins = keep === 0;
+        if (sw === 1) aliceWins = !aliceWins;
+        this.c.L(this.c.S[1 - i].name + (sw ? ' cambia de carta.' : ' se queda su carta.'), 'dice');
+        return aliceWins ? 1 - i : i;
+      }
+      throw new Error('Decisión desconocida ' + e.key);
+    }
+
+    optInfo(i, o, st) {
+      const c = this.c;
+      if (o[0] === 'pass') return { label: 'No puede hacer nada', tags: [] };
+      if (o[0] === 'fire') { const m = c.S[i].moves[0]; return { label: m.name + ' (lanzar)', tags: [m.pw + ' PT'] }; }
+      const m = c.S[i].moves[o[0]];
+      const tags = [];
+      if (m.kind === 'atk' || m.kind === 'charge') {
+        if (m.sp === 'cataclismo') tags.push((st ? st[1 + i][IDX.HP] : '?') + ' PT');
+        else if (m.sp === 'dice20') tags.push('dado × 20');
+        else if (m.sp === 'evenodd80') tags.push('par 80 / impar 0');
+        else if (m.sp === 'voragine') tags.push('×2 lo recibido');
+        else if (m.sp === 'supernova') tags.push('60 / 120 PT');
+        else if (m.sp === 'contraq') tags.push('30 / 60 PT');
+        else if (m.sp === 'represalia') tags.push((c.env && c.env.represalia(i) ? 100 : 50) + ' PT');
+        else tags.push((m.hits > 1 ? m.pw + '×' + m.hits : m.pw) + ' PT');
+      }
+      if (m.el === 'T') tags.push('de tipo'); else if (m.el === 'C') tags.push('común');
+      if (m.prio) tags.push('prioridad');
+      if (m.acc < 6) tags.push(m.acc + '/6');
+      if (m.uses !== null) tags.push(m.game ? 'uso único' : (m.uses - (st ? st[1 + i][IDX.U0 + o[0]] : 0)) + ' uso(s)');
+      let label = m.name;
+      if (m.sp === 'eclipse') { const tm = c.S[1 - i].moves[o[1]]; label += ' → bloquear ' + (tm ? tm.name : 'movimiento ' + (o[1] + 1)); }
+      return { label: label, tags: tags, txt: m.txt };
+    }
+
+    opts(st, i, ctxTuple, filter) {
+      const forced = this.c.forcedOption(st, i, ctxTuple);
+      let list = forced ? [forced] : this.c.options(st, i);
+      if (filter) list = list.filter(filter);
+      return list.map((o) => Object.assign({ o: o }, this.optInfo(i, o, st), forced ? { forced: true } : {}));
+    }
+
+    *run() {
+      const c = this.c;
+      if (!c.ok) {
+        c.log = [{ t: c.failNote, c: 'ab' }];
+        this.lastCode = c.fail === 'cf_hyades' ? (c.failLoser === 0 ? 'B' : 'A') : 'NULO';
+        if (c.fail === 'cf_cf') {
+          const a = yield { type: 'mini', who: 0, sp: 'cfcf', options: ['Par', 'Impar'], text: 'Cambiaformas contra Cambiaformas: elige par o impar. Si aciertas, ganas; si no, tu pieza cae.' };
+          const v = yield* this.attempt((d) => d.ch([1, 2, 3, 4, 5, 6].map((x) => [1 / 6, x])));
+          const ok = (v % 2 === 0) === (a === 0);
+          c.L('Sale ' + v + ' (' + (v % 2 === 0 ? 'par' : 'impar') + '): ' + (ok ? 'acierta el atacante.' : 'falla el atacante.'), 'dice');
+          this.lastCode = ok ? 'A' : 'B';
+        }
+        yield { type: 'end' };
+        return { code: this.lastCode };
+      }
+      (c.notes || []).forEach((n) => c.L(n, 'ab'));
+      let st = this.st;
+      for (;;) {
+        this.st = st;
+        if (st[0] > 100) {
+          c.L('El combate no termina (bucle de 100 rondas): se declara nulo y cada pieza se queda donde estaba.', 'ab');
+          this.lastCode = 'NULO'; yield { type: 'end' }; return { code: 'NULO' };
+        }
+        c.L('Ronda ' + st[0], 'round');
+        let out = yield* this.attempt((d) => c.preRound(st, d));
+        if (out[0] === 'T') return yield* this.end(out);
+        st = out[1]; this.st = st;
+        for (const i of [0, 1]) {
+          if (c.S[i].ab === 'type_shift') {
+            const a = yield { type: 'alux', who: i, options: [{ label: 'Tirar el dado de tipo' }, { label: 'Mantener el tipo' }], text: '¿Quieres cambiar de tipo esta ronda?' };
+            if (a === 0) { st = yield* this.attempt((d) => c.typeRoll(st, i, d)); this.st = st; }
+          }
+        }
+        const sa = st[1][IDX.SPD], sb = st[2][IDX.SPD];
+        const F = sa !== sb ? (sa > sb ? 0 : 1) : yield* this.attempt((d) => { const v = d.ch([[0.5, 0], [0.5, 1]]); c.L('Empate de velocidad: se sortea y empieza ' + c.S[v].name + '.', 'dice'); return v; });
+        const L = 1 - F;
+        if (c.S[F].ab === 'force_announce' && c.S[L].ab !== 'force_announce') {
+          const ol = this.opts(st, L);
+          const al = yield { type: 'choose', who: L, mode: 'announce', options: ol, text: 'Vayrion te obliga a anunciar tu movimiento antes de que él elija.' };
+          c.L(c.S[L].name + ' anuncia ' + ol[al].label + '.', 'st');
+          const of = this.opts(st, F);
+          const af = yield { type: 'choose', who: F, mode: 'free', options: of, text: 'El rival ha anunciado ' + ol[al].label + '. Elige tu movimiento.' };
+          const oo = []; oo[L] = ol[al].o; oo[F] = of[af].o;
+          out = yield* this.attempt((d) => c.resolve(st, oo[0], oo[1], d));
+        } else {
+          const sides = [st[1], st[2]];
+          const fp = this.opts(st, F, null, (o) => c.hasPrio(sides, F, o));
+          const lp = this.opts(st, L, null, (o) => c.hasPrio(sides, L, o));
+          let first = F, o = null;
+          if (fp.length) {
+            const a = yield { type: 'choose', who: F, mode: 'fprio', options: fp.concat([{ o: null, label: 'No usar prioridad', tags: [] }]), text: 'Eres más rápido. ¿Usas un movimiento con prioridad?' };
+            if (fp[a]) o = fp[a].o;
+          }
+          if (!o && lp.length) {
+            const a = yield { type: 'choose', who: L, mode: 'jump', options: lp.concat([{ o: null, label: 'Esperar', tags: [] }]), text: 'El rival no usa prioridad. ¿Te adelantas con un movimiento con prioridad?' };
+            if (lp[a]) { o = lp[a].o; first = L; }
+          }
+          if (!o) {
+            const of = this.opts(st, F);
+            const a = yield { type: 'choose', who: F, mode: 'free', options: of, text: 'Actúas primero. Elige tu movimiento.' };
+            o = of[a].o;
+          }
+          const st0 = st;
+          out = yield* this.attempt((d) => c.step1(st0, first, o, 0, d));
+          if (out[0] === 'M') {
+            const mid = out[1]; this.applyReveals(mid.reveal); this.st = [mid[0], mid[1], mid[2]];
+            const sec = 1 - first;
+            const os = this.opts([mid[0], mid[1], mid[2]], sec, mid[3]);
+            const a = yield { type: 'choose', who: sec, mode: 'second', options: os, text: 'Te toca responder.' };
+            out = yield* this.attempt((d) => c.step1(mid, sec, os[a].o, 1, d));
+            if (out[0] === 'M') { this.applyReveals(out[1].reveal); const m2 = out[1]; out = c.finish(m2); }
+          }
+        }
+        if (out[0] === 'T') return yield* this.end(out);
+        st = out[1];
+      }
+    }
+
+    applyReveals(list) {
+      (list || []).forEach((rv) => {
+        const p = this.g.piece(rv.piece);
+        // Felix (16-dic): si la pieza revelada es el líder, también se sabe
+        this.g.learn(this.owner(rv.i), p.id, { card: p.card, fake: false, leader: p.leader, how: 'Revelación' });
+        this.c.L(this.g.name(this.owner(rv.i)) + ' descubre la pieza ' + p.num + ' del rival' + (p.leader ? ': ¡es su líder!' : '.'), 'st');
+      });
+    }
+
+    *end(out) {
+      const code = out[1], ctx = out[2];
+      this.lastCode = code;
+      if (ctx && ctx.reveal) this.applyReveals(ctx.reveal);
+      if (out[3]) this.st = [this.st ? this.st[0] : 1, out[3][0], out[3][1]];
+      if (code === 'SW') {
+        const sw = ctx.swap; const i = sw.i;
+        const g = this.g;
+        const old = this.pieces.slice();
+        if (sw.sp === 'relevo') {
+          const giru = this.pieces[i], ally = g.piece(sw.piece);
+          const pos = giru.cell;
+          g.killPiece(giru, null);
+          g.addLog('La pieza ' + giru.num + ' de ' + g.name(giru.owner) + ' se debilita y entra la pieza ' + ally.num + ' en su lugar.', giru.owner);
+          ally.cell = pos;
+          this.pieces[i] = ally;
+          this.spdMods = [0, 0]; this.spdMods[i] = 0; // Felix (16-dic noche): sin penalización (antes -20, luego -10)
+        } else {
+          const j = 1 - i; const out2 = this.pieces[j], inn = g.piece(sw.piece);
+          const a = out2.cell; out2.cell = inn.cell; inn.cell = a;
+          g.addLog(g.name(this.owner(i)) + ' cambia a la pieza ' + out2.num + ' del rival por la pieza ' + inn.num + '.', this.owner(i));
+          this.pieces[j] = inn;
+          this.spdMods = [0, 0];
+        }
+        this.combatCell = this.pieces[1].cell;
+        const stay = sw.sp === 'relevo' ? 1 - i : i;
+        const keep = this.st ? { r: this.st[0], hp: this.st[1 + stay][IDX.HP] } : null;
+        this.c.L('Entra un nuevo combatiente; el combate sigue.', 'round');
+        yield { type: 'end', swap: true };
+        this.history.push({ pieces: old, log: this.c.log });
+        // nuevo combate
+        this.newCombat();
+        this.st = this.c.ok ? this.c.initial() : null;
+        if (this.st && keep) { this.st[0] = keep.r + 1; this.st[1 + stay][IDX.HP] = Math.min(keep.hp, this.c.S[stay].maxhp); }
+        this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
+        return yield* this.run();
+      }
+      yield { type: 'end' };
+      return { code: code, epifania: ctx ? ctx.epifania : null };
+    }
+  }
+
+  // ------------------------------------------------------------------ ayudas para crear ejércitos
+  function randomArmy(rng) {
+    const ids = D.CHARS.map((c) => c.id);
+    for (let q = ids.length - 1; q > 0; q--) { const k = rnd(q + 1, rng); [ids[q], ids[k]] = [ids[k], ids[q]]; }
+    return ids.slice(0, 16);
+  }
+
+  const API = { Game, CombatSession, randomArmy, COLORS, rngSemilla };
+  G.JUEGO = API;
+  if (typeof module !== 'undefined') module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);
