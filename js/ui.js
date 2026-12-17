@@ -3,8 +3,10 @@
   const D = window.DATOS, T = window.TABLERO, J = window.JUEGO, IDX = window.MOTOR.IDX;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const img = (id, mini) => 'img/cartas/' + id + (mini ? '_m' : '') + '.webp';
-  const imgG = (id) => 'img/cartas/' + id + '_g.webp'; // versión grande y nítida para el combate
+  // en inglés se usan las cartas con los textos traducidos (img/cartas/en/)
+  const CARTAS = (window.I18N && I18N.lang === 'en') ? 'img/cartas/en/' : 'img/cartas/';
+  const img = (id, mini) => CARTAS + id + (mini ? '_m' : '') + '.webp';
+  const imgG = (id) => CARTAS + id + '_g.webp'; // versión grande y nítida para el combate
   const elColor = (el) => (D.ELEM_INFO[el] || {}).color || '#888';
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
@@ -884,7 +886,7 @@
   // cartas que imprimen sus ataques en orden inverso al de la ficha
   const ORDEN_FILAS = { nixie: [1, 0], inti: [1, 0], giru: [1, 0] };
   const NUM = window.NUMEROS;
-  const imgV = (id) => (NUM.cartas[id] && NUM.cartas[id].hp ? 'img/cartas/' + id + '_v.webp' : imgG(id)); // carta sin los números de HP y SPD
+  const imgV = (id) => (NUM.cartas[id] && NUM.cartas[id].hp ? CARTAS + id + '_v.webp' : imgG(id)); // carta sin los números de HP y SPD
   // Cambiaformas transformado: su propia carta con los ataques del rival copiados de la carta original (en grises, como las cartas de Oscuro)
   if (!NUM.cartas.cambiaformas || !NUM.cartas.cambiaformas.hp) NUM.cartas.cambiaformas = { hp: { x0: 0.737, ref: 0.777 }, spd: { x0: 0.736, ref: 0.8499, max: 0.8227 } };
   const CF_ZONA = [270, 1378, 612, 1548]; // bloque de ataques en la carta de 1200 px
@@ -894,7 +896,7 @@
     if (cfCache[rival]) return cfCache[rival].url;
     const e = cfCache[rival] = { url: null };
     const carga = (u) => new Promise((ok, mal) => { const im = new Image(); im.onload = () => ok(im); im.onerror = mal; im.src = u; });
-    Promise.all([carga('img/cartas/cambiaformas_v.webp'), carga(imgV(rival))]).then(([base, riv]) => {
+    Promise.all([carga(CARTAS + 'cambiaformas_v.webp'), carga(imgV(rival))]).then(([base, riv]) => {
       const cv = document.createElement('canvas'); cv.width = base.naturalWidth; cv.height = base.naturalHeight;
       const k = base.naturalWidth / 1200, kr = riv.naturalWidth / 1200;
       const [x0, y0, x1, y1] = CF_ZONA, w = Math.round((x1 - x0) * k), h = Math.round((y1 - y0) * k);
