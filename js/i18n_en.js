@@ -181,6 +181,13 @@
     'Silenciar (S)': 'Mute (S)',
     'Activar el sonido (S)': 'Unmute (S)',
     'Silenciar el sonido': 'Mute the sound',
+    'Aspecto de la web': 'Appearance',
+    'Claro': 'Light',
+    'Oscuro': 'Dark',
+    'Modo claro / oscuro': 'Light / dark mode',
+    'Cambiar entre modo claro y oscuro': 'Switch between light and dark mode',
+    'Pasar al modo oscuro': 'Switch to dark mode',
+    'Pasar al modo claro': 'Switch to light mode',
   });
 
   // ---------------------------------------------------------------- interfaz (ui.js)

@@ -1783,6 +1783,20 @@
     document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b !== bs && !b.closest('.zona-mov')) snd('clic'); }, true);
     pintar();
   })();
+  (function modo() {
+    const raiz = document.documentElement, b = $('b-modo'), c = $('a-modo');
+    const SOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
+    const LUNA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+    function pinta() {
+      const m = raiz.dataset.modo;
+      if (b) { b.innerHTML = m === 'claro' ? LUNA : SOL; b.setAttribute('aria-label', m === 'claro' ? 'Pasar al modo oscuro' : 'Pasar al modo claro'); }
+      if (c) c.querySelectorAll('[data-modo]').forEach((x) => x.classList.toggle('activo', x.dataset.modo === m));
+    }
+    function pon(m) { raiz.dataset.modo = m; try { localStorage.setItem('jdm-modo', m); } catch (e) {} pinta(); snd('clic'); }
+    if (b) b.onclick = () => pon(raiz.dataset.modo === 'claro' ? 'oscuro' : 'claro');
+    if (c) c.onclick = (e) => { const x = e.target.closest('[data-modo]'); if (x) pon(x.dataset.modo); };
+    pinta();
+  })();
   (function idioma() {
     const c = $('a-idioma'); if (!c || !window.I18N) return;
     c.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('activo', b.dataset.lang === window.I18N.lang));

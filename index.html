@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>/* modo claro u oscuro antes de pintar nada: el guardado o el del sistema */
+(function(){var m;try{m=localStorage.getItem('jdm-modo')}catch(e){}if(m!=='claro'&&m!=='oscuro')m=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'claro':'oscuro';document.documentElement.dataset.modo=m;})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SUBVEX</title>
 <link rel="icon" type="image/png" href="img/marca/favicon.png">
@@ -21,7 +23,7 @@
 <section id="inicio" class="pantalla">
   <div class="hero">
     <div class="hero-txt">
-      <div class="marca"><img src="img/marca/logo.webp?v=4" alt="SUBVEX"></div>
+      <div class="marca"><img class="logo-claro" src="img/marca/logo_claro.webp?v=5" alt="SUBVEX"><img class="logo-oscuro" src="img/marca/logo_oscuro.webp?v=5" alt="SUBVEX"></div>
       <h1>48 criaturas,<br>un líder secreto</h1>
       <p class="sub">Versión digital del juego de mesa SUBVEX. Forma tu ejército, esconde a tu líder y derrota al del rival. Juega contra la máquina, contra otra persona en el mismo dispositivo o online.</p>
       <div class="botones">
@@ -53,6 +55,10 @@
       <h3>Información oculta</h3>
       <label class="check"><input type="checkbox" id="a-pase" checked> Pantalla de cambio de turno, para no ver las cartas del rival</label>
       <label class="check"><input type="checkbox" id="a-todo"> Modo prueba: ver todas las cartas (para jugar solo)</label>
+    </div>
+    <div class="ajuste">
+      <h3>Aspecto de la web</h3>
+      <div class="temas" id="a-modo"><button class="tema" data-modo="claro"><span class="muestra m-claro"></span>Claro</button><button class="tema" data-modo="oscuro"><span class="muestra m-oscuro"></span>Oscuro</button></div>
     </div>
     <div class="ajuste">
       <h3>Idioma · Language</h3>
@@ -144,6 +150,7 @@
 </section>
 
 <div id="banner-turno" class="banner-turno" hidden></div>
+<button id="b-modo" class="b-sonido b-modo" title="Modo claro / oscuro" aria-label="Cambiar entre modo claro y oscuro"></button>
 <button id="b-sonido" class="b-sonido" title="Silenciar (S)" aria-label="Silenciar el sonido"></button>
 
 <!-- COMBATE -->
