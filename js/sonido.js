@@ -1,4 +1,5 @@
 // Sonido y música de SUBVEX, generados en el navegador con Web Audio (sin archivos de audio).
+// Estética techno: tablero = techno hipnótico/dub (pensar), combate = techno industrial con línea ácida.
 // SONIDO.fx(nombre, opciones) para efectos; SONIDO.musica('tablero' | 'combate' | null) para la música.
 (function (G) {
   'use strict';
@@ -6,25 +7,42 @@
   const conf = Object.assign({ musica: 0.55, efectos: 0.8, mudo: false }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
   const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(conf)); } catch (e) { /* sin almacenamiento */ } };
 
-  let ctx = null, master, busM, busF, reverb, eco, ruido = null;
+  let ctx = null, master, busM, busF, reverb, eco, retumbe, ruido = null, curvaSat = null, curvaDura = null;
   const AC = G.AudioContext || G.webkitAudioContext;
+
+  function curva(k) {
+    const n = 2048, c = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
+    return c;
+  }
+  function sala(seg, caida) {
+    const len = Math.floor(ctx.sampleRate * seg), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, caida); }
+    return ir;
+  }
 
   function iniciar() {
     if (ctx || !AC) return !!ctx;
     ctx = new AC();
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.12; comp.connect(ctx.destination);
     master = ctx.createGain(); master.connect(comp);
     busM = ctx.createGain(); busF = ctx.createGain(); busM.connect(master); busF.connect(master);
-    // reverberación sintética
-    reverb = ctx.createConvolver();
-    const len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-    reverb.buffer = ir; const rg = ctx.createGain(); rg.gain.value = 0.32; reverb.connect(rg); rg.connect(master);
-    // eco suave para la música
-    eco = ctx.createDelay(1); eco.delayTime.value = 0.36; const fb = ctx.createGain(); fb.gain.value = 0.28; const ef = ctx.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 2200;
-    eco.connect(ef); ef.connect(fb); fb.connect(eco); const eg = ctx.createGain(); eg.gain.value = 0.35; ef.connect(eg); eg.connect(busM);
-    ruido = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
+    // sala oscura (naves, hormigón)
+    reverb = ctx.createConvolver(); reverb.buffer = sala(2.2, 3.6);
+    const rf = ctx.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 4200;
+    const rg = ctx.createGain(); rg.gain.value = 0.3; reverb.connect(rf); rf.connect(rg); rg.connect(master);
+    // retumbe: el bombo pasado por una sala larga y filtrada (el «rumble» del techno de club)
+    retumbe = ctx.createConvolver(); retumbe.buffer = sala(1.6, 2.2);
+    const lp1 = ctx.createBiquadFilter(); lp1.type = 'lowpass'; lp1.frequency.value = 150; lp1.Q.value = 0.9;
+    const hp1 = ctx.createBiquadFilter(); hp1.type = 'highpass'; hp1.frequency.value = 38;
+    const rmg = ctx.createGain(); rmg.gain.value = 0.9; retumbe.connect(lp1); lp1.connect(hp1); hp1.connect(rmg); rmg.connect(busM);
+    // eco de dub (el tiempo lo pone cada tema)
+    eco = ctx.createDelay(2); eco.delayTime.value = 0.36; const fb = ctx.createGain(); fb.gain.value = 0.42;
+    const ef = ctx.createBiquadFilter(); ef.type = 'bandpass'; ef.frequency.value = 1100; ef.Q.value = 0.7;
+    eco.connect(ef); ef.connect(fb); fb.connect(eco); const eg = ctx.createGain(); eg.gain.value = 0.5; ef.connect(eg); eg.connect(busM);
+    ruido = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const nd = ruido.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    curvaSat = curva(3); curvaDura = curva(14);
     aplicar();
     document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!conf.mudo) ctx.resume(); });
     return true;
@@ -44,88 +62,125 @@
   ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => G.addEventListener(ev, desbloquear, { capture: true, passive: true }));
   const listo = () => ctx && ctx.state === 'running';
 
-  // ------------------------------------------------------------------ piezas básicas
+  // ------------------------------------------------------------------ voces
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-  function tono(o) {
-    // o: {f, f2, tipo, t, dur, vol, ataque, destino, filtro, q, rev, det}
-    const t = o.t != null ? o.t : ctx.currentTime, dur = o.dur || 0.2;
-    const osc = ctx.createOscillator(); osc.type = o.tipo || 'sine';
-    osc.frequency.setValueAtTime(o.f, t);
-    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + dur);
-    if (o.det) osc.detune.value = o.det;
-    const g = ctx.createGain(); const at = o.ataque || 0.005;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.vol || 0.3, t + at); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    let n = osc;
-    if (o.filtro) { const fl = ctx.createBiquadFilter(); fl.type = o.filtroTipo || 'lowpass'; fl.frequency.setValueAtTime(o.filtro, t); if (o.filtro2) fl.frequency.exponentialRampToValueAtTime(o.filtro2, t + dur); fl.Q.value = o.q || 0.8; n.connect(fl); n = fl; }
-    n.connect(g); g.connect(o.destino || busF);
+  const ahora = () => ctx.currentTime;
+  function envolvente(g, t, vol, at, dur) {
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(vol, 0.0002), t + at); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  function envios(g, o) {
     if (o.rev) { const r = ctx.createGain(); r.gain.value = o.rev; g.connect(r); r.connect(reverb); }
     if (o.eco) { const r = ctx.createGain(); r.gain.value = o.eco; g.connect(r); r.connect(eco); }
+    if (o.ret) { const r = ctx.createGain(); r.gain.value = o.ret; g.connect(r); r.connect(retumbe); }
+  }
+  function sat(n, curvaX) { const w = ctx.createWaveShaper(); w.curve = curvaX || curvaSat; w.oversample = '2x'; n.connect(w); return w; }
+  function tono(o) {
+    // o: {f, f2, bajada, tipo, t, dur, vol, ataque, destino, filtro, filtro2, barrido, q, rev, eco, ret, det, dist}
+    const t = o.t != null ? o.t : ahora(), dur = o.dur || 0.2;
+    const osc = ctx.createOscillator(); osc.type = o.tipo || 'sine';
+    osc.frequency.setValueAtTime(o.f, t);
+    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + (o.bajada || dur));
+    if (o.det) osc.detune.value = o.det;
+    const g = ctx.createGain(); envolvente(g, t, o.vol || 0.3, o.ataque || 0.004, dur);
+    let n = osc;
+    if (o.filtro) { const fl = ctx.createBiquadFilter(); fl.type = o.filtroTipo || 'lowpass'; fl.frequency.setValueAtTime(o.filtro, t); if (o.filtro2) fl.frequency.exponentialRampToValueAtTime(o.filtro2, t + (o.barrido || dur)); fl.Q.value = o.q || 0.8; n.connect(fl); n = fl; }
+    if (o.dist) n = sat(n, o.dist === 2 ? curvaDura : curvaSat);
+    n.connect(g); g.connect(o.destino || busF); envios(g, o);
     osc.start(t); osc.stop(t + dur + 0.05);
   }
   function soplo(o) {
-    // ruido filtrado: golpes, roces, platos
-    const t = o.t != null ? o.t : ctx.currentTime, dur = o.dur || 0.2;
+    // ruido filtrado: charles, palmas, barridos, roces
+    const t = o.t != null ? o.t : ahora(), dur = o.dur || 0.2;
     const src = ctx.createBufferSource(); src.buffer = ruido; src.playbackRate.value = o.vel || 1;
     const fl = ctx.createBiquadFilter(); fl.type = o.tipo || 'bandpass'; fl.frequency.setValueAtTime(o.f || 1200, t); if (o.f2) fl.frequency.exponentialRampToValueAtTime(o.f2, t + dur); fl.Q.value = o.q || 1;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.vol || 0.3, t + (o.ataque || 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(fl); fl.connect(g); g.connect(o.destino || busF);
-    if (o.rev) { const r = ctx.createGain(); r.gain.value = o.rev; g.connect(r); r.connect(reverb); }
-    src.start(t, Math.random() * 0.8); src.stop(t + dur + 0.05);
+    const g = ctx.createGain(); envolvente(g, t, o.vol || 0.3, o.ataque || 0.002, dur);
+    let n = fl; src.connect(fl);
+    if (o.dist) n = sat(n, o.dist === 2 ? curvaDura : curvaSat);
+    n.connect(g); g.connect(o.destino || busF); envios(g, o);
+    src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
+  }
+  function fm(o) {
+    // FM de dos operadores: pings metálicos, campanas frías, glitches
+    const t = o.t != null ? o.t : ahora(), dur = o.dur || 0.15;
+    const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain();
+    car.frequency.setValueAtTime(o.f, t); mod.frequency.setValueAtTime(o.f * (o.r || 1.41), t);
+    if (o.f2) { car.frequency.exponentialRampToValueAtTime(o.f2, t + dur); mod.frequency.exponentialRampToValueAtTime(o.f2 * (o.r || 1.41), t + dur); }
+    mg.gain.setValueAtTime(o.f * (o.i || 3), t); mg.gain.exponentialRampToValueAtTime(Math.max(1, o.f * (o.i || 3) * 0.05), t + dur);
+    mod.connect(mg); mg.connect(car.frequency);
+    const g = ctx.createGain(); envolvente(g, t, o.vol || 0.1, o.ataque || 0.002, dur);
+    car.connect(g); g.connect(o.destino || busF); envios(g, o);
+    car.start(t); mod.start(t); car.stop(t + dur + 0.05); mod.stop(t + dur + 0.05);
+  }
+  // bombo: seno con caída de tono + chasquido; dist = industrial
+  function bombo(t, o) {
+    o = o || {};
+    tono({ f: o.f || 160, f2: o.f2 || 46, bajada: 0.09, tipo: 'sine', dur: o.dur || 0.42, vol: o.vol || 0.5, t: t, destino: o.destino, dist: o.dist, ret: o.ret });
+    soplo({ f: 3500, dur: 0.012, vol: (o.vol || 0.5) * 0.35, q: 0.7, tipo: 'highpass', t: t, destino: o.destino });
+  }
+  function charles(t, o) { soplo({ f: o.f || 9000, dur: o.abierto ? 0.16 : 0.035, vol: o.vol || 0.05, q: 0.9, tipo: 'highpass', t: t, destino: o.destino, rev: o.rev }); }
+  function palmas(t, o) {
+    [0, 0.009, 0.019].forEach((d) => soplo({ f: 1400, dur: 0.025, vol: (o.vol || 0.12) * 0.8, q: 1.4, t: t + d, destino: o.destino }));
+    soplo({ f: 1200, dur: 0.18, vol: o.vol || 0.12, q: 1.1, t: t + 0.028, destino: o.destino, rev: o.rev || 0.35 });
   }
 
-  // ------------------------------------------------------------------ efectos
+  // ------------------------------------------------------------------ efectos (mismo lenguaje: golpes secos, ruido, metal, FM)
   const FX = {
-    clic() { tono({ f: 1500, f2: 900, tipo: 'triangle', dur: 0.05, vol: 0.08 }); },
-    carta() { soplo({ f: 2600, f2: 5200, dur: 0.13, vol: 0.04, q: 0.7, tipo: 'highpass' }); tono({ f: 520, f2: 760, tipo: 'sine', dur: 0.09, vol: 0.04 }); },
-    sel() { tono({ f: 660, tipo: 'triangle', dur: 0.09, vol: 0.12 }); tono({ f: 990, tipo: 'sine', dur: 0.12, vol: 0.05, t: ctx.currentTime + 0.03 }); },
+    clic() { fm({ f: 2400, r: 3.5, i: 1.2, dur: 0.035, vol: 0.05 }); },
+    carta() { soplo({ f: 1800, f2: 7000, dur: 0.1, vol: 0.05, q: 0.8, tipo: 'highpass' }); fm({ f: 900, r: 2, i: 1, dur: 0.05, vol: 0.03 }); },
+    sel() { fm({ f: 880, r: 2.01, i: 1.6, dur: 0.09, vol: 0.09 }); fm({ f: 1320, r: 3.5, i: 0.8, dur: 0.07, vol: 0.04, t: ahora() + 0.045 }); },
     mover() {
-      const t = ctx.currentTime;
-      soplo({ f: 900, f2: 400, dur: 0.16, vol: 0.09, q: 0.6, t: t });
-      tono({ f: 150, f2: 70, tipo: 'sine', dur: 0.16, vol: 0.32, t: t + 0.12 });
-      soplo({ f: 2400, dur: 0.05, vol: 0.08, q: 2, t: t + 0.12 });
+      const t = ahora();
+      soplo({ f: 600, f2: 2800, dur: 0.12, vol: 0.06, q: 1, t: t });
+      bombo(t + 0.1, { f: 130, f2: 55, dur: 0.18, vol: 0.32 });
+      fm({ f: 3200, r: 1.5, i: 0.6, dur: 0.03, vol: 0.04, t: t + 0.1 });
     },
-    nopuede() { tono({ f: 180, f2: 150, tipo: 'square', dur: 0.14, vol: 0.05, filtro: 900 }); },
-    turno() { const t = ctx.currentTime; [74, 81].forEach((m, k) => tono({ f: hz(m), tipo: 'sine', dur: 0.7, vol: 0.09, t: t + k * 0.11, rev: 0.5 })); },
-    dado() { const t = ctx.currentTime; for (let k = 0; k < 7; k++) soplo({ f: 1800 + Math.random() * 1600, dur: 0.035, vol: 0.35, q: 3, t: t + k * 0.075 + Math.random() * 0.02 }); },
-    dadoCae() { tono({ f: 140, f2: 80, dur: 0.18, vol: 0.3 }); soplo({ f: 2200, dur: 0.06, vol: 0.14, q: 2 }); },
+    nopuede() { tono({ f: 110, tipo: 'square', dur: 0.12, vol: 0.06, filtro: 700, dist: 1 }); tono({ f: 116, tipo: 'square', dur: 0.12, vol: 0.05, filtro: 700, t: ahora() + 0.06 }); },
+    turno() { const t = ahora(); fm({ f: hz(69), r: 1.5, i: 2, dur: 0.35, vol: 0.07, t: t, eco: 0.5, rev: 0.2 }); fm({ f: hz(76), r: 1.5, i: 2, dur: 0.4, vol: 0.06, t: t + 0.14, eco: 0.5, rev: 0.2 }); },
+    dado() { const t = ahora(); for (let k = 0; k < 8; k++) fm({ f: 1800 + Math.random() * 2400, r: 2.7, i: 0.9, dur: 0.025, vol: 0.09, t: t + k * 0.065 + Math.random() * 0.015 }); },
+    dadoCae() { bombo(ahora(), { f: 150, f2: 60, dur: 0.16, vol: 0.32 }); soplo({ f: 4200, dur: 0.04, vol: 0.12, q: 2 }); },
     combate() {
-      const t = ctx.currentTime;
-      soplo({ f: 300, f2: 3000, dur: 0.5, vol: 0.12, q: 0.8, tipo: 'bandpass', ataque: 0.4, t: t });
-      tono({ f: 55, f2: 38, tipo: 'sine', dur: 1.2, vol: 0.55, t: t + 0.45 });
-      tono({ f: hz(50), tipo: 'sawtooth', dur: 1.4, vol: 0.12, filtro: 1400, filtro2: 200, t: t + 0.45, rev: 0.6 });
-      tono({ f: hz(57), tipo: 'sawtooth', dur: 1.4, vol: 0.09, filtro: 1400, filtro2: 200, t: t + 0.45, det: 8 });
-      soplo({ f: 5000, f2: 2000, dur: 1.4, vol: 0.12, q: 0.4, tipo: 'highpass', t: t + 0.45, rev: 0.6 });
+      // subida de ruido + impacto industrial
+      const t = ahora();
+      soplo({ f: 300, f2: 6000, dur: 0.55, vol: 0.14, q: 1.6, ataque: 0.5, t: t });
+      tono({ f: hz(38), f2: hz(50), tipo: 'sawtooth', dur: 0.55, vol: 0.06, filtro: 300, filtro2: 3000, q: 8, ataque: 0.45, t: t });
+      bombo(t + 0.55, { f: 180, f2: 38, dur: 1.1, vol: 0.7, dist: 2, ret: 0.8 });
+      soplo({ f: 6000, f2: 1500, dur: 1.2, vol: 0.12, q: 0.4, tipo: 'highpass', t: t + 0.55, rev: 0.7 });
+      tono({ f: hz(38), tipo: 'sawtooth', dur: 1.2, vol: 0.08, filtro: 900, filtro2: 90, t: t + 0.55, dist: 1, rev: 0.4 });
     },
-    ronda() { soplo({ f: 3200, dur: 0.04, vol: 0.07, q: 4 }); },
-    ataque() { soplo({ f: 600, f2: 2600, dur: 0.18, vol: 0.13, q: 0.9 }); },
+    ronda() { fm({ f: 4200, r: 1.41, i: 0.7, dur: 0.03, vol: 0.05 }); },
+    ataque() { soplo({ f: 500, f2: 4800, dur: 0.16, vol: 0.12, q: 2.5 }); tono({ f: hz(45), f2: hz(69), tipo: 'sawtooth', dur: 0.16, vol: 0.05, filtro: 600, filtro2: 4000, q: 6 }); },
     golpe(o) {
-      const k = Math.min(1, ((o && o.dano) || 30) / 80), t = ctx.currentTime;
-      tono({ f: 120 + 40 * (1 - k), f2: 45, tipo: 'sine', dur: 0.25 + 0.2 * k, vol: 0.35 + 0.3 * k, t: t });
-      soplo({ f: 1800, f2: 500, dur: 0.12 + 0.12 * k, vol: 0.22 + 0.15 * k, q: 0.7, t: t });
-      tono({ f: 260, f2: 90, tipo: 'square', dur: 0.1, vol: 0.06 * (1 + k), filtro: 1600, t: t });
+      const k = Math.min(1, ((o && o.dano) || 30) / 80), t = ahora();
+      bombo(t, { f: 200, f2: 42, dur: 0.25 + 0.25 * k, vol: 0.45 + 0.25 * k, dist: k > 0.55 ? 2 : 1, ret: 0.3 + 0.4 * k });
+      soplo({ f: 2600, f2: 400, dur: 0.1 + 0.12 * k, vol: 0.2 + 0.15 * k, q: 0.8, t: t, dist: 1 });
+      fm({ f: 180 + 120 * k, r: 3.3, i: 6, dur: 0.12, vol: 0.05 + 0.05 * k, t: t });
     },
-    cura() { const t = ctx.currentTime; [76, 79, 84, 88].forEach((m, i) => tono({ f: hz(m), tipo: 'sine', dur: 0.5, vol: 0.08, t: t + i * 0.07, rev: 0.6 })); },
-    inmune() { const t = ctx.currentTime; [1, 2.76, 5.4].forEach((r, i) => tono({ f: 420 * r, tipo: 'sine', dur: 0.8 / (i + 1), vol: 0.12 / (i + 1), t: t, rev: 0.5 })); soplo({ f: 4000, dur: 0.05, vol: 0.12, q: 2 }); },
-    falla() { soplo({ f: 3000, f2: 500, dur: 0.3, vol: 0.3, q: 1.2 }); },
+    cura() { const t = ahora(); [69, 72, 76, 81].forEach((m, i) => tono({ f: hz(m), tipo: 'sawtooth', dur: 0.22, vol: 0.05, filtro: 900, filtro2: 4000, q: 5, t: t + i * 0.06, eco: 0.5 })); },
+    inmune() { const t = ahora(); fm({ f: 520, r: 3.73, i: 4, dur: 0.9, vol: 0.11, t: t, rev: 0.5 }); fm({ f: 1560, r: 1.41, i: 1, dur: 0.5, vol: 0.04, t: t, rev: 0.4 }); soplo({ f: 6000, dur: 0.04, vol: 0.12, q: 2 }); },
+    falla() { soplo({ f: 4000, f2: 300, dur: 0.28, vol: 0.2, q: 2 }); tono({ f: 900, f2: 120, tipo: 'square', dur: 0.25, vol: 0.03, filtro: 2000 }); },
     ko() {
-      const t = ctx.currentTime;
-      tono({ f: 90, f2: 30, tipo: 'sine', dur: 1.1, vol: 0.6, t: t });
-      tono({ f: hz(57), f2: hz(45), tipo: 'sawtooth', dur: 0.9, vol: 0.1, filtro: 1200, filtro2: 150, t: t, rev: 0.5 });
-      soplo({ f: 900, f2: 120, dur: 0.9, vol: 0.25, q: 0.5, tipo: 'lowpass', t: t });
+      const t = ahora();
+      bombo(t, { f: 220, f2: 30, dur: 1.2, vol: 0.8, dist: 2, ret: 1 });
+      tono({ f: hz(50), f2: hz(26), tipo: 'sawtooth', dur: 1.1, vol: 0.12, filtro: 1500, filtro2: 80, t: t, dist: 2, rev: 0.4 });
+      soplo({ f: 3000, f2: 120, dur: 1.0, vol: 0.25, q: 0.6, tipo: 'lowpass', t: t, dist: 1 });
     },
-    revela() { const t = ctx.currentTime; [69, 76, 81].forEach((m, i) => tono({ f: hz(m), tipo: 'triangle', dur: 0.6, vol: 0.07, t: t + i * 0.05, rev: 0.7 })); },
-    huida() { soplo({ f: 400, f2: 4000, dur: 0.45, vol: 0.14, q: 0.8 }); },
+    revela() { const t = ahora(); [0, 0.07, 0.14].forEach((d, i) => fm({ f: hz(64 + i * 7), r: 2.01, i: 2.5, dur: 0.5, vol: 0.06, t: t + d, eco: 0.6, rev: 0.3 })); },
+    huida() { soplo({ f: 300, f2: 6000, dur: 0.4, vol: 0.13, q: 2.5 }); tono({ f: hz(45), f2: hz(81), tipo: 'sawtooth', dur: 0.4, vol: 0.04, filtro: 500, filtro2: 5000, q: 8 }); },
     victoria() {
-      const t = ctx.currentTime, notas = [[60, 0], [64, 0.14], [67, 0.28], [72, 0.42], [67, 0.62], [72, 0.76]];
-      notas.forEach(([m, d]) => { tono({ f: hz(m), tipo: 'sawtooth', dur: 0.35, vol: 0.09, filtro: 2600, t: t + d, rev: 0.3 }); tono({ f: hz(m + 12), tipo: 'triangle', dur: 0.3, vol: 0.05, t: t + d }); });
-      [60, 64, 67, 72, 76].forEach((m) => tono({ f: hz(m), tipo: 'sawtooth', dur: 2.2, vol: 0.06, filtro: 2400, filtro2: 600, ataque: 0.02, t: t + 0.95, rev: 0.6, det: (Math.random() - 0.5) * 12 }));
-      tono({ f: hz(36), tipo: 'sine', dur: 2, vol: 0.4, t: t + 0.95 });
-      soplo({ f: 6000, dur: 1.6, vol: 0.1, q: 0.3, tipo: 'highpass', t: t + 0.95, rev: 0.5 });
+      // riff ácido ascendente y golpe de acorde con eco
+      const t = ahora(), paso = 60 / 132 / 4;
+      [45, 45, 57, 45, 52, 45, 55, 57, 60, 57, 64, 60, 69].forEach((m, i) => tono({ f: hz(m), tipo: 'sawtooth', dur: paso * 0.95, vol: 0.07, filtro: 400 + i * 260, filtro2: 300, q: 12, t: t + i * paso }));
+      const t2 = t + 13 * paso;
+      bombo(t2, { f: 170, f2: 40, dur: 0.9, vol: 0.65, dist: 1, ret: 0.8 });
+      [57, 60, 64, 67].forEach((m, i) => tono({ f: hz(m), tipo: 'sawtooth', dur: 1.6, vol: 0.05, filtro: 3000, filtro2: 400, t: t2, det: i * 7 - 10, eco: 0.6, rev: 0.5 }));
+      soplo({ f: 7000, dur: 1.8, vol: 0.12, q: 0.3, tipo: 'highpass', t: t2, rev: 0.6 });
     },
     derrota() {
-      const t = ctx.currentTime;
-      [[64, 0], [63, 0.35], [62, 0.7], [57, 1.05]].forEach(([m, d], i) => tono({ f: hz(m), tipo: 'triangle', dur: i === 3 ? 1.8 : 0.45, vol: 0.12, t: t + d, rev: 0.6 }));
-      tono({ f: hz(33), tipo: 'sine', dur: 2.2, vol: 0.35, t: t + 1.05 });
+      // parada de cinta: todo cae de tono
+      const t = ahora();
+      tono({ f: hz(57), f2: hz(33), tipo: 'sawtooth', dur: 1.6, vol: 0.1, filtro: 2500, filtro2: 120, t: t, dist: 1, rev: 0.4 });
+      tono({ f: hz(60), f2: hz(36), tipo: 'sawtooth', dur: 1.6, vol: 0.07, filtro: 2500, filtro2: 120, t: t, det: 9 });
+      bombo(t + 1.1, { f: 120, f2: 30, dur: 1.4, vol: 0.5, ret: 0.9 });
     },
   };
   function fx(nombre, o) {
@@ -134,63 +189,116 @@
   }
 
   // ------------------------------------------------------------------ música generativa
-  // cada tema: tempo, acordes (un compás cada uno, en midi) y cómo suena cada semicorchea
+  // Cada tema se arma por compases dentro de un ciclo: intro, entradas, corte (break) y vuelta.
+  // paso(t, s, dur, v): s = semicorchea desde que empezó el tema; v = {bus, pump (se agacha con el bombo), raiz, lfo, acido}
+  const rnd = (p) => Math.random() < p;
   const TEMAS = {
+    // Tablero: techno hipnótico y dub, 120 bpm. Sobrio para pensar la jugada.
     tablero: {
-      bpm: 76,
-      acordes: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59], [57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 56, 59]],
-      paso(t, s, ac, dur, bus) {
-        const b = s % 16;
-        if (b === 0) {
-          ac.forEach((m, i) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur * 16, vol: 0.05, ataque: dur * 5, filtro: 700, filtro2: 420, t: t, destino: bus, det: i * 5 - 5, rev: 0.4 }));
-          tono({ f: hz(ac[0] - 24), tipo: 'triangle', dur: dur * 7, vol: 0.22, ataque: 0.02, t: t, destino: bus });
-          tono({ f: 60, f2: 40, tipo: 'sine', dur: 0.35, vol: 0.18, t: t, destino: bus });
+      bpm: 120, ecoT: 3, vol: 0.4, // eco a 3 semicorcheas
+      raices: [57, 57, 57, 57, 53, 53, 55, 55], // la menor, con fa y sol (un compás por raíz)
+      paso(t, s, dur, v) {
+        const b = s % 16, c = Math.floor(s / 16) % 64, raiz = v.raiz;
+        const conBombo = (c >= 4 && c < 28) || (c >= 32 && c < 60);
+        // bombo 4x4 con retumbe
+        if (conBombo && b % 4 === 0) { bombo(t, { vol: 0.42, dur: 0.38, ret: 0.55, destino: v.bus }); v.bombea(t); }
+        // charles abierto a contratiempo y semicorcheas fantasma
+        if (c >= 8 && b % 4 === 2) charles(t, { abierto: true, vol: 0.045, destino: v.bus });
+        if (((c >= 16 && c < 28) || (c >= 40 && c < 60)) && b % 4 !== 2 && rnd(0.7)) charles(t, { vol: b % 2 ? 0.012 : 0.022, destino: v.bus });
+        // golpe seco de aro en 2 y 4 (más metal que palma)
+        if (c >= 12 && conBombo && (b === 4 || b === 12)) fm({ f: 1700, r: 1.48, i: 1.4, dur: 0.05, vol: 0.035, t: t, destino: v.bus, rev: 0.2 });
+        // bajo rodante a contratiempo
+        if (c >= 8 && conBombo && (b % 4 === 2 || (b % 4 === 3 && rnd(0.5)))) tono({ f: hz(raiz - 24), tipo: 'sawtooth', dur: dur * 0.9, vol: 0.12, filtro: 220 + 120 * v.lfo, q: 2, t: t, destino: v.pump });
+        // acorde dub (menor 7) sincopado con eco largo
+        if ((b === 3 || b === 10 || (b === 14 && rnd(0.3))) && c >= 2) {
+          const corteF = 500 + 1500 * v.lfo;
+          [0, 3, 7, 10].forEach((d, i) => tono({ f: hz(raiz - 12 + d), tipo: 'sawtooth', dur: 0.16, vol: 0.03, filtro: corteF, filtro2: corteF * 0.4, q: 4, t: t, det: i * 4 - 6, destino: v.pump, eco: 0.75 }));
         }
-        if (b === 8) tono({ f: hz(ac[0] - 24 + (Math.random() < 0.5 ? 7 : 0)), tipo: 'triangle', dur: dur * 7, vol: 0.18, ataque: 0.02, t: t, destino: bus });
-        if (b % 2 === 0 && Math.random() < (b % 4 === 0 ? 0.55 : 0.3)) {
-          const m = ac[Math.floor(Math.random() * 3)] + (Math.random() < 0.4 ? 12 : 0) + 12;
-          tono({ f: hz(m), tipo: 'triangle', dur: 0.6, vol: 0.05, t: t, destino: bus, eco: 0.6, rev: 0.3 });
-        }
-        if (b === 12 && Math.random() < 0.5) soplo({ f: 5000, dur: 0.05, vol: 0.025, q: 3, t: t, destino: bus });
+        // bordón en la intro y los cortes
+        if (b === 0 && c % 4 === 0 && (!conBombo || c < 8)) [0, 7, 15].forEach((d, i) => tono({ f: hz(raiz - 12 + d), tipo: 'sawtooth', dur: dur * 64, vol: 0.025, ataque: dur * 24, filtro: 600, filtro2: 300, t: t, det: i * 6 - 6, destino: v.bus, rev: 0.6 }));
+        // pings metálicos sueltos, como señales lejanas
+        if (rnd(0.035)) fm({ f: hz(raiz + 24 + [0, 3, 7, 10, 12][Math.floor(Math.random() * 5)]), r: 3.5, i: 1.8, dur: 0.18, vol: 0.025, t: t, destino: v.bus, eco: 0.8 });
+        // subida de ruido antes de que vuelva el bombo
+        if ((c === 27 || c === 59 || c === 3) && b === 0) soplo({ f: 400, f2: 7000, dur: dur * 16, vol: 0.05, q: 1.5, ataque: dur * 15, t: t, destino: v.bus });
       },
     },
+    // Combate: techno industrial, 134 bpm, línea ácida y bombo saturado.
     combate: {
-      bpm: 128,
-      acordes: [[50, 53, 57], [50, 53, 57], [46, 50, 53], [48, 52, 55], [50, 53, 57], [50, 53, 57], [46, 50, 53], [45, 49, 52]],
-      paso(t, s, ac, dur, bus) {
-        const b = s % 16;
-        // bombo, caja y charles
-        if (b === 0 || b === 6 || b === 8 || (b === 14 && Math.random() < 0.5)) tono({ f: 110, f2: 42, tipo: 'sine', dur: 0.22, vol: 0.4, t: t, destino: bus });
-        if (b === 4 || b === 12) { soplo({ f: 1800, dur: 0.16, vol: 0.14, q: 0.6, t: t, destino: bus, rev: 0.2 }); tono({ f: 200, f2: 150, tipo: 'triangle', dur: 0.08, vol: 0.08, t: t, destino: bus }); }
-        if (b % 2 === 0) soplo({ f: 8000, dur: b % 4 === 2 ? 0.06 : 0.03, vol: 0.035, q: 1, tipo: 'highpass', t: t, destino: bus });
-        // bajo ostinato
-        if (b % 2 === 0) { const m = ac[0] - 24 + ([0, 0, 12, 0, 7, 0, 12, 10][b / 2] || 0); tono({ f: hz(m), tipo: 'sawtooth', dur: dur * 1.8, vol: 0.1, filtro: 520, q: 3, t: t, destino: bus }); }
-        // golpes de acorde
-        if (b === 0 || b === 3 || b === 10) ac.forEach((m, i) => tono({ f: hz(m + 12), tipo: 'sawtooth', dur: dur * 1.6, vol: 0.035, filtro: 2200, filtro2: 700, t: t, destino: bus, det: i * 6 - 6, rev: 0.25 }));
-        // melodía tensa a ratos
-        if ((b === 8 || b === 14) && Math.random() < 0.45) tono({ f: hz(ac[Math.floor(Math.random() * 3)] + 24), tipo: 'square', dur: dur * 3, vol: 0.025, filtro: 1800, t: t, destino: bus, eco: 0.5 });
+      bpm: 134, ecoT: 3, vol: 0.45,
+      raices: [50, 50, 50, 50, 50, 50, 51, 48], // re frigio: re, mi bemol, do
+      paso(t, s, dur, v) {
+        const b = s % 16, c = Math.floor(s / 16) % 32, raiz = v.raiz;
+        const corte = c >= 28; // 4 compases sin bombo cada 32
+        if (!corte && b % 4 === 0) { bombo(t, { f: 190, f2: 44, vol: 0.5, dur: 0.3, dist: 1, ret: 0.75, destino: v.bus }); v.bombea(t); }
+        if (!corte && b === 14 && c % 4 === 3) bombo(t, { f: 190, f2: 44, vol: 0.32, dur: 0.18, dist: 1, destino: v.bus });
+        // charles: abierto a contratiempo, cerrados con acentos
+        if (b % 4 === 2) charles(t, { abierto: true, vol: 0.05, destino: v.bus });
+        else if (c >= 2) charles(t, { vol: b % 4 === 0 ? 0.03 : 0.018, f: 10000, destino: v.bus });
+        // palmas en 2 y 4
+        if (!corte && c >= 4 && (b === 4 || b === 12)) palmas(t, { vol: 0.1, destino: v.bus, rev: 0.35 });
+        // percusión metálica aleatoria
+        if (c >= 8 && rnd(0.12)) fm({ f: 300 + Math.random() * 500, r: 2.76, i: 7, dur: 0.06, vol: 0.04, t: t, destino: v.bus, rev: 0.2 });
+        // retumbe/bajo en las semicorcheas entre bombos
+        if (!corte && c >= 4 && b % 4 !== 0 && (b % 4 !== 1 || rnd(0.4))) tono({ f: hz(raiz - 24), tipo: 'sine', dur: dur * 0.8, vol: 0.16, t: t, destino: v.pump, dist: 1 });
+        // línea ácida (303): patrón que cambia cada 8 compases, filtro que abre y cierra
+        if (c >= 8 || corte) {
+          const n = v.acido[b];
+          if (n) {
+            const base = 260 + 2400 * v.lfo * v.lfo, ac = n.acento;
+            tono({ f: hz(raiz - 12 + n.d), tipo: 'sawtooth', dur: dur * (n.liga ? 1.9 : 0.85), vol: ac ? 0.075 : 0.05, filtro: base * (ac ? 3.2 : 2), filtro2: base, barrido: dur * 0.9, q: 14, t: t, destino: v.pump, dist: ac ? 1 : 0, eco: corte ? 0.5 : 0.15 });
+          }
+        }
+        // acorde disonante de golpe al empezar cada 8 compases
+        if (b === 0 && c % 8 === 0) [0, 1, 7].forEach((d, i) => tono({ f: hz(raiz + d), tipo: 'sawtooth', dur: 0.5, vol: 0.035, filtro: 2400, filtro2: 300, t: t, det: i * 5, destino: v.bus, eco: 0.5, rev: 0.4 }));
+        // corte: subida y platillo al volver
+        if (c === 28 && b === 0) soplo({ f: 300, f2: 8000, dur: dur * 64, vol: 0.07, q: 2, ataque: dur * 62, t: t, destino: v.bus });
+        if (c === 0 && b === 0 && s > 0) soplo({ f: 7000, f2: 2500, dur: 1.6, vol: 0.07, q: 0.4, tipo: 'highpass', t: t, destino: v.bus, rev: 0.5 });
       },
     },
   };
-  let actual = null, pendiente, bus = null, paso = 0, prox = 0, reloj = null;
+  // patrón ácido: notas de re frigio en torno a la raíz, con acentos y ligaduras
+  function patronAcido() {
+    const notas = [0, 0, 0, 12, 1, 3, 7, 10, 13];
+    const p = [];
+    for (let i = 0; i < 16; i++) {
+      if (i % 4 === 0 || rnd(0.55)) p.push({ d: notas[Math.floor(Math.random() * notas.length)], acento: rnd(0.3), liga: rnd(0.18) });
+      else p.push(null);
+    }
+    return p;
+  }
+
+  let actual = null, pendiente, voz = null, paso = 0, prox = 0, reloj = null;
   function musica(nombre) {
     if (!listo()) { pendiente = nombre; return; }
     if (nombre === (actual && actual.nombre)) return;
     const t = ctx.currentTime;
-    if (bus) { const viejo = bus; viejo.gain.setTargetAtTime(0.0001, t, 0.4); setTimeout(() => viejo.disconnect(), 2500); }
-    bus = null; actual = null;
+    if (voz) { const viejo = voz.bus; viejo.gain.setTargetAtTime(0.0001, t, 0.35); setTimeout(() => viejo.disconnect(), 2500); }
+    voz = null; actual = null;
     if (!nombre || !TEMAS[nombre]) { clearInterval(reloj); reloj = null; return; }
-    bus = ctx.createGain(); bus.gain.setValueAtTime(0.0001, t); bus.gain.exponentialRampToValueAtTime(1, t + 1.5); bus.connect(busM);
-    actual = Object.assign({ nombre: nombre }, TEMAS[nombre]); paso = 0; prox = t + 0.1;
-    if (!reloj) reloj = setInterval(programar, 50);
+    const bus = ctx.createGain(); bus.gain.setValueAtTime(0.0001, t); bus.gain.exponentialRampToValueAtTime(TEMAS[nombre].vol || 1, t + 1.2); bus.connect(busM);
+    // «bombeo»: bajos y acordes se agachan en cada bombo
+    const pump = ctx.createGain(); pump.connect(bus);
+    actual = Object.assign({ nombre: nombre }, TEMAS[nombre]);
+    eco.delayTime.setValueAtTime(60 / actual.bpm / 4 * actual.ecoT, t);
+    voz = {
+      bus: bus, pump: pump, lfo: 0, raiz: actual.raices[0], acido: patronAcido(),
+      bombea(tt) { pump.gain.cancelScheduledValues(tt); pump.gain.setValueAtTime(0.3, tt); pump.gain.setTargetAtTime(1, tt + 0.02, 0.07); },
+    };
+    paso = 0; prox = t + 0.1;
+    if (!reloj) reloj = setInterval(programar, 40);
   }
   function programar() {
-    if (!actual || !ctx || ctx.state !== 'running') return;
+    if (!actual || !voz || !ctx || ctx.state !== 'running') return;
     const dur = 60 / actual.bpm / 4;
     if (prox < ctx.currentTime - 0.5) prox = ctx.currentTime + 0.05; // volvemos de una pausa
-    while (prox < ctx.currentTime + 0.25) {
-      const ac = actual.acordes[Math.floor(paso / 16) % actual.acordes.length];
-      try { actual.paso(prox, paso, ac, dur, bus); } catch (e) { /* nada */ }
+    while (prox < ctx.currentTime + 0.2) {
+      const compas = Math.floor(paso / 16);
+      if (paso % 16 === 0) {
+        voz.raiz = actual.raices[compas % actual.raices.length];
+        voz.lfo = 0.5 - 0.5 * Math.cos(2 * Math.PI * (compas % 16) / 16); // el filtro abre y cierra cada 16 compases
+        if (compas % 8 === 0 && compas > 0) voz.acido = patronAcido();
+      }
+      try { actual.paso(prox, paso, dur, voz); } catch (e) { /* nada */ }
       paso++; prox += dur;
     }
   }
