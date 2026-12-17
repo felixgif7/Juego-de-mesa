@@ -53,12 +53,19 @@
       <label class="check"><input type="checkbox" id="a-todo"> Modo prueba: ver todas las cartas (para jugar solo)</label>
     </div>
     <div class="ajuste">
+      <h3>Sonido</h3>
+      <label class="rango">Música <input type="range" id="a-musica" min="0" max="100" step="5"></label>
+      <label class="rango">Efectos <input type="range" id="a-efectos" min="0" max="100" step="5"></label>
+      <p class="nota">También puedes silenciarlo todo con el botón del altavoz, abajo a la izquierda.</p>
+    </div>
+    <div class="ajuste">
       <h3>Atajos de teclado</h3>
       <ul class="atajos">
         <li><kbd>1</kbd> <kbd>2</kbd> Elegir el primer o segundo ataque de la carta</li>
         <li><kbd>Espacio</kbd> Saltar la animación, continuar o aceptar</li>
         <li><kbd>Esc</kbd> Cerrar o cancelar la selección</li>
         <li><kbd>M</kbd> Ver tu ejército como mano · <kbd>←</kbd> <kbd>→</kbd> recorrerla</li>
+        <li><kbd>S</kbd> Silenciar o activar el sonido</li>
       </ul>
     </div>
   </div>
@@ -131,6 +138,7 @@
 </section>
 
 <div id="banner-turno" class="banner-turno" hidden></div>
+<button id="b-sonido" class="b-sonido" title="Silenciar (S)" aria-label="Silenciar el sonido"></button>
 
 <!-- COMBATE -->
 <div id="combate" class="capa" hidden>
@@ -185,6 +193,7 @@
 <script src="js/ia.js"></script>
 <script src="js/config_firebase.js"></script>
 <script src="js/online.js"></script>
+<script src="js/sonido.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

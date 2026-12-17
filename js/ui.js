@@ -33,7 +33,10 @@
   let game = null, sel = null, modo = null, sesion = null;
 
   function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas }); }
+  const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
+  const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
+    SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
     ['inicio', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
     const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
     window.scrollTo(0, 0);
@@ -77,6 +80,7 @@
     if (onRender) onRender($('dl-cuerpo'));
   }
   function verCarta(id) {
+    snd('carta');
     const c = D.BYID[id];
     dialogo(c.name, '<img class="carta-grande" src="' + imgG(id) + '" alt="Carta de ' + esc(c.name) + '"><p class="nota lupa-pista">Pasa el ratón o desliza el dedo por la carta para leer la letra pequeña.</p>', [{ t: 'Cerrar', primario: true }]);
   }
@@ -93,6 +97,7 @@
   function bannerTurno(texto, jugador) {
     const b = $('banner-turno');
     b.innerHTML = '<span class="bola" style="background:' + colorJ(jugador) + '"></span>' + esc(texto);
+    snd('turno');
     b.hidden = false; b.classList.remove('sale'); void b.offsetWidth; b.classList.add('sale');
     clearTimeout(bannerTurno.t); bannerTurno.t = setTimeout(() => { b.hidden = true; }, 1900);
   }
@@ -337,9 +342,9 @@
       $('so-botones').innerHTML = '';
       const d = $('so-dado'); d.classList.remove('cae'); d.classList.add('rueda');
       $('so-texto').innerHTML = esc(a.name) + ' dice <b>' + (apuesta === 0 ? 'par' : 'impar') + '</b>…';
-      let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) fin(); }, 85);
+      snd('dado'); let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) fin(); }, 85);
       function fin() {
-        clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae');
+        clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae'); snd('dadoCae');
         const v = 1 + Math.floor(Math.random() * 6); caraDado(d, v);
         const acierta = (v % 2 === 0) === (apuesta === 0);
         const first = acierta ? 0 : 1;
@@ -530,7 +535,7 @@
       const m = game.legalMoves(sel).find((x) => x.cell === cell);
       if (m) { mover(sel, cell); return; }
     }
-    if (pid) { sel = sel === pid ? null : pid; renderPartida(); if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel'); }
+    if (pid) { sel = sel === pid ? null : pid; if (sel) snd('sel'); renderPartida(); if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel'); }
     else { sel = null; renderPartida(); }
   }
   $('tablero').addEventListener('click', (e) => {
@@ -600,6 +605,7 @@
     accion({ t: 'mueve', pid: pid, cell: cell });
     const r = game.move(pid, cell);
     sel = null;
+    snd(r.type === 'combat' ? 'combate' : 'mover');
     if (humano) tutoEvento('mueve');
     if (r.type === 'combat') { abrirCombate(r.session); return; }
     trasAccion(r);
@@ -765,6 +771,7 @@
   $('mano-cerrar').onclick = () => { $('mano').hidden = true; };
   $('mano').addEventListener('click', (e) => { if (e.target.id === 'mano') $('mano').hidden = true; });
   $('p-mano').onclick = () => {
+    snd('carta');
     const yo = S.todo ? game.cur : viewer();
     verMano(S.todo ? 'Ejército de ' + game.name(yo) : 'Tu ejército', game.s.pieces.filter((p) => p.owner === yo).sort((a, b) => a.num - b.num).map((p) => ({ card: p.card, num: p.num, muerta: !p.alive, lider: p.leader })));
   };
@@ -846,6 +853,9 @@
     const cuerpo = '<div class="victoria' + (empate ? ' empate' : '') + '">' + (empate ? '' : '<div class="confeti">' + Array.from({ length: 28 }, (_, k) => '<i style="--x:' + Math.round(Math.random() * 100) + '%;--d:' + (Math.random() * 1.2).toFixed(2) + 's;--c:' + ['#f0b93a', '#e9e4d8', colorJ(o.winner), '#9fd36b'][k % 4] + '"></i>').join('') + '</div>') +
       '<p class="vic-razon">' + esc(o.reason) + ' · ' + game.s.turnNo + (game.s.turnNo === 1 ? ' turno' : ' turnos') + '</p><div class="vic-lados">' + lado(0) + '<span class="vic-vs">VS</span>' + lado(1) + '</div>' +
       '<p class="nota">El tablero muestra ahora todas las cartas.</p></div>';
+    SND.musica(null);
+    snd(empate || (esIA() && o.winner === IAJ()) || (esOnline() && o.winner !== yoOn()) ? 'derrota' : 'victoria');
+    setTimeout(() => { if (game && game.s.over) SND.musica('tablero'); }, 4500);
     dialogo(t, cuerpo, [
       { t: 'Ver el tablero', fn: () => { sel = null; renderPartida(); } },
       { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('inicio'); } },
@@ -857,6 +867,7 @@
   // ------------------------------------------------------------------ combate
   function abrirCombate(s) {
     sesion = s;
+    SND.musica('combate');
     $('combate').hidden = false;
     renderCombate();
     tutoEvento('combate');
@@ -1117,14 +1128,15 @@
       $('cb-log').scrollTop = $('cb-log').scrollHeight;
       let espera = 260;
       const w = quienEs(e.t);
-      if (e.c === 'round') { sello(null, e.t.toUpperCase(), 'ronda'); espera = 700; }
+      if (e.c === 'round') { sello(null, e.t.toUpperCase(), 'ronda'); snd('ronda'); espera = 700; }
       else if (e.c === 'mv' && w >= 0) {
         ultimo = w;
         const carta = $('cb-carta' + w);
         if (carta) { carta.classList.remove('embiste'); void carta.offsetWidth; carta.classList.add('embiste'); }
+        snd('ataque');
         espera = 420;
-      } else if (e.c === 'imm') { const d = w >= 0 ? w : 1 - ultimo; if (d >= 0 && d <= 1) sello($('cb-carta' + d), 'INMUNE', 'inmune'); espera = 650; }
-      else if (e.c === 'miss') { const d = ultimo >= 0 ? 1 - ultimo : -1; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); espera = 650; }
+      } else if (e.c === 'imm') { const d = w >= 0 ? w : 1 - ultimo; if (d >= 0 && d <= 1) { sello($('cb-carta' + d), 'INMUNE', 'inmune'); snd('inmune'); } espera = 650; }
+      else if (e.c === 'miss') { const d = ultimo >= 0 ? 1 - ultimo : -1; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); snd('falla'); espera = 650; }
       if (e.hp && cbA.hp) {
         [0, 1].forEach((i) => {
           const d = e.hp[i] - cbA.hp[i];
@@ -1134,6 +1146,7 @@
           const carta = $('cb-carta' + i);
           if (carta) {
             sello(carta, (d > 0 ? '+' : '−') + Math.abs(d), d > 0 ? 'cura' : 'dano');
+            snd(d > 0 ? 'cura' : 'golpe', { dano: -d });
             if (d < 0) { carta.classList.remove('golpeada'); void carta.offsetWidth; carta.classList.add('golpeada'); }
           }
           espera = 900;
@@ -1142,7 +1155,7 @@
       }
       if (e.c === 'ko') {
         const d = w >= 0 ? w : -1;
-        if (d >= 0) { const carta = $('cb-carta' + d); if (carta) { carta.classList.add('derribada'); sello(carta, 'K.O.', 'ko'); } }
+        if (d >= 0) { const carta = $('cb-carta' + d); if (carta) { carta.classList.add('derribada'); sello(carta, 'K.O.', 'ko'); snd('ko'); } }
         espera = 1000;
       }
       cbA.t = setTimeout(paso, espera);
@@ -1269,6 +1282,7 @@
     s.answer(0);
     if (!s.result) return null;
     $('combate').hidden = true; const r = game.applyCombat(s); sesion = null;
+    SND.musica('tablero');
     if (res) { // se guarda para volver a verlo desde el registro
       res.vivos = [0, 1].map((o) => game.s.pieces.filter((p) => p.owner === o && p.alive).length);
       game.s.combates = game.s.combates || []; game.s.combates.push(res);
@@ -1575,7 +1589,7 @@
   const primeroSala = () => ((dadoSala() % 2 === 0) === (ON.meta.apuesta === 0) ? 0 : 1);
   function animarDado(v) {
     const d = $('so-dado'); d.classList.remove('cae'); d.classList.add('rueda');
-    let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) { clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae'); caraDado(d, v); } }, 85);
+    snd('dado'); let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) { clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae'); snd('dadoCae'); caraDado(d, v); } }, 85);
   }
   // valida un ejército que llega de la sala (datos de otro jugador)
   function ejercitoValido(e) {
@@ -1751,5 +1765,20 @@
       return;
     }
     if ((k === 'm' || k === 'M') && game && !cb && !dlg && !pase && !$('partida').hidden) { if (mano) $('mano').hidden = true; else $('p-mano').click(); }
-  });
+  
+});
+  // ------------------------------------------------------------------ sonido: ajustes y botón de silencio
+  (function controlesSonido() {
+    const C = SND.conf, bm = $('a-musica'), be = $('a-efectos'), bs = $('b-sonido');
+    if (!bm || !bs) return;
+    const ICO = { on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12"/></svg>', off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>' };
+    const pintar = () => { bm.value = Math.round(C.musica * 100); be.value = Math.round(C.efectos * 100); bs.innerHTML = C.mudo ? ICO.off : ICO.on; bs.title = C.mudo ? 'Activar el sonido (S)' : 'Silenciar (S)'; bs.setAttribute('aria-label', bs.title); };
+    bm.oninput = () => { SND.ajustar({ musica: bm.value / 100, mudo: false }); pintar(); };
+    be.oninput = () => { SND.ajustar({ efectos: be.value / 100, mudo: false }); pintar(); };
+    be.onchange = () => snd('golpe', { dano: 40 });
+    bs.onclick = () => { SND.ajustar({ mudo: !C.mudo }); pintar(); };
+    document.addEventListener('keydown', (e) => { if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) bs.click(); });
+    document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b !== bs && !b.closest('.zona-mov')) snd('clic'); }, true);
+    pintar();
+  })();
 }
