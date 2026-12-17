@@ -228,10 +228,6 @@
   function stab(t, v, notas, o) {
     notas.forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: o.dur || 0.14, vol: o.vol, filtro: o.filtro, filtro2: o.filtro * 0.35, q: 4, t: t, det: k * 6 - 8, destino: v.pump, eco: o.eco || 0.6, rev: 0.3 }));
   }
-  function supersierra(t, v, notas, dur, o) {
-    // 5 sierras desafinadas por nota (el «supersaw» del trance), filtradas
-    notas.forEach((m) => (o.voces === 3 ? [-16, 0, 16] : [-22, -11, 0, 11, 22]).forEach((d) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur, vol: o.vol, ataque: o.ataque || 0.004, filtro: o.filtro, filtro2: o.filtro * 0.7, q: 0.9, t: t, det: d + (Math.random() - 0.5) * 6, destino: v.pump, eco: o.eco || 0, rev: o.rev || 0 })));
-  }
   const frase = (txt) => txt.trim().split(/\s+/).map((x) => {
     if (x === '.') return null;
     const m = x.match(/^(-?\d+)([as]*)$/);
@@ -240,60 +236,69 @@
   const MENOR = [0, 3, 7], QUINTA = [0, 7, 12], MENOR9 = [0, 3, 7, 13]; // sin terceras mayores: nada «alegre»
   // ajusta una nota a la escala frigia de la tónica (para que el acid concuerde con cada acorde)
   const ESCALA = [0, 1, 3, 5, 7, 8, 10]; // frigio: la segunda menor es lo que lo hace oscuro
-  const ARMONICA = [0, 2, 3, 5, 7, 8, 11]; // menor armónica: la sensible da el aire épico y oscuro del trance
-  const enEscalaArm = (nota, T) => { const pc = (((nota - T) % 12) + 12) % 12; return ARMONICA.includes(pc) ? nota : nota - 1; };
   const enEscala = (nota, T) => { const pc = (((nota - T) % 12) + 12) % 12; return ESCALA.includes(pc) ? nota : nota - 1; };
   const TEMAS = {
-    // Tablero: acid + Berlín + trance oscuro, 132 bpm, la menor armónica.
-    // Am · Am · Dm · E5  (E sin tercera: tensión sin sonar alegre). Ciclo de 32 compases:
-    // 0-3 intro · 4-15 subida · 16-23 corte con la melodía · 24-31 todo junto.
+    // Tablero: Berlín techno + acid, oscuro e hipnótico. 130 bpm, la frigio. Sin azar: estructura fija de 64 compases.
+    //  0-7 intro (kick, hats, rim, atmósfera) · 8-15 entra la 303 cerrada · 16-31 secuencia y percusión industrial,
+    //  la 303 se abre · 32-39 break sin kick, la 303 con eco y subida · 40-55 pico con ride · 56-63 salida, la 303 se cierra.
     tablero: {
-      bpm: 132, ecoT: 3, vol: 0.48, tonica: 45,
-      acordes: [[0, MENOR], [0, MENOR], [5, MENOR], [7, QUINTA]],
-      // melodía principal (8 compases, una entrada por compás: [semicorchea, semitonos sobre la tónica, duración en semicorcheas])
-      melodia: [
-        [[0, 12, 3], [3, 15, 3], [6, 14, 2], [8, 12, 4], [12, 11, 4]],
-        [[0, 12, 6], [6, 7, 2], [8, 8, 8]],
-        [[0, 17, 3], [3, 15, 3], [6, 14, 2], [8, 12, 4], [12, 14, 4]],
-        [[0, 11, 6], [6, 12, 2], [8, 14, 8]],
-        [[0, 12, 3], [3, 15, 3], [6, 17, 2], [8, 19, 4], [12, 20, 4]],
-        [[0, 19, 6], [6, 15, 2], [8, 17, 8]],
-        [[0, 15, 3], [3, 14, 3], [6, 12, 2], [8, 11, 4], [12, 8, 4]],
-        [[0, 11, 8], [8, 12, 8]],
-      ],
-      gate: [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1],
-      acid: frase('0a 0 12 0 . 0 11s 12 0a . 3 0 . 8s 7 3'),
+      bpm: 130, ecoT: 3, vol: 0.5, tonica: 45,
+      // 303: notas repetitivas sobre la raíz, con 2.ª menor y octava. B solo cambia 3 pasos de A.
+      acidA: frase('0a 0 12 0 . 0 1 0a 0 . 12 0 10 . 0 3'),
+      acidB: frase('0a 0 12 0 . 0 1 0a 0 . 12a 0 7s 8 0 3'),
+      // apertura del filtro de la 303 según el compás (0 = cerrado, 1 = abierto)
+      abre(c, b) {
+        const x = c + b / 16;
+        if (c < 8) return 0;
+        if (c < 16) return 0.08 + 0.08 * (x - 8) / 8;
+        if (c < 32) return 0.16 + 0.44 * (x - 16) / 16;
+        if (c < 40) return 0.6 + 0.4 * (x - 32) / 8;
+        if (c < 56) return 0.62 + 0.3 * Math.sin((x - 40) / 16 * Math.PI * 2);
+        return Math.max(0.05, 0.6 * (1 - (x - 56) / 8));
+      },
       paso(t, s, dur, v) {
-        const compas = Math.floor(s / 16), b = s % 16, c = compas % 32, T = this.tonica;
-        const [rd, tri] = this.acordes[compas % 4], raiz = T + rd;
-        const corte = c >= 16 && c < 24, drop = c >= 24, intro = c < 4;
-        // --- Berlín: bombo con retumbe, charles, palma con sala
-        if (!corte && b % 4 === 0) rumbleBombo(t, v, { f: 150, vol: 0.44, ret: 0.9, dur: 0.3 });
-        if (corte && c === 23 && b % 2 === 0) soplo({ f: 1500 + b * 300, dur: 0.04, vol: 0.02 + b * 0.003, q: 2, t: t, destino: v.bus }); // redoble de subida
-        if (b % 4 === 2) charles(t, { abierto: true, vol: corte ? 0.025 : 0.045, f: 8500, destino: v.bus });
-        else if (!intro) charles(t, { vol: [0.024, 0.011, 0, 0.017][b % 4], f: 11000, destino: v.bus });
-        if (!corte && c >= 8 && (b === 4 || b === 12)) palmas(t, { vol: 0.08, destino: v.bus, rev: 0.6 });
-        if (drop && b % 4 === 2) ride(t, v, 0.016);
-        // --- trance: bajo rodante (tres semicorcheas tras cada bombo), raíz del acorde
-        if (!corte && c >= 4 && b % 4 !== 0) tono({ f: hz(raiz - 12), tipo: 'sawtooth', dur: dur * 0.8, vol: 0.075, filtro: 260 + 260 * v.lfo, filtro2: 180, q: 3, t: t, destino: v.pump });
-        // --- acid: 303 por debajo todo el rato (más abierta en el drop)
-        const n = this.acid[b];
-        if (n && (c >= 2)) acid303(t, v, enEscalaArm(raiz + n.d, T), n, dur, { vol: drop ? 0.07 : 0.055, filtro: drop ? 650 : 420, eco: corte ? 0.5 : 0.15 });
-        // --- supersierras: arpegio con puerta (trance gate) sobre el acorde, desde la subida
-        if ((c >= 8 && !corte) || drop) {
-          if (this.gate[b]) supersierra(t, v, tri.map((x) => raiz + 12 + x), dur * 0.7, { vol: 0.016, filtro: 900 + 1600 * v.lfo, eco: 0.25, voces: 3 });
+        const compas = Math.floor(s / 16), b = s % 16, c = compas % 64, T = this.tonica;
+        const brk = c >= 32 && c < 40, pico = c >= 40 && c < 56;
+        // KICK: seco, profundo, cuatro tiempos, siempre salvo en el break
+        if (!brk && b % 4 === 0) rumbleBombo(t, v, { f: 130, vol: 0.5, ret: 0.35, dur: 0.26 });
+        // HATS Y TOPS
+        if (!brk || c >= 36) {
+          if (b % 4 === 2) charles(t, { abierto: true, vol: c >= 8 ? 0.04 : 0.025, f: 8000, destino: v.bus });
+          else charles(t, { vol: [0.022, 0.01, 0, 0.015][b % 4], f: 11000, destino: v.bus });
         }
-        // pad de supersierras en el corte y el drop
-        if (b === 0 && (corte || drop)) supersierra(t, v, tri.map((x) => raiz + x).concat([raiz + 12]), dur * 16, { vol: 0.008, filtro: corte ? 700 + 1000 * ((c - 16) / 8) : 1400, ataque: dur * 6, rev: 0.6 });
-        // --- melodía principal oscura (lead de supersierra) en el corte y el drop
-        if (corte || drop) {
-          const notas = this.melodia[c % 8];
-          notas.forEach(([pos, st, d]) => { if (pos === b) supersierra(t, v, [T + 12 + st], dur * d * 0.95, { vol: 0.03, filtro: 2400, eco: 0.45, rev: 0.35, ataque: 0.01 }); });
+        if (c >= 16 && !brk && b % 2 === 1) soplo({ f: 6500, dur: 0.03, vol: b % 4 === 3 ? 0.014 : 0.008, q: 3, t: t, destino: v.bus }); // shaker
+        if (pico && b % 4 === 2) ride(t, v, 0.014);
+        // PERCUSIÓN INDUSTRIAL (patrón fijo)
+        if (!brk && (b === 4 || b === 12)) fm({ f: 1850, r: 1.48, i: 2.2, dur: 0.035, vol: 0.035, t: t, destino: v.bus, rev: 0.25 }); // rimshot
+        if (c >= 16 && !brk && (b === 6 || (b === 14 && c % 2))) fm({ f: 210, r: 3.17, i: 6, dur: 0.07, vol: 0.035, t: t, destino: v.bus, rev: 0.3 }); // clank
+        if (c >= 24 && !brk && b === 10) soplo({ f: 900, dur: 0.05, vol: 0.04, q: 5, t: t, destino: v.bus, dist: 2, rev: 0.2 }); // golpe mecánico
+        // ACID 303: evoluciona con el filtro; patrón B en los compases 4-7 de cada 8; eco en el último paso de cada 8
+        if (c >= 8) {
+          const pat = (c % 8) >= 4 && c >= 16 ? this.acidB : this.acidA, n = pat[b];
+          if (n) {
+            const k = this.abre(c, b), corte = 180 + 2600 * k * k;
+            tono({ f: hz(T + n.d), tipo: 'sawtooth', dur: dur * (n.liga ? 2.05 : 0.78), vol: n.acento ? 0.1 : 0.072,
+              filtro: corte * (n.acento ? 2.6 : 1.7), filtro2: Math.max(140, corte * 0.6), barrido: dur * 0.9, q: 15 + 6 * k,
+              t: t, destino: v.pump, dist: 1, eco: brk ? 0.45 : (c % 8 === 7 && b >= 12 ? 0.6 : 0.08) });
+          }
         }
-        // subida antes del drop y platillo al entrar
-        if (c === 20 && b === 0) soplo({ f: 300, f2: 9000, dur: dur * 64, vol: 0.07, q: 2.5, ataque: dur * 62, t: t, destino: v.bus });
-        if (c === 24 && b === 0) soplo({ f: 7000, f2: 2000, dur: 2.2, vol: 0.07, q: 0.4, tipo: 'highpass', t: t, destino: v.bus, rev: 0.6 });
-        if (b === 0 && compas % 8 === 0 && !corte) dron(t, v, [T, T + 7], dur * 16 * 8, 0.01);
+        // SECUENCIA HIPNÓTICA: tres notas sobre 16 pasos (se desplaza cada compás), pulso corto con eco
+        if ((c >= 16 && c < 56) || brk) {
+          const sec = pico && c >= 48 ? [0, 3, 7, 10] : [0, 3, 7], nota = T + 12 + sec[s % sec.length];
+          const lf = 0.5 - 0.5 * Math.cos(2 * Math.PI * (c % 16 + b / 16) / 16);
+          tono({ f: hz(nota), tipo: 'square', dur: dur * 0.55, vol: 0.022, filtro: 500 + 1300 * lf, filtro2: 350, q: 6, t: t, destino: v.pump, eco: 0.35 });
+        }
+        // ATMÓSFERA: dron grave y ruido industrial de fondo, cada 16 compases
+        if (b === 0 && c % 16 === 0) {
+          [T - 12, T - 5].forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur * 16 * 16, vol: 0.012, ataque: dur * 64, filtro: 260, q: 1, t: t, det: k * 6, destino: v.bus, rev: 0.5 }));
+          soplo({ f: 420, dur: dur * 16 * 16, vol: 0.012, q: 4, ataque: dur * 64, t: t, destino: v.bus, rev: 0.4 });
+        }
+        if (brk && b === 0 && c === 32) [T, T + 1, T + 7].forEach((m, k) => tono({ f: hz(m), tipo: 'sawtooth', dur: dur * 16 * 8, vol: 0.012, ataque: dur * 32, filtro: 700, filtro2: 400, q: 1, t: t, det: k * 5, destino: v.bus, rev: 0.6 })); // pad oscuro
+        // FX Y TRANSICIONES
+        if (c === 31 && b === 14) fm({ f: hz(T + 24), r: 3.5, i: 3, dur: 0.6, vol: 0.05, t: t, destino: v.bus, rev: 0.9, eco: 0.6 }); // cola de reverb antes del break
+        if (c === 36 && b === 0) soplo({ f: 250, f2: 9000, dur: dur * 64, vol: 0.06, q: 2, ataque: dur * 62, t: t, destino: v.bus }); // riser
+        if ((c === 40 || c === 0 || c === 16) && b === 0 && s > 0) soplo({ f: 6000, f2: 200, dur: dur * 32, vol: 0.05, q: 1.2, t: t, destino: v.bus, rev: 0.4 }); // downlifter
+        if ((c === 47 || c === 23) && b >= 12) [0, 0.5].forEach((d) => fm({ f: 3000 + 400 * (b - 12), r: 2.7, i: 1.5, dur: dur * 0.3, vol: 0.03, t: t + d * dur, destino: v.bus })); // glitch
       },
     },
     // Combate: 134 bpm, re frigio. Dm · Dm · Eb5 · Cm. Industrial, con la 303 y el arpegio al frente.
