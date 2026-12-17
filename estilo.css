@@ -483,3 +483,25 @@ kbd{display:inline-block;min-width:22px;text-align:center;font:700 12px var(--tx
 .b-modo{left:58px}
 .b-sonido svg{width:20px;height:20px}
 html[data-modo=claro] #dialogo.es-victoria #dl-titulo{color:#a8710b}
+
+/* Revisión 17-dic: modo claro legible y botones flotantes que no tapan */
+html[data-modo=claro] .banner-turno{background:rgba(35,38,44,.94);color:#f2ede4;border-color:rgba(242,237,228,.25)}
+html[data-modo=claro] .cb-log .dmg{color:#b3261e}html[data-modo=claro] .cb-log .heal{color:#1f7a3a}
+html[data-modo=claro] .cb-log .ab{color:#8a5a00}html[data-modo=claro] .cb-log .imm{color:#1f4fa0}
+html[data-modo=claro] .cb-log .ko{color:#c0271a}html[data-modo=claro] .cb-log .st{color:#5b3aa8}
+html[data-modo=claro] .cb-log .dice{color:#23262c}
+html[data-modo=claro] .log-cae span:last-child{color:#b3261e}
+body{padding-bottom:56px}
+@media(max-width:760px),(max-height:520px){
+ .b-sonido{width:32px;height:32px;left:8px;bottom:8px;opacity:.55}
+ .b-modo{left:46px}
+ .b-sonido svg{width:16px;height:16px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .hero-cartas{height:min(70vh,300px);overflow:hidden}
+ .hero{grid-template-columns:1fr 1fr;align-items:center}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .b-sonido{top:8px;bottom:auto;left:auto;right:46px}
+ .b-modo{left:auto;right:8px}
+}
