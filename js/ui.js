@@ -22,7 +22,6 @@
   const PIEZAS = {
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
-    clasico: { nombre: 'Rojo y azul', cuerpo: ['#d23a2f', '#2a5bd7'], tinta: ['#ffffff', '#ffffff'], metal: 0.12 },
   };
   const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal' }, store.get(KEY_AJ) || {});
   if (!PIEZAS[S.piezas]) S.piezas = 'metal';
@@ -875,6 +874,41 @@
   const ORDEN_FILAS = { nixie: [1, 0], inti: [1, 0], giru: [1, 0] };
   const NUM = window.NUMEROS;
   const imgV = (id) => (NUM.cartas[id] && NUM.cartas[id].hp ? 'img/cartas/' + id + '_v.webp' : imgG(id)); // carta sin los números de HP y SPD
+  // Cambiaformas transformado: su propia carta con los ataques del rival copiados de la carta original (en grises, como las cartas de Oscuro)
+  if (!NUM.cartas.cambiaformas || !NUM.cartas.cambiaformas.hp) NUM.cartas.cambiaformas = { hp: { x0: 0.737, ref: 0.777 }, spd: { x0: 0.736, ref: 0.8499, max: 0.8227 } };
+  const CF_ZONA = [270, 1378, 612, 1548]; // bloque de ataques en la carta de 1200 px
+  const CF_HUECOS = [[294, 1386, 430, 1446], [474, 1396, 586, 1452], [294, 1450, 430, 1508], [474, 1460, 586, 1522]];
+  const cfCache = {};
+  function cfImagen(rival) {
+    if (cfCache[rival]) return cfCache[rival].url;
+    const e = cfCache[rival] = { url: null };
+    const carga = (u) => new Promise((ok, mal) => { const im = new Image(); im.onload = () => ok(im); im.onerror = mal; im.src = u; });
+    Promise.all([carga('img/cartas/cambiaformas_v.webp'), carga(imgV(rival))]).then(([base, riv]) => {
+      const cv = document.createElement('canvas'); cv.width = base.naturalWidth; cv.height = base.naturalHeight;
+      const k = base.naturalWidth / 1200, kr = riv.naturalWidth / 1200;
+      const [x0, y0, x1, y1] = CF_ZONA, w = Math.round((x1 - x0) * k), h = Math.round((y1 - y0) * k);
+      const ctx = cv.getContext('2d'); ctx.drawImage(base, 0, 0);
+      ctx.fillStyle = '#fff'; CF_HUECOS.forEach(([a, b, c, d]) => ctx.fillRect(a * k, b * k, (c - a) * k, (d - b) * k)); // quita los «?»
+      const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+      const t = tmp.getContext('2d'); t.drawImage(riv, x0 * kr, y0 * kr, (x1 - x0) * kr, (y1 - y0) * kr, 0, 0, w, h);
+      const R = t.getImageData(0, 0, w, h).data, B = ctx.getImageData(x0 * k, y0 * k, w, h), px = B.data;
+      for (let j = 0; j < px.length; j += 4) {
+        const lum = R[j] * 0.3 + R[j + 1] * 0.59 + R[j + 2] * 0.11, sat = Math.max(R[j], R[j + 1], R[j + 2]) - Math.min(R[j], R[j + 1], R[j + 2]);
+        // colores del elemento → grises de Oscuro: el fondo de la etiqueta claro y las letras casi negras
+        const v = sat > 50 ? (lum > 95 ? 200 + (lum - 95) * 0.2 : lum * 0.5) : lum;
+        const al = Math.min(1, Math.max(0, (235 - lum) / 90 + sat / 90));
+        for (let c = 0; c < 3; c++) px[j + c] = Math.round(px[j + c] * (1 - al) + v * al);
+      }
+      ctx.putImageData(B, x0 * k, y0 * k);
+      e.url = cv.toDataURL('image/webp', 0.9);
+      document.querySelectorAll('img[data-cf="' + rival + '"]').forEach((im) => {
+        im.src = e.url;
+        im.parentNode.querySelectorAll('.pop').forEach((p) => { p.style.backgroundImage = 'url(' + e.url + ')'; });
+      });
+    }).catch(() => { delete cfCache[rival]; });
+    return null;
+  }
+  const rivalCopiado = (i) => (sesion.c.ok && sesion.c.S[i].transformed ? sesion.pieces[1 - i].card : null);
   const reducido = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let cbA = { c: null, n: 0, hp: null, t: null, visto: [null, null] }, filtroMov = null;
 
@@ -883,10 +917,13 @@
     const m = NUM.cartas[cardId] && NUM.cartas[cardId][key];
     if (!m || val == null) return '';
     let x = m.x0 * 1500 - 4;
-    return String(Math.max(0, Math.round(val))).split('').map((ch) => {
-      const g = NUM.glifos[ch];
-      const h = '<img class="dig" alt="" src="img/digitos/' + ch + '.png" style="left:' + pctX(x).toFixed(3) + '%;top:' + pctY(m.ref * 2000 + g.rel).toFixed(3) + '%;width:' + (g.w / MARCO.w * 100).toFixed(3) + '%;height:' + (g.h / MARCO.h * 100).toFixed(3) + '%">';
-      x += g.w + NUM.hueco;
+    const txt = String(Math.max(0, Math.round(val))).split('');
+    const ancho = txt.reduce((t, ch) => t + NUM.glifos[ch].w + NUM.hueco, -NUM.hueco);
+    const k = m.max ? Math.min(1, (m.max * 1500 - x) / ancho) : 1; // si no cabe en el bocadillo, más pequeño
+    return txt.map((ch) => {
+      const g = NUM.glifos[ch], pie = m.ref * 2000 + g.rel + g.h;
+      const h = '<img class="dig" alt="" src="img/digitos/' + ch + '.png" style="left:' + pctX(x).toFixed(3) + '%;top:' + pctY(pie - g.h * k).toFixed(3) + '%;width:' + (g.w * k / MARCO.w * 100).toFixed(3) + '%;height:' + (g.h * k / MARCO.h * 100).toFixed(3) + '%">';
+      x += (g.w + NUM.hueco) * k;
       return h;
     }).join('');
   }
@@ -920,7 +957,7 @@
     if (animando || !q || q.type !== 'choose' || q.who !== i || !c.ok) return false;
     if (controlador(s.owner(i)) !== 'local') return false;
     const sh = s.shown(i);
-    return !sh.fake && !c.S[i].transformed && sh.card === s.pieces[i].card;
+    return !sh.fake && sh.card === s.pieces[i].card;
   }
   // por qué no se puede usar un ataque ahora
   function motivoNo(i, mi, q) {
@@ -956,7 +993,7 @@
   }
   function zonasHtml(i, q, src) {
     const s = sesion, real = s.c.S[i];
-    const orden = ORDEN_FILAS[s.pieces[i].card] || [0, 1];
+    const orden = ORDEN_FILAS[rivalCopiado(i) || s.pieces[i].card] || [0, 1];
     const fx = COL_ATQ[0] / 100, fw = COL_ATQ[1] / 100;
     return orden.map((mi, fila) => {
       const m = real.moves[mi]; if (!m) return '';
@@ -969,9 +1006,10 @@
 
   function cartaHtml(i, zonas, q, grande) {
     const s = sesion, sh = s.shown(i), card = D.BYID[sh.card];
-    const src = imgV(card.id);
+    const cf = rivalCopiado(i);
+    const src = (cf && cfImagen(cf)) || imgV(card.id);
     let h = '<div class="carta-cb' + (zonas ? ' elige' : '') + (grande ? ' grande' : '') + '"' + (grande ? '' : ' id="cb-carta' + i + '"') + '>';
-    h += '<img class="arte" src="' + src + '" alt="Carta de ' + esc(card.name) + '"' + (grande ? '' : (zonas ? ' data-grande="' + i + '"' : ' data-zoom="' + card.id + '"')) + '>';
+    h += '<img class="arte" src="' + src + '" alt="Carta de ' + esc(card.name) + '"' + (cf ? ' data-cf="' + cf + '"' : '') + (grande ? '' : (zonas ? ' data-grande="' + i + '"' : ' data-zoom="' + card.id + '"')) + '>';
     if (s.c.ok) {
       h += '<span class="num num-hp"' + (grande ? '' : ' id="cb-hp' + i + '"') + '>' + (NUM.cartas[card.id] && NUM.cartas[card.id].hp ? numHtml(card.id, 'hp', hpVisible(i, cbA.hp ? cbA.hp[i] : null)) : '<span class="hp-ficha">HP ' + hpVisible(i, cbA.hp ? cbA.hp[i] : null) + '</span>') + '</span>';
       h += '<span class="num"' + (grande ? '' : ' id="cb-spd' + i + '"') + '>' + numHtml(card.id, 'spd', spdVisible(i)) + '</span>';
@@ -1300,7 +1338,7 @@
   (function lupa() {
     const L = document.createElement('div'); L.className = 'lupa-carta'; L.hidden = true; document.body.appendChild(L);
     const SEL = '.carta-cb .arte, .carta-grande, .naipe.ver img, .ficha img';
-    const fuente = (el) => el.getAttribute('src').replace(/(_v|_g|_m)?\.webp$/, '_g.webp');
+    const fuente = (el) => /^(data|blob):/.test(el.getAttribute('src')) ? el.getAttribute('src') : el.getAttribute('src').replace(/(_v|_g|_m)?\.webp$/, '_g.webp');
     let actual = null;
     function mover(el, x, y, dedo) {
       const r = el.getBoundingClientRect();
