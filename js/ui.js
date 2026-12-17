@@ -293,7 +293,7 @@
     const p = EJ.players[EJ.i], l = ejsGuardados();
     const completo = p.army.every(Boolean) && p.leaderNum;
     const fila = (e, k) => '<li class="ejg' + (e ? '' : ' vacio') + '">' +
-      '<div class="ejg-cab"><span class="ejg-n">' + (k + 1) + '</span>' + (e ? '<b>' + esc(e.nombre) + '</b><small>' + esc(new Date(e.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })) + '</small>' : '<span class="nota">Espacio libre</span>') + '</div>' +
+      '<div class="ejg-cab"><span class="ejg-n">' + (k + 1) + '</span>' + (e ? '<b>' + esc(e.nombre) + '</b><small>' + esc(new Date(e.fecha).toLocaleDateString(window.I18N && window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { day: 'numeric', month: 'short' })) + '</small>' : '<span class="nota">Espacio libre</span>') + '</div>' +
       (e ? miniEjercito(e) : '') +
       '<div class="ejg-bot">' + (e ? '<button class="primario mini-btn" data-cargar="' + k + '">Usar este ejército</button>' : '') +
       '<button class="mini-btn" data-guardar="' + k + '"' + (completo ? '' : ' disabled title="Completa los 16 y elige líder para guardarlo"') + '>' + (e ? 'Sobrescribir con el actual' : 'Guardar el actual aquí') + '</button>' +
@@ -1780,5 +1780,10 @@
     document.addEventListener('keydown', (e) => { if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) bs.click(); });
     document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b !== bs && !b.closest('.zona-mov')) snd('clic'); }, true);
     pintar();
+  })();
+  (function idioma() {
+    const c = $('a-idioma'); if (!c || !window.I18N) return;
+    c.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('activo', b.dataset.lang === window.I18N.lang));
+    c.onclick = (e) => { const b = e.target.closest('[data-lang]'); if (b && b.dataset.lang !== window.I18N.lang) window.I18N.cambiar(b.dataset.lang); };
   })();
 }
