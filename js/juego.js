@@ -498,11 +498,11 @@
           const st0 = st;
           out = yield* this.attempt((d) => c.step1(st0, first, o, 0, d));
           if (out[0] === 'M') {
-            const mid = out[1]; this.applyReveals(mid.reveal); this.st = [mid[0], mid[1], mid[2]];
+            const mid = out[1]; this.applyReveals(mid.reveal); this.st = [mid[0], mid[1], mid[2]]; this.mid = mid;
             const sec = 1 - first;
             const os = this.opts([mid[0], mid[1], mid[2]], sec, mid[3]);
             const a = yield { type: 'choose', who: sec, mode: 'second', options: os, text: 'Te toca responder.' };
-            out = yield* this.attempt((d) => c.step1(mid, sec, os[a].o, 1, d));
+            this.mid = null; out = yield* this.attempt((d) => c.step1(mid, sec, os[a].o, 1, d));
             if (out[0] === 'M') { this.applyReveals(out[1].reveal); const m2 = out[1]; out = c.finish(m2); }
           }
         }

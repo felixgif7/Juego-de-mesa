@@ -424,7 +424,7 @@ kbd{display:inline-block;min-width:22px;text-align:center;font:700 12px var(--tx
 .log-res{margin-left:auto;flex:none;min-height:0;font-size:11px;padding:1px 8px}
 
 /* ---------- jugar contra la máquina */
-.niveles-ia{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.niveles-ia{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
 .nivel-ia{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 18px;text-align:left;border-radius:14px;min-height:92px;transition:transform .15s ease,border-color .15s ease,background .15s ease}
 .nivel-ia b{font-size:18px}
 .nivel-ia small{opacity:.75;font-size:13px;line-height:1.35}

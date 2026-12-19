@@ -193,8 +193,9 @@
   // ---------------------------------------------------------------- interfaz (ui.js)
   ex({
     'Pasa el ratón o desliza el dedo por la carta para leer la letra pequeña.': 'Hover or slide your finger over the card to read the small print.',
-    'Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo al azar y esconde a su líder.': 'Choose the difficulty. Then you build your army (or load one from «My armies»); the computer builds a random army and hides its leader.',
-    'Fácil': 'Easy', 'Normal': 'Normal',
+    'Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.': 'Choose the difficulty. Then you build your army (or load one from «My armies»); the computer builds its own (random on easy and normal, with its best cards on hard) and hides its leader.',
+    'Fácil': 'Easy', 'Normal': 'Normal', 'Difícil': 'Hard',
+    'Simula cada combate antes de decidir y forma un ejército fuerte.': 'Simulates every fight before deciding and builds a strong army.',
     'Se despista a menudo. Para aprender.': 'Often gets distracted. Good for learning.',
     'Calcula sus ataques y protege a su líder.': 'Plans its attacks and protects its leader.',
     'Mi ejército también al azar (empezar ya)': 'Random army for me too (start now)',
@@ -359,7 +360,7 @@
   pat(R('Guardado en el espacio (\\d+)'), 'Saved in slot $1');
   pat(R('Borrar «' + N + '»'), 'Delete «$1»');
   pat(R('Tu ejército · sala ' + N), 'Your army · room $1');
-  pat(R('Tu ejército contra la máquina \\((fácil|normal)\\)'), (m, n) => 'Your army against the computer (' + (n === 'fácil' ? 'easy' : 'normal') + ')');
+  pat(R('Tu ejército contra la máquina \\((fácil|normal|difícil)\\)'), (m, n) => 'Your army against the computer (' + (n === 'fácil' ? 'easy' : n === 'difícil' ? 'hard' : 'normal') + ')');
   pat(R('elige (\\d+) más'), 'pick $1 more');
   pat(R('Completa los (\\d+) y elige líder para guardarlo'), 'Fill all $1 and choose a leader to save it');
   pat(R('Ocultismo de la pieza (\\d+) \\(' + N + '\\): carta que mostrará'), 'Ocultismo of piece $1 ($2): card it will show');

@@ -1,5 +1,5 @@
 // Jugador automático («la máquina»). No hace trampas: solo usa lo que su jugador sabe de las piezas rivales
-// (game.view). Dos niveles: 'facil' (más despistado) y 'normal'.
+// (game.view). Tres niveles: 'facil' (más despistado), 'normal' y 'dificil' (simula los combates, pesos ajustados jugando contra sí misma).
 (function (G) {
   const D = G.DATOS || (typeof require !== 'undefined' ? require('./datos.js') : null);
   const T = G.TABLERO || (typeof require !== 'undefined' ? require('./tablero.js') : null);
@@ -22,19 +22,40 @@
   }
 
   const azar = (l) => l[Math.floor(Math.random() * l.length)];
+  // pesos del nivel difícil (ajustados jugando la máquina contra sí misma)
+  const PARAMS = { atk: 0.4, prisa: 1.2, liderG: 1.01, acerc: 0.6, miedo: 1.6, amenaza: 2, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, arm: 1, lid: 1, caza: 0, cazaDesde: 2 };
+  const NEUTRO = { atk: 0.4, prisa: 1.2, liderG: 0.9, acerc: 0.6, miedo: 1.6, amenaza: 0, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4 };
 
   // ---------------------------------------------------------------- tablero
   // probabilidad estimada de que mi pieza `p` gane a la pieza rival `e`, con lo que sé de ella
+  // nivel difícil: una carta rival desconocida es alguna de las que aún no le he visto (un ejército no repite criaturas)
+  let NIVEL = 'normal';
+  function posiblesRival(game, yo) {
+    const vistas = new Set();
+    game.alivePieces(1 - yo).concat(game.fallen(1 - yo)).forEach((x) => { const v = game.view(yo, x.id); if (v.card && !v.fake) vistas.add(v.card); });
+    return Object.keys(P).filter((id) => !vistas.has(id));
+  }
+  let CACHE_POS = null;
+  function mediaContra(game, yo, mia, inversa) {
+    if (!CACHE_POS || CACHE_POS.g !== game.s || CACHE_POS.t !== game.s.turnNo || CACHE_POS.yo !== yo) CACHE_POS = { g: game.s, t: game.s.turnNo, yo: yo, l: posiblesRival(game, yo), m: {} };
+    const k = mia + (inversa ? '-' : '+');
+    if (CACHE_POS.m[k] == null) { const l = CACHE_POS.l; CACHE_POS.m[k] = l.length ? l.reduce((a, x) => a + (inversa ? prob(x, mia) : prob(mia, x)), 0) / l.length : 0.5; }
+    return CACHE_POS.m[k];
+  }
   function pGana(game, yo, p, e) {
     const v = game.view(yo, e.id);
     if (v.card && !v.fake) return prob(p.card, v.card);
+    if (NIVEL === 'dificil') return mediaContra(game, yo, p.card, false);
     return MEDIA[p.card] != null ? MEDIA[p.card] : 0.5;
   }
   function pPierde(game, yo, p, e) {
     const v = game.view(yo, e.id);
     if (v.card && !v.fake) return prob(v.card, p.card);
+    if (NIVEL === 'dificil') return mediaContra(game, yo, p.card, true);
     return MEDIA[p.card] != null ? 1 - MEDIA[p.card] : 0.5;
   }
+  // probabilidad de que la pieza rival e gane a mi pieza q (con lo que sé de e)
+  function pPierdeVista(game, yo, q, e) { return pPierde(game, yo, q, e); }
   // valor de una pieza: el líder vale la partida
   const valorMio = (p) => (p.leader ? 60 : 1 + (MEDIA[p.card] || 0.5));
   function valorRival(game, yo, e) {
@@ -64,13 +85,15 @@
   }
 
   function elegirMovimiento(game, yo, nivel) {
+    NIVEL = nivel;
     const mv = elegir(game, yo, nivel);
     if (mv) { const h = historial(game); const l = (h[mv.pid] = h[mv.pid] || []); l.push(game.piece(mv.pid).cell); if (l.length > 6) l.shift(); }
     return mv;
   }
   function elegir(game, yo, nivel) {
     const hist = historial(game);
-    const prisa = Math.min(4, turnosSinCombate(game) / 8);
+    const W = nivel === 'dificil' ? PARAMS : NEUTRO;
+    const prisa = Math.min(4, turnosSinCombate(game) / W.prisaDiv);
     const mias = game.alivePieces(yo);
     const rivales = game.alivePieces(1 - yo);
     const pl = game.s.players[yo];
@@ -79,7 +102,7 @@
     mias.forEach((p) => game.legalMoves(p.id).forEach((m) => todas.push({ pid: p.id, cell: m.cell, enemy: m.enemy })));
     if (!todas.length) return null;
     if (nivel === 'facil' && Math.random() < 0.35) return azar(todas);
-    const ruido = nivel === 'facil' ? 1.2 : 0.25;
+    const ruido = nivel === 'facil' ? 1.2 : nivel === 'dificil' ? 0.1 : 0.25;
     let mejor = null, mejorV = -1e9;
     todas.forEach((mv) => {
       const p = game.piece(mv.pid);
@@ -88,9 +111,16 @@
       if (mv.enemy) {
         const e = game.piece(mv.enemy);
         const g = pGana(game, yo, p, e);
-        v = g * valorRival(game, yo, e) - (1 - g) * vm + 0.4 + prisa * 1.2;
+        v = g * valorRival(game, yo, e) - (1 - g) * vm + W.atk + prisa * W.prisa;
         // el líder no se arriesga salvo que sea casi seguro
-        if (p.leader && g < 0.9) v -= 40;
+        if (p.leader && g < W.liderG) v -= 40;
+        // difícil: quitar de en medio a una pieza que amenaza a otra mía (sobre todo al líder)
+        if (W.amenaza) {
+          let am = 0;
+          T.ADJ[e.cell].forEach((c) => { const q = game.pieceAt(c); if (q && q.owner === yo && q.id !== p.id) am = Math.max(am, pPierdeVista(game, yo, q, e) * valorMio(q)); });
+          v += g * am * W.amenaza;
+          // y si pierdo, la pieza rival se queda en su casilla junto a las mías: ya contado arriba
+        }
       } else {
         const antes = riesgo(game, yo, p, p.cell), despues = riesgo(game, yo, p, mv.cell);
         v += (antes - despues) * vm * (p.leader ? 1 : 0.9);
@@ -99,22 +129,28 @@
           if (caidas && !pl.resUsed) v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * 1.2;
           else v -= 0.3;
           const cerca = rivales.reduce((m, e) => Math.min(m, dist(mv.cell)[e.cell]), 99);
-          if (cerca <= 2) v -= (3 - cerca) * 4;
+          if (cerca <= 2) v -= (3 - cerca) * W.lejos;
         } else {
           // avanza hacia piezas rivales que le convienen (o hacia el centro si no hay)
           let obj = 0;
           rivales.forEach((e) => {
             const d0 = dist(p.cell)[e.cell], d1 = dist(mv.cell)[e.cell];
             const g = pGana(game, yo, p, e);
-            const atr = (g * valorRival(game, yo, e) - (1 - g) * vm * 1.6) / Math.max(1, d1);
-            if (d1 < d0) obj += atr * 0.6;
+            const atr = (g * valorRival(game, yo, e) - (1 - g) * vm * W.miedo) / Math.max(1, d1);
+            if (d1 < d0) obj += atr * W.acerc;
           });
           v += Math.max(-1, Math.min(3, obj)) * (1 + prisa * 0.5);
           // si no pasa nada, ir a buscar al rival más cercano
           const dmin = (c) => rivales.reduce((m, e) => Math.min(m, dist(c)[e.cell]), 99);
           v += (dmin(p.cell) - dmin(mv.cell)) * 0.35 * prisa;
+          // difícil: cada pieza persigue su mejor presa (la que más le conviene atacar), sobre todo al final
+          if (W.caza && prisa >= W.cazaDesde) {
+            let presa = null, pv = 0;
+            rivales.forEach((e) => { const g = pGana(game, yo, p, e); const x = g * valorRival(game, yo, e) - (1 - g) * vm; if (x > pv) { pv = x; presa = e; } });
+            if (presa) v += (dist(p.cell)[presa.cell] - dist(mv.cell)[presa.cell]) * W.caza * (1 + prisa) * (rivales.length <= 5 ? 2 : 1) * Math.min(2, pv);
+          }
           if ((hist[p.id] || []).includes(mv.cell)) v -= 0.7;
-          v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * 0.08;
+          v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.centro;
           // sale de la zona de aparición
           if (T.cells[p.cell].spawn !== null && T.cells[mv.cell].spawn === null) v += 0.15;
           // proteger al líder: quedarse a su lado da algo de valor
@@ -201,6 +237,126 @@
     return 10;
   }
 
+
+  // ---------------------------------------------------------------- nivel difícil: simulación de combates
+  // Juega muchas veces el resto del combate desde cada opción (con la política «normal» para los dos lados)
+  // y se queda con la que más gana. Solo usa lo que está a la vista: si el rival esconde su carta (Ocultismo), no simula.
+  const NO_SIM = { board: 1, sacrifice: 1, flee: 1 };
+  function simulable(c, i, o) {
+    if (!o || o[0] === 'pass' || o[0] === 'fire') return true;
+    const m = c.S[i].moves[o[0]];
+    return !NO_SIM[m.kind] && m.sp !== 'ppt' && m.sp !== 'dilema';
+  }
+  function politica(s, c, st, i, ctxT) {
+    const f = c.forcedOption(st, i, ctxT);
+    if (f) return f;
+    const ops = c.options(st, i).filter((o) => simulable(c, i, o));
+    if (!ops.length) return c.options(st, i)[0];
+    let best = ops[0], bv = -1e9;
+    const fake = { c: c, st: st, pieces: s.pieces };
+    ops.forEach((o) => { const v = puntuar(fake, i, o) + (Math.random() - 0.5) * 4; if (v > bv) { bv = v; best = o; } });
+    return best;
+  }
+  // valor final para el lado i
+  function valorFin(s, i, code) {
+    const yoL = s.pieces[i].leader, elL = s.pieces[1 - i].leader;
+    const gana = i === 0 ? 'A' : 'B', pierde = i === 0 ? 'B' : 'A';
+    if (code === gana) return 1;
+    if (code === pierde) return 0;
+    if (code === 'D') return yoL ? 0 : elL ? 1 : 0.5;
+    if (code === 'EA' || code === 'EB') { const huyoYo = (code === 'EA') === (i === 0); return huyoYo ? 0.4 : 0.6; }
+    return 0.5;
+  }
+  // termina el combate desde el comienzo de una ronda (st) o desde mitad de ronda (mid, con el lado que falta)
+  function terminar(s, c, i, out, Dice) {
+    for (let guard = 0; guard < 40; guard++) {
+      if (out[0] === 'T') return valorFin(s, i, out[1]);
+      let st = out[1];
+      if (st[0] > 100) return 0.5;
+      const d = new Dice([], Math.random);
+      out = c.preRound(st, d);
+      if (out[0] === 'T') continue;
+      st = out[1];
+      const sa = st[1][IDX.SPD], sb = st[2][IDX.SPD];
+      const F = sa !== sb ? (sa > sb ? 0 : 1) : (Math.random() < 0.5 ? 0 : 1), L = 1 - F;
+      const oF = politica(s, c, st, F, null), oL = politica(s, c, st, L, null);
+      const sides = [st[1], st[2]];
+      const first = !c.hasPrio(sides, F, oF) && c.hasPrio(sides, L, oL) ? L : F;
+      out = c.step1(st, first, first === F ? oF : oL, 0, d);
+      if (out[0] === 'M') {
+        const mid = out[1], sec = 1 - first;
+        const o2 = politica(s, c, [mid[0], mid[1], mid[2]], sec, mid[3]);
+        out = c.step1(mid, sec, o2, 1, d);
+        if (out[0] === 'M') out = c.finish(out[1]);
+      }
+    }
+    return 0.5;
+  }
+  function simular(s, i, primero, o, mid, N) {
+    const c = s.c, Dice = MOTOR.Dice;
+    const guarda = { log: c.log.length, sides: c._sides, inputs: c.inputs, env: c.env, onAct: c.onAct };
+    c.inputs = {}; c.onAct = null;
+    c.env = Object.assign({}, guarda.env, { useGameMove() {} });
+    let tot = 0, n = 0;
+    try {
+      for (let k = 0; k < N; k++) {
+        try {
+          const d = new Dice([], Math.random);
+          let out;
+          if (mid) {
+            out = c.step1(mid, i, o, 1, d);
+            if (out[0] === 'M') out = c.finish(out[1]);
+          } else {
+            const st = s.st;
+            out = c.step1(st, primero, o, 0, d);
+            if (out[0] === 'M') {
+              const m1 = out[1], sec = 1 - primero;
+              const o2 = politica(s, c, [m1[0], m1[1], m1[2]], sec, m1[3]);
+              out = c.step1(m1, sec, o2, 1, d);
+              if (out[0] === 'M') out = c.finish(out[1]);
+            }
+          }
+          tot += terminar(s, c, i, out, Dice); n++;
+          if (c.log.length > guarda.log + 400) c.log.length = guarda.log;
+        } catch (e) { if (!(e instanceof MOTOR.NeedInput)) throw e; }
+      }
+    } finally {
+      c.log.length = guarda.log; c._sides = guarda.sides; c.inputs = guarda.inputs; c.env = guarda.env; c.onAct = guarda.onAct;
+    }
+    return n ? tot / n : null;
+  }
+  // devuelve el índice elegido, o -1 si prefiere dejar la decisión a la política normal
+  function decidirDificil(s, q) {
+    const i = q.who, c = s.c;
+    if (!c.ok || !s.st || (s.hidden && s.hidden[1 - i]) || q.mode === 'announce') return -1;
+    // si la política normal elige una jugada especial (huir, relevo, conmutación…), la respetamos
+    const normal = responderCombate(s, 'normal');
+    const opN = q.options[normal];
+    if (opN && opN.o && !simulable(c, i, opN.o)) return normal;
+    const N = PARAMS.N;
+    let mejor = -1, mv = -1;
+    const mid = q.mode === 'second' ? s.mid : null;
+    if (q.mode === 'second' && !mid) return -1;
+    q.options.forEach((op, k) => {
+      let v;
+      if (!op.o) {
+        // «no usar prioridad» / «esperar»: lo mejor que haría sin prioridad
+        if (q.mode === 'fprio') {
+          v = -1;
+          c.options(s.st, i).forEach((o) => { if (simulable(c, i, o) && !c.hasPrio([s.st[1], s.st[2]], i, o)) { const x = simular(s, i, i, o, null, N / 2); if (x != null && x > v) v = x; } });
+        } else {
+          // espero: actúa primero el rival con lo que elegiría
+          const o2 = politica(s, c, s.st, 1 - i, null);
+          v = simular(s, 1 - i, 1 - i, o2, null, N);
+          v = v == null ? -1 : 1 - v;
+        }
+      } else if (!simulable(c, i, op.o)) return;
+      else v = simular(s, i, i, op.o, mid, N);
+      if (v != null && v > mv) { mv = v; mejor = k; }
+    });
+    return mejor;
+  }
+
   function responderCombate(s, nivel) {
     const q = s.prompt();
     if (!q) return 0;
@@ -209,6 +365,7 @@
     if (q.type === 'choose') {
       const ops = q.options;
       if (ops.length === 1) return 0;
+      if (nivel === 'dificil') { const k = decidirDificil(s, q); if (k >= 0) return k; nivel = 'normal'; }
       if (torpe) return Math.floor(Math.random() * ops.length);
       const ruido = nivel === 'facil' ? 14 : 4;
       // referencia para las opciones «no usar prioridad» / «esperar»: lo mejor que haría sin prioridad
@@ -253,13 +410,30 @@
   }
 
   // ---------------------------------------------------------------- ejército de la máquina
-  function liderSugerido(army) {
+  function liderSugerido(army, nivel) {
+    if (nivel === 'dificil' && PARAMS.lid) {
+      const clave = PARAMS.lid === 1 ? (id) => MEDIA[id] || 0 : (id) => (D.BYID[id] ? D.BYID[id].hp : 0) + 100 * (MEDIA[id] || 0);
+      const orden = army.map((id, j) => ({ j: j, v: clave(id) })).sort((a, b) => b.v - a.v);
+      return orden[Math.floor(Math.random() * Math.min(3, orden.length))].j + 1;
+    }
     // un líder resistente, sin ser siempre el mismo
     const orden = army.map((id, k) => ({ k: k, v: (MEDIA[id] || 0.5) + Math.random() * 0.15 })).sort((a, b) => b.v - a.v);
     return orden[Math.floor(Math.random() * 4)].k + 1;
   }
 
-  const IA = { elegirMovimiento, resolverPendiente, responderCombate, liderSugerido, prob, MEDIA };
+  // ejército de la máquina: al azar en fácil y normal; en difícil, de las cartas más fuertes (con algo de variedad)
+  function ejercito(nivel) {
+    if (nivel !== 'dificil') return null;
+    const fijas = PARAMS.arm === 0 ? ['hesper', 'ekim'] : PARAMS.arm === 3 ? ['hesper', 'ekim', 'nixie'] : [];
+    const tope = PARAMS.arm === 1 ? 18 : 22;
+    const resto = Object.keys(P).filter((id) => !fijas.includes(id)).sort((a, b) => MEDIA[b] - MEDIA[a]).slice(0, tope);
+    for (let q = resto.length - 1; q > 0; q--) { const k = Math.floor(Math.random() * (q + 1)); [resto[q], resto[k]] = [resto[k], resto[q]]; }
+    const army = fijas.concat(resto.slice(0, 16 - fijas.length));
+    for (let q = army.length - 1; q > 0; q--) { const k = Math.floor(Math.random() * (q + 1)); [army[q], army[k]] = [army[k], army[q]]; }
+    return army;
+  }
+
+  const IA = { PARAMS, ejercito, elegirMovimiento, resolverPendiente, responderCombate, liderSugerido, prob, MEDIA };
   G.IA = IA;
   if (typeof module !== 'undefined') module.exports = IA;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -131,16 +131,15 @@
   $('b-ia').onclick = () => {
     const ult = store.get('jdm-ia-nivel') || 'normal';
     const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><b>' + t + '</b><small>' + d + '</small></button>';
-    dialogo('Jugar contra la máquina', '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo al azar y esconde a su líder.</p><div class="niveles-ia">' +
-      op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + '</div>' +
+    dialogo('Jugar contra la máquina', '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.</p><div class="niveles-ia">' +
+      op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + '</div>' +
       '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
       el.querySelector('.niveles-ia').onclick = (e) => {
         const b = e.target.closest('[data-nivel]'); if (!b) return;
         const nv = b.dataset.nivel; store.set('jdm-ia-nivel', nv);
         $('dialogo').hidden = true;
         if ($('ia-azar').checked) {
-          EJ.ia = nv; EJ.players = [ejercitoAzar('Jugador'), ejercitoAzar('Máquina')];
-          EJ.players[1].leaderNum = window.IA.liderSugerido(EJ.players[1].army);
+          EJ.ia = nv; EJ.players = [ejercitoAzar('Jugador'), ejercitoMaquina(nv)];
           irSorteo();
         } else empezarEjercitos(nv);
       };
@@ -168,6 +167,13 @@
     completarExtras(p);
     return p;
   }
+  function ejercitoMaquina(nivel) {
+    const m = ejercitoAzar('Máquina');
+    const fuerte = window.IA.ejercito(nivel);
+    if (fuerte) { m.army = fuerte; m.ocult = {}; completarExtras(m); }
+    m.leaderNum = window.IA.liderSugerido(m.army, nivel);
+    return m;
+  }
   function completarExtras(p) {
     const otra = (no) => { const l = D.CHARS.filter((c) => c.id !== no); return l[Math.floor(Math.random() * l.length)].id; };
     p.army.forEach((c, k) => {
@@ -184,7 +190,7 @@
   }
   function renderEj() {
     const p = EJ.players[EJ.i];
-    $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : 'normal') + ')' : 'Ejército de ' + p.name;
+    $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : 'normal') + ')' : 'Ejército de ' + p.name;
     $('ej-titulo').style.color = '';
     $('ej-nombre').value = p.name;
     const filtros = ['Todos'].concat(D.ELEMS);
@@ -271,9 +277,7 @@
       return;
     }
     if (EJ.ia) {
-      const m = ejercitoAzar('Máquina');
-      m.leaderNum = window.IA.liderSugerido(m.army);
-      EJ.players[1] = m;
+      EJ.players[1] = ejercitoMaquina(EJ.ia);
       irSorteo(); return;
     }
     if (EJ.i === 0) {
@@ -955,7 +959,7 @@
     return s.st[1 + i][IDX.SPD];
   }
   function pintarHp(i, hp) {
-    const el = $('cb-hp' + i); if (!el) return;
+    const el = $('cb-hp' + i); if (!el || !sesion) return;
     const id = sesion.shown(i).card;
     if (NUM.cartas[id] && NUM.cartas[id].hp) el.innerHTML = numHtml(id, 'hp', hpVisible(i, hp));
     else el.innerHTML = '<span class="hp-ficha">HP ' + hpVisible(i, hp) + '</span>';
@@ -1110,7 +1114,7 @@
   }
   function contar(i, de, a) {
     const pasos = Math.min(14, Math.abs(a - de)); let k = 0;
-    const id = setInterval(() => { k++; pintarHp(i, Math.round(de + (a - de) * (k / pasos))); if (k >= pasos) clearInterval(id); }, 38);
+    const ses = sesion; const id = setInterval(() => { k++; if (sesion !== ses) { clearInterval(id); return; } pintarHp(i, Math.round(de + (a - de) * (k / pasos))); if (k >= pasos) clearInterval(id); }, 38);
   }
 
   // reproduce, paso a paso, lo que ha pasado desde la última vez
