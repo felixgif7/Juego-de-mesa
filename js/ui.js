@@ -555,7 +555,7 @@
     if (/abandona|empate|Ha caído el líder|líderes/.test(t)) return ['♛', 'fin'];
     if (/^Cae |cae debilitada|se debilita/.test(t)) return ['✕', 'cae'];
     if (/ataca/.test(t)) return ['⚔', 'ataque'];
-    if (/Revelación|Epifanía|revela|descubre/.test(t)) return ['◉', 'info'];
+    if (/Revelación|Epifanía|revela|descubre|al descubierto/.test(t)) return ['◉', 'info'];
     if (/huye|vuelve a su zona|nulo/.test(t)) return ['↩', 'huida'];
     if (/resucita/.test(t)) return ['✚', 'res'];
     if (/cambia/.test(t)) return ['⇄', 'cambio'];
@@ -664,6 +664,15 @@
     }
   }
 
+  // Felix (23-dic): desde el turno 30, el líder que está o entra en su zona de aparición queda al descubierto
+  function zonaDesde() { const z = game.s.reglas && game.s.reglas.zona; return z ? z.desde : null; }
+  function zonaAviso() {
+    const d = zonaDesde(); if (!d || game.s.over) return '';
+    const f = d - game.s.turnNo;
+    if (f > 6) return '';
+    return f > 0 ? ' · zonas al descubierto en ' + f : ' · zonas al descubierto';
+  }
+  function zonaTitulo() { const d = zonaDesde(); return d ? ' title="' + esc('Desde el turno ' + d + ', el líder que está o entra en su zona de aparición queda al descubierto.') + '"' : ''; }
   function textoEstado() {
     if (modo) return modo.texto + (modo.tipo === 'revelar' ? '' : '');
     if (esOnline() && turnoAjeno()) return 'Esperando a que juegue ' + game.name(1 - yoOn()) + '…';
@@ -675,7 +684,7 @@
     if (!game) return;
     const pl = game.s.players[game.cur];
     $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span>' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) +
-      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small>turno ' + game.s.turnNo + '</small>';
+      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small' + zonaTitulo() + '>turno ' + game.s.turnNo + zonaAviso() + '</small>';
     // contador público de la casilla central (Felix, 23-dic: el líder que aguanta 10 turnos allí gana)
     const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro();
     $('p-centro').hidden = !pcen || !!game.s.over;
@@ -1658,7 +1667,7 @@
     { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
     { espera: 'fin-combate', oculto: true },
     { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
-    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
   ];
   const tuto = { activo: false, k: 0 };
   function tutoCapa() {

@@ -135,6 +135,13 @@
           if (caidas && !pl.resUsed) v += dc * 1.2;
           v += dc * W.lcentro * (1 - Math.min(1, antes + despues));
           if (p.cell === T.CENTER) v -= W.quedarse * (1 + cuentaC);
+          // reglas de prueba: el líder que sigue en su zona de aparición a partir del turno X se revela o cae
+          const Z = game.s.reglas && game.s.reglas.zona;
+          if (Z) {
+            const falta = Z.desde - game.s.turnNo, enZ = (c) => (T.cells[c].spawn === yo ? 1 : 0);
+            const peso = Z.modo === 'muere' ? 50 : Z.modo === 'carta' ? 4 : 3;
+            if (falta <= 6) v += (enZ(p.cell) - enZ(mv.cell)) * peso * (falta <= 2 ? 1 : 0.4);
+          }
           if (!dc) v -= 0.3;
           const cerca = rivales.reduce((m, e) => Math.min(m, dist(mv.cell)[e.cell]), 99);
           if (cerca <= 2) v -= (3 - cerca) * W.lejos;
@@ -159,6 +166,16 @@
           }
           if ((hist[p.id] || []).includes(mv.cell)) v -= 0.7;
           v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.centro;
+          // reglas de prueba: una antena sin usar vale información
+          const AN = game.s.reglas && game.s.reglas.antenas;
+          if (AN) {
+            const us = (game.s.antUsadas || [[], []])[yo];
+            const libres = AN.filter((c) => !us.includes(c));
+            if (libres.includes(mv.cell)) v += 2.2;
+            else if (libres.length) { const dm = (c) => libres.reduce((m, a) => Math.min(m, dist(a)[c]), 99); v += (dm(p.cell) - dm(mv.cell)) * 0.15; }
+          }
+          // reglas de prueba: entrar en la zona rival descubre a su líder si está allí
+          if (game.s.reglas && game.s.reglas.infiltra && T.cells[mv.cell].spawn === 1 - yo && T.cells[p.cell].spawn !== 1 - yo && !rivales.some((e) => game.view(yo, e.id).leader === true)) v += 1.5;
           // si el rival ocupa el centro, ir a por él cuanto más tiempo lleve
           if (enemigoEnCentro && game.view(yo, enemigoEnCentro.id).leader !== false) v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.presion * 0.25 * (1 + cuentaC / 2);
           // una pieza mía que no es el líder deja libre el centro para que entre mi líder (los líderes ganan allí)

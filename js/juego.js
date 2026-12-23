@@ -8,6 +8,7 @@
 
   const COLORS = ['#d23a2f', '#2a5bd7'];
   const CENTRO_TURNOS = 10;
+  const ZONA_TURNO = 30;
   const rnd = (n, rng) => Math.floor((rng || Math.random)() * n);
   // generador pseudoaleatorio con semilla (mulberry32): en una partida online los dos dispositivos sacan las mismas tiradas
   function rngSemilla(seed) {
@@ -27,7 +28,7 @@
       g.s = {
         v: 1, theme: setup.theme || 'grafito', hide: setup.hide !== false,
         players: setup.players.map((p, i) => ({ name: p.name || ('Jugador ' + (i + 1)), color: COLORS[i], sukraX: p.sukraX || null, resUsed: false })),
-        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2 }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
+        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' } }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
       };
       setup.players.forEach((p, i) => {
         p.army.forEach((card, n) => {
@@ -163,6 +164,28 @@
 
     // una pieza llega a una casilla: resurrección si es el líder en el centro
     arrived(p) {
+      // prueba de reglas: una pieza que llega a la zona de aparición rival revela al líder rival si está en esa zona
+      const R = this.s.reglas;
+      // prueba de reglas: antenas (la pieza que llega descubre una carta rival; cada jugador usa cada antena una vez)
+      if (R && R.antenas && p.alive && R.antenas.includes(p.cell)) {
+        const us = this.s.antUsadas || (this.s.antUsadas = [[], []]);
+        if (!us[p.owner].includes(p.cell)) {
+          const ocultas = this.alivePieces(1 - p.owner).filter((e) => !(this.know(p.owner, e.id) || {}).card);
+          if (ocultas.length) {
+            us[p.owner].push(p.cell);
+            const dd = (c) => Math.abs(T.cells[c].am - T.cells[p.cell].am) + 30 * Math.abs(T.cells[c].r - T.cells[p.cell].r);
+            ocultas.sort((a, b) => dd(a.cell) - dd(b.cell));
+            const e = ocultas[0];
+            this.learn(p.owner, e.id, { card: e.card, fake: false, leader: e.leader, how: 'antena' });
+            this.s.antenaUsos = (this.s.antenaUsos || 0) + 1;
+          }
+        }
+      }
+      if (R && R.infiltra && p.alive && p.cell != null && T.cells[p.cell].spawn === 1 - p.owner) {
+        const L = this.leaderOf(1 - p.owner);
+        if (L.alive && L.cell != null && T.cells[L.cell].spawn === L.owner) this.learn(p.owner, L.id, { leader: true, how: 'infiltración' });
+      }
+      if (p.alive && p.leader) this.revelarZona(p);
       if (p.alive && p.leader && p.cell === T.CENTER) {
         const pl = this.s.players[p.owner];
         const fallen = this.fallen(p.owner).filter((f) => !f.leader);
@@ -210,12 +233,8 @@
     // Felix (23-dic): si el líder de un jugador empieza 10 turnos seguidos suyos en la casilla central, gana.
     // El contador es público (se ve qué pieza está en el centro y cuántos turnos lleva); si es el líder, no.
     contarCentro() {
-      // prueba de reglas: a partir del turno X, un líder que empieza su turno en su propia zona de aparición queda revelado
-      const R = this.s.reglas;
-      if (R && R.revelaZona && this.s.turnNo >= R.revelaZona) {
-        const L = this.leaderOf(this.s.cur);
-        if (L.alive && L.cell != null && T.cells[L.cell].spawn === L.owner) this.learn(1 - L.owner, L.id, { card: L.card, fake: false, leader: true, how: 'zona' });
-      }
+      // Felix (23-dic): desde el turno 30, el líder que está o entra en su zona de aparición queda revelado
+      [this.s.cur, 1 - this.s.cur].forEach((o) => this.revelarZona(this.leaderOf(o)));
       const p = this.pieceAt(T.CENTER);
       const c = this.s.centro;
       if (!p) { this.s.centro = null; return; }
@@ -229,6 +248,15 @@
         this.addLog(this.s.over.reason, -1, T.CENTER);
       }
     }
+    revelarZona(L) {
+      const Z = this.s.reglas && this.s.reglas.zona;
+      if (!Z || this.s.over || this.s.turnNo < Z.desde || !L || !L.alive || L.cell == null || T.cells[L.cell].spawn !== L.owner) return;
+      if (Z.modo === 'muere') { this.killPiece(L, null); this.addLog('El líder de ' + this.name(L.owner) + ' seguía en su zona de aparición y cae.', -1); this.checkLeaders(); this.s.zonaMuerte = true; return; }
+      const v = this.know(1 - L.owner, L.id) || {};
+      if (v.leader === true && (Z.modo !== 'carta' || v.card)) return;
+      this.learn(1 - L.owner, L.id, Z.modo === 'carta' ? { card: L.card, fake: false, leader: true, how: 'zona de aparición' } : { leader: true, how: 'zona de aparición' });
+      this.addLog('El líder de ' + this.name(L.owner) + ' está en su zona de aparición: queda al descubierto (pieza ' + L.num + ').', -1, L.cell);
+    }
     turnosCentro() { const c = this.s.centro; const p = this.pieceAt(T.CENTER); return c && p && c.pid === p.id ? c.cuenta : 0; }
 
     // ---------------------------------------------------------- pendientes (huida, resurrección)
@@ -239,6 +267,7 @@
         if (!this.freeSpawns(p.owner).includes(answer)) throw new Error('Casilla no válida');
         p.cell = answer;
         this.addLog('La pieza ' + p.num + ' de ' + this.name(p.owner) + ' vuelve a su zona de aparición.', p.owner);
+        if (p.leader) this.revelarZona(p);
       } else if (pd.type === 'resurrect') {
         const pl = this.s.players[pd.player];
         if (answer) {
@@ -623,7 +652,7 @@
     return ids.slice(0, 16);
   }
 
-  const API = { Game, CombatSession, randomArmy, COLORS, rngSemilla, CENTRO_TURNOS };
+  const API = { Game, CombatSession, randomArmy, COLORS, rngSemilla, CENTRO_TURNOS, ZONA_TURNO };
   G.JUEGO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

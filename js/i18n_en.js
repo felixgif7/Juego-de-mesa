@@ -332,7 +332,7 @@
     'El registro': 'The log',
     'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.': 'Everything that happens is recorded here. Tap a line to see where it happened on the board, and «Summary» to review a combat\'s stats.',
     'Últimos consejos': 'Final tips',
-    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
+    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. From turn 30, if your leader is on or enters your spawn zone, your rival learns which piece it is. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
     'Resumen': 'Summary',
     'Ver el resumen del combate': 'See the combat summary',
     'Ver dónde pasó': 'See where it happened',
@@ -378,6 +378,10 @@
   pat(R('\\. Sale (\\d) \\((par|impar)\\)\\.'), (m, v, p) => '. It\'s a ' + v + ' (' + (p === 'par' ? 'even' : 'odd') + ').');
   pat(R('Dado: (\\d)'), 'Die: $1');
   pat(R('Turno (\\d+)'), 'Turn $1');
+  pat(R('turno (\\d+) · zonas al descubierto en (\\d+)'), 'turn $1 · spawn zones exposed in $2');
+  pat(R('turno (\\d+) · zonas al descubierto'), 'turn $1 · spawn zones exposed');
+  pat(R('Desde el turno (\\d+), el líder que está o entra en su zona de aparición queda al descubierto\\.'), 'From turn $1, a leader that is on or enters its own spawn zone is exposed.');
+  pat(R('El líder de ' + N + ' está en su zona de aparición: queda al descubierto \\(pieza (\\d+)\\)\\.'), (m, a, n) => J(a) + "'s leader is in its spawn zone and is exposed (piece " + n + ').');
   pat(R('turno (\\d+)'), 'turn $1');
   pat(R('Pieza (\\d+) de ' + N + ': ' + N + ' \\(líder\\)'), (m, n, a, c) => 'Piece ' + n + ' of ' + J(a) + ': ' + c + ' (leader)');
   pat(R('Pieza (\\d+) de ' + N + ': ' + N), (m, n, a, c) => 'Piece ' + n + ' of ' + J(a) + ': ' + c);
@@ -393,8 +397,8 @@
   pat(R(N + ' \\(líder\\)'), '$1 (leader)');
   pat(R(N + ' \\(no disponible\\)'), '$1 (not available)');
   pat(R('Usar ' + N), 'Use $1');
-  pat(R('Lo sabes por ' + N), (m, a) => 'You know it from ' + (a === 'combate' ? 'combat' : a));
-  pat(R('Lo sabes por: ' + N), (m, a) => 'You know it from: ' + (a === 'combate' ? 'combat' : a));
+  pat(R('Lo sabes por ' + N), (m, a) => 'You know it from ' + (a === 'combate' ? 'combat' : a === 'zona de aparición' ? 'the spawn zone' : a));
+  pat(R('Lo sabes por: ' + N), (m, a) => 'You know it from: ' + (a === 'combate' ? 'combat' : a === 'zona de aparición' ? 'the spawn zone' : a));
   pat(R('Lo que sabes de ' + N), (m, a) => 'What you know about ' + J(a));
   pat(R(N + ': elige la casilla de aparición a la que vuelve tu pieza (\\d+)\\.'), (m, a, n) => J(a) + ': choose the spawn square your piece ' + n + ' returns to.');
   pat(R('Elige la casilla de aparición donde vuelve ' + N + ' \\(pieza (\\d+)\\)\\.'), 'Choose the spawn square where $1 (piece $2) returns.');
