@@ -27,7 +27,7 @@
       g.s = {
         v: 1, theme: setup.theme || 'grafito', hide: setup.hide !== false,
         players: setup.players.map((p, i) => ({ name: p.name || ('Jugador ' + (i + 1)), color: COLORS[i], sukraX: p.sukraX || null, resUsed: false })),
-        pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
+        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2 }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
       };
       setup.players.forEach((p, i) => {
         p.army.forEach((card, n) => {
@@ -54,6 +54,7 @@
     legalMoves(pid) {
       const p = this.piece(pid);
       if (!p || !p.alive || p.owner !== this.s.cur || this.s.over || this.s.pending.length) return [];
+      if (this.s.turno && this.s.turno.movs.includes(pid)) return [];
       const out = T.ADJ[p.cell].map((c) => {
         const o = this.pieceAt(c);
         if (o && o.owner === p.owner) return null;
@@ -92,6 +93,7 @@
       const mv = this.legalMoves(pid).find((m) => m.cell === cell);
       if (!mv) throw new Error('Movimiento no permitido');
       const p = this.piece(pid);
+      if (this.movsPorTurno() > 1) { const tu = this.s.turno || (this.s.turno = { movs: [], combate: false }); tu.movs.push(pid); if (mv.enemy) tu.combate = true; }
       if (mv.enemy) {
         const e = this.piece(mv.enemy);
         this.addLog(this.name(p.owner) + ': la pieza ' + p.num + ' ataca a la pieza ' + e.num + ' del rival.', undefined, e.cell);
@@ -108,10 +110,20 @@
 
     // el jugador no tiene ningún movimiento posible
     pass() {
+      const tu = this.s.turno;
+      if (tu && tu.movs.length > 0) {
+        tu.fin = true;
+        this.addLog(this.name(this.s.cur) + ' termina su turno sin mover otra pieza.');
+        return this.afterAction();
+      }
       if (this.anyLegalMove(this.s.cur)) throw new Error('Hay movimientos posibles');
       this.addLog(this.name(this.s.cur) + ' no puede mover y pasa.');
       return this.afterAction();
     }
+    // piezas que se mueven por turno (las partidas guardadas antes del 23-dic siguen con 1)
+    movsPorTurno() { return (this.s.reglas && this.s.reglas.movs) || 1; }
+    // ya ha movido una pieza este turno y puede mover otra o terminar
+    puedeTerminar() { const tu = this.s.turno; return !!tu && tu.movs.length > 0 && !this.s.pending.length && !this.s.over; }
 
     resign(player) {
       this.s.over = { winner: 1 - player, reason: this.name(player) + ' abandona la partida.' };
@@ -177,6 +189,11 @@
       this.checkLeaders();
       if (this.s.over) return Object.assign({ type: 'over' }, extra || {});
       if (this.s.pending.length) return Object.assign({ type: 'pending', pending: this.s.pending[0] }, extra || {});
+      // Felix (23-dic): en cada turno se mueven dos piezas distintas; si la primera combate, el turno acaba ahí
+      const tu = this.s.turno;
+      if (tu && !tu.combate && !tu.fin && tu.movs.length > 0 && tu.movs.length < this.movsPorTurno() && this.anyLegalMove(this.s.cur)) {
+        return Object.assign({ type: 'again' }, extra || {});
+      }
       this.endTurn();
       if (this.s.over) return Object.assign({ type: 'over' }, extra || {});
       return Object.assign({ type: 'turn' }, extra || {});
@@ -187,19 +204,27 @@
       this.s.cur = next;
       this.s.turnNo += 1;
       this.combat = null;
+      this.s.turno = { movs: [], combate: false };
       this.contarCentro();
     }
     // Felix (23-dic): si el líder de un jugador empieza 10 turnos seguidos suyos en la casilla central, gana.
     // El contador es público (se ve qué pieza está en el centro y cuántos turnos lleva); si es el líder, no.
     contarCentro() {
+      // prueba de reglas: a partir del turno X, un líder que empieza su turno en su propia zona de aparición queda revelado
+      const R = this.s.reglas;
+      if (R && R.revelaZona && this.s.turnNo >= R.revelaZona) {
+        const L = this.leaderOf(this.s.cur);
+        if (L.alive && L.cell != null && T.cells[L.cell].spawn === L.owner) this.learn(1 - L.owner, L.id, { card: L.card, fake: false, leader: true, how: 'zona' });
+      }
       const p = this.pieceAt(T.CENTER);
       const c = this.s.centro;
       if (!p) { this.s.centro = null; return; }
       if (!c || c.pid !== p.id) this.s.centro = { pid: p.id, cuenta: 0 };
       if (p.owner !== this.s.cur) return;
       this.s.centro.cuenta += 1;
-      if (this.s.centro.cuenta >= CENTRO_TURNOS && p.leader && !this.s.over) {
-        this.s.over = { winner: p.owner, reason: 'El líder de ' + this.name(p.owner) + ' ha resistido ' + CENTRO_TURNOS + ' turnos en el centro.', centro: true };
+      const objetivo = (this.s.reglas && this.s.reglas.centro) || CENTRO_TURNOS;
+      if (this.s.centro.cuenta >= objetivo && p.leader && !this.s.over) {
+        this.s.over = { winner: p.owner, reason: 'El líder de ' + this.name(p.owner) + ' ha resistido ' + objetivo + ' turnos en el centro.', centro: true };
         this.learn(1 - p.owner, p.id, { card: p.card, fake: false, leader: true, how: 'centro' });
         this.addLog(this.s.over.reason, -1, T.CENTER);
       }

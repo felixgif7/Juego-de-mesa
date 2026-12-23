@@ -621,6 +621,8 @@
     guardarPartida();
     if (r.type === 'over') { renderPartida(); fin(); return; }
     if (r.type === 'pending') { renderPartida(); pendiente(); return; }
+    // segunda pieza del mismo turno: sigue el mismo jugador, sin pantalla de cambio
+    if (r.type === 'again') { sel = null; modo = null; renderPartida(); if (turnoIA()) jugarIA(); return; }
     inicioTurno();
   }
 
@@ -665,6 +667,7 @@
   function textoEstado() {
     if (modo) return modo.texto + (modo.tipo === 'revelar' ? '' : '');
     if (esOnline() && turnoAjeno()) return 'Esperando a que juegue ' + game.name(1 - yoOn()) + '…';
+    if (!turnoAjeno() && game.puedeTerminar && game.puedeTerminar()) return 'Puedes mover otra pieza distinta o terminar el turno.';
     return null;
   }
 
@@ -701,7 +704,10 @@
       return sep + '<li class="log-' + ic[1] + (l.c != null ? ' con-casilla' : '') + '"' + (l.c != null ? ' data-foco="' + l.c + '" title="Ver dónde pasó"' : '') + '><span class="log-ic" style="--jc:' + (l.p >= 0 ? colorJ(l.p) : 'var(--linea)') + '">' + ic[0] + '</span><span>' + esc(l.t) + '</span>' + (l.r != null ? '<button class="log-res mini-btn" data-res-cb="' + l.r + '" title="Ver el resumen del combate">Resumen</button>' : '') + '</li>';
     }).join('');
     const lg = $('p-log'); lg.scrollTop = lg.scrollHeight;
-    $('p-pasar').hidden = game.s.over || turnoAjeno() || !!modo || game.s.pending.length > 0 || game.anyLegalMove(game.cur);
+    const terminar = game.puedeTerminar && game.puedeTerminar();
+    $('p-pasar').hidden = game.s.over || turnoAjeno() || !!modo || game.s.pending.length > 0 || (!terminar && game.anyLegalMove(game.cur));
+    $('p-pasar').textContent = terminar ? 'Terminar turno' : 'Pasar turno';
+    $('p-pasar').classList.toggle('primario', !!terminar);
   }
   function mini(owner) {
     return game.s.pieces.filter((p) => p.owner === owner).map((p) => {
@@ -1640,14 +1646,14 @@
   // Partida real contra la máquina (fácil) con ejércitos al azar; unas tarjetas señalan cada parte y esperan a que
   // el jugador haga lo que se le pide. Se puede saltar en cualquier momento.
   const TUTO_PASOS = [
-    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
+    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.' },
     { el: '#p-propio', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
     { el: '#p-rival', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'Elige una pieza', texto: 'Pulsa una de tus piezas en el tablero (o en la lista de tu ejército).', espera: 'sel' },
     { el: '#p-ficha', titulo: 'Su carta', texto: 'Aquí ves la carta de la pieza elegida: vida (HP), velocidad (SPD), habilidad y sus dos ataques. Púlsala para verla en grande.' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'Muévete', texto: 'Los puntos verdes son las casillas a las que puedes ir. Un círculo rojo es una pieza enemiga: entrar en su casilla empieza un combate. Mueve tu pieza.', espera: 'mueve' },
-    { titulo: 'Turnos', texto: 'Un movimiento por turno. Ahora juega la máquina. Ve acercándote al rival: cuando una pieza entre en la casilla de otra enemiga (o al revés), empezará un combate y seguiré contigo.' },
+    { titulo: 'Turnos', texto: 'En cada turno mueves dos piezas distintas: mueve otra ahora (o pulsa «Terminar turno»). Si la primera ataca, el turno acaba con el combate. Luego juega la máquina. Ve acercándote al rival: cuando una pieza entre en la casilla de otra enemiga (o al revés), empezará un combate y seguiré contigo.' },
     { espera: 'combate', oculto: true },
     { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
     { espera: 'fin-combate', oculto: true },

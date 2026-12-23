@@ -167,7 +167,8 @@
     'Ver mi ejército como mano': 'See my army as a hand',
     'Lo que sabes del rival': 'What you know about your rival',
     'Registro': 'Log',
-    'Pasar turno': 'Pass turn',
+    'Pasar turno': 'Pass turn', 'Terminar turno': 'End turn',
+    'Puedes mover otra pieza distinta o terminar el turno.': 'You can move another, different piece or end your turn.',
     'Vista 2D': '2D view',
     'Vista 3D': '3D view',
     'Menú': 'Menu',
@@ -312,7 +313,7 @@
     '¡Empieza la partida!': 'The game begins!',
     'Saltar tutorial': 'Skip tutorial', 'Siguiente': 'Next',
     'Tutorial cerrado. La partida sigue: ¡a por su líder!': 'Tutorial closed. The game goes on: go get their leader!',
-    'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.': "Each player has 16 creatures and a secret leader. You win by defeating the rival's leader, or by keeping your own leader on the centre square for 10 turns in a row. I'll teach you the basics by playing a real game against the computer on easy.",
+    'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.': "Each player has 16 creatures and a secret leader. Each turn you move two different pieces (if the first one attacks, the turn ends there). You win by defeating the rival's leader, or by keeping your own leader on the centre square for 10 turns in a row. I'll teach you the basics by playing a real game against the computer on easy.",
     'Bienvenido a SUBVEX': 'Welcome to SUBVEX',
     'El tablero': 'The board',
     'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.': 'Six rings of squares. Pieces move like a rook: to a square touching theirs, never diagonally. The black lines on the sides are walls. Your pieces start in your spawn zone.',
@@ -325,7 +326,7 @@
     'Muévete': 'Move',
     'Los puntos verdes son las casillas a las que puedes ir. Un círculo rojo es una pieza enemiga: entrar en su casilla empieza un combate. Mueve tu pieza.': 'Green dots are the squares you can go to. A red circle is an enemy piece: entering its square starts a combat. Move your piece.',
     'Un movimiento por turno': 'One move per turn',
-    'Un movimiento por turno. Ahora juega la máquina. Ve acercándote al rival: cuando una pieza entre en la casilla de otra enemiga (o al revés), empezará un combate y seguiré contigo.': "One move per turn. Now the computer plays. Move closer to the rival: when a piece enters an enemy piece's square (or the other way round), a combat starts and I'll be back.",
+    'En cada turno mueves dos piezas distintas: mueve otra ahora (o pulsa «Terminar turno»). Si la primera ataca, el turno acaba con el combate. Luego juega la máquina. Ve acercándote al rival: cuando una pieza entre en la casilla de otra enemiga (o al revés), empezará un combate y seguiré contigo.': "Each turn you move two different pieces: move another one now (or press «End turn»). If the first one attacks, the turn ends with the combat. Then the computer plays. Move closer to the rival: when a piece enters an enemy piece's square (or the other way round), a combat starts and I'll be back.",
     'El combate': 'Combat',
     'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.': 'The two cards face off. The faster one (SPD) acts first, except for priority attacks. When it is your turn, tap the attack name on your card. Hover over it to read the small print with the magnifier.',
     'El registro': 'The log',
@@ -491,6 +492,7 @@
   pat(R('Empieza'), 'First to play:');
   pat(R(N + ': la pieza (\\d+) ataca a la pieza (\\d+) del rival\\.'), (m, a, x, y) => J(a) + ': piece ' + x + " attacks the rival's piece " + y + '.');
   pat(R(N + ' mueve la pieza (\\d+)\\.'), (m, a, n) => J(a) + ' moves piece ' + n + '.');
+  pat(R(N + ' termina su turno sin mover otra pieza\\.'), (m, a) => J(a) + ' ends the turn without moving another piece.');
   pat(R(N + ' no puede mover y pasa\\.'), (m, a) => J(a) + " can't move and passes.");
   pat(R(N + ' abandona la partida\\.'), (m, a) => J(a) + ' resigns.');
   pat(R(N + ' usa Revelación con la pieza (\\d+) y descubre la pieza (\\d+) del rival\\.'), (m, a, x, y) => J(a) + ' uses Revelación with piece ' + x + " and uncovers the rival's piece " + y + '.');
