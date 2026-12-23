@@ -17,14 +17,14 @@
   function dist(a) {
     if (DIST[a]) return DIST[a];
     const d = new Array(T.cells.length).fill(99); d[a] = 0; const q = [a];
-    while (q.length) { const c = q.shift(); T.ADJ[c].forEach((n) => { if (d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); } }); }
+    while (q.length) { const c = q.shift(); (T.MOVES || T.ADJ)[c].forEach((n) => { if (d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); } }); }
     return (DIST[a] = d);
   }
 
   const azar = (l) => l[Math.floor(Math.random() * l.length)];
   // pesos del nivel difícil (ajustados jugando la máquina contra sí misma)
-  const PARAMS = { atk: 0.4, prisa: 1.2, liderG: 1.01, acerc: 0.6, miedo: 1.6, amenaza: 2, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, arm: 1, lid: 1, caza: 0, cazaDesde: 2 };
-  const NEUTRO = { atk: 0.4, prisa: 1.2, liderG: 0.9, acerc: 0.6, miedo: 1.6, amenaza: 0, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4 };
+  const PARAMS = { atk: 0.4, prisa: 1.2, liderG: 1.01, acerc: 0.6, miedo: 1.6, amenaza: 2, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, arm: 1, lid: 1, caza: 0, cazaDesde: 2, lcentro: 1.0, quedarse: 3, presion: 1, dejar: 1.5 };
+  const NEUTRO = { atk: 0.4, prisa: 1.2, liderG: 0.9, acerc: 0.6, miedo: 1.6, amenaza: 0, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, lcentro: 0.6, quedarse: 2, presion: 1, dejar: 1.0 };
 
   // ---------------------------------------------------------------- tablero
   // probabilidad estimada de que mi pieza `p` gane a la pieza rival `e`, con lo que sé de ella
@@ -104,6 +104,9 @@
     if (nivel === 'facil' && Math.random() < 0.35) return azar(todas);
     const ruido = nivel === 'facil' ? 1.2 : nivel === 'dificil' ? 0.1 : 0.25;
     let mejor = null, mejorV = -1e9;
+    // casilla central: quién está y cuántos turnos lleva (regla de los 10 turnos)
+    const pc = game.pieceAt(T.CENTER), cuentaC = game.turnosCentro ? game.turnosCentro() : 0;
+    const enemigoEnCentro = pc && pc.owner !== yo ? pc : null;
     todas.forEach((mv) => {
       const p = game.piece(mv.pid);
       const vm = valorMio(p);
@@ -112,6 +115,8 @@
         const e = game.piece(mv.enemy);
         const g = pGana(game, yo, p, e);
         v = g * valorRival(game, yo, e) - (1 - g) * vm + W.atk + prisa * W.prisa;
+        // la pieza rival del centro puede ser su líder a punto de ganar
+        if (enemigoEnCentro && e.id === enemigoEnCentro.id && game.view(yo, e.id).leader !== false) v += g * W.presion * (2 + cuentaC * 1.5);
         // el líder no se arriesga salvo que sea casi seguro
         if (p.leader && g < W.liderG) v -= 40;
         // difícil: quitar de en medio a una pieza que amenaza a otra mía (sobre todo al líder)
@@ -125,9 +130,12 @@
         const antes = riesgo(game, yo, p, p.cell), despues = riesgo(game, yo, p, mv.cell);
         v += (antes - despues) * vm * (p.leader ? 1 : 0.9);
         if (p.leader) {
-          // el líder busca el centro para resucitar si tiene caídas; si no, se queda lejos del peligro
-          if (caidas && !pl.resUsed) v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * 1.2;
-          else v -= 0.3;
+          // el líder busca el centro: para resucitar si tiene caídas y para ganar aguantando allí 10 turnos
+          const dc = dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell];
+          if (caidas && !pl.resUsed) v += dc * 1.2;
+          v += dc * W.lcentro * (1 - Math.min(1, antes + despues));
+          if (p.cell === T.CENTER) v -= W.quedarse * (1 + cuentaC);
+          if (!dc) v -= 0.3;
           const cerca = rivales.reduce((m, e) => Math.min(m, dist(mv.cell)[e.cell]), 99);
           if (cerca <= 2) v -= (3 - cerca) * W.lejos;
         } else {
@@ -151,6 +159,10 @@
           }
           if ((hist[p.id] || []).includes(mv.cell)) v -= 0.7;
           v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.centro;
+          // si el rival ocupa el centro, ir a por él cuanto más tiempo lleve
+          if (enemigoEnCentro && game.view(yo, enemigoEnCentro.id).leader !== false) v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.presion * 0.25 * (1 + cuentaC / 2);
+          // una pieza mía que no es el líder deja libre el centro para que entre mi líder (los líderes ganan allí)
+          if (p.cell === T.CENTER) v += W.dejar;
           // sale de la zona de aparición
           if (T.cells[p.cell].spawn !== null && T.cells[mv.cell].spawn === null) v += 0.15;
           // proteger al líder: quedarse a su lado da algo de valor

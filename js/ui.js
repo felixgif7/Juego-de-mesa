@@ -673,6 +673,14 @@
     const pl = game.s.players[game.cur];
     $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span>' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) +
       (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small>turno ' + game.s.turnNo + '</small>';
+    // contador público de la casilla central (Felix, 23-dic: el líder que aguanta 10 turnos allí gana)
+    const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro();
+    $('p-centro').hidden = !pcen || !!game.s.over;
+    if (pcen && !game.s.over) {
+      const max = J.CENTRO_TURNOS || 10;
+      $('p-centro').innerHTML = '<span class="bola" style="background:' + colorJ(pcen.owner) + '"></span><span>Centro: pieza ' + pcen.num + ' de ' + esc(game.name(pcen.owner)) + '</span><b>' + ncen + ' / ' + max + '</b>';
+      $('p-centro').title = 'Si es el líder y empieza ' + max + ' turnos seguidos de su jugador en el centro, gana la partida.';
+    }
     const av = textoEstado();
     $('p-aviso').hidden = !av;
     if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
@@ -1632,7 +1640,7 @@
   // Partida real contra la máquina (fácil) con ejércitos al azar; unas tarjetas señalan cada parte y esperan a que
   // el jugador haga lo que se le pide. Se puede saltar en cualquier momento.
   const TUTO_PASOS = [
-    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
+    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.' },
     { el: '#p-propio', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
     { el: '#p-rival', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
@@ -1644,7 +1652,7 @@
     { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
     { espera: 'fin-combate', oculto: true },
     { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
-    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida). Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
   ];
   const tuto = { activo: false, k: 0 };
   function tutoCapa() {

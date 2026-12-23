@@ -178,6 +178,17 @@
       return new THREE.Vector3(x, SUP, y);
     }
     const escalaCasilla = (cell) => (T.cells[cell].r === 5 ? 0.98 : 1.1);
+    // punto intermedio de un movimiento: por el mismo anillo sigue la curva (los avances largos por los pasillos)
+    function puntoEntre(a, b, t, out) {
+      const ra = Math.hypot(a.x, a.z), rb = Math.hypot(b.x, b.z);
+      if (ra > 1 && Math.abs(ra - rb) < 0.5) {
+        const fa = Math.atan2(a.z, a.x); let df = Math.atan2(b.z, b.x) - fa;
+        if (df > Math.PI) df -= 2 * Math.PI; if (df < -Math.PI) df += 2 * Math.PI;
+        const f = fa + df * t, r = ra + (rb - ra) * t;
+        return out.set(r * Math.cos(f), a.y + (b.y - a.y) * t, r * Math.sin(f));
+      }
+      return out.lerpVectors(a, b, t);
+    }
 
     // ------------------------------------------------------------ marcas
     const grupoMarcas = new THREE.Group(); scene.add(grupoMarcas);
@@ -205,7 +216,7 @@
         const u = g.userData;
         const destino = puntoCasilla(p.cell);
         if (!u.pos) { g.position.copy(destino); u.pos = destino.clone(); }
-        else if (u.pos.distanceTo(destino) > 0.01) { u.anim = { de: g.position.clone(), a: destino.clone(), t0: performance.now(), dur: 520 }; u.pos = destino.clone(); }
+        else if (u.pos.distanceTo(destino) > 0.01) { u.anim = { de: g.position.clone(), a: destino.clone(), t0: performance.now(), dur: Math.min(1100, 520 + g.position.distanceTo(destino) * 12) }; u.pos = destino.clone(); }
         const e = escalaCasilla(p.cell); g.scale.set(e, e, e);
         if (p.el) { u.banda.visible = true; u.banda.material.color.copy(col(p.el)); u.banda.material.emissive.copy(col(p.el)); } else u.banda.visible = false;
         u.corona.visible = !!p.leader;
@@ -237,10 +248,10 @@
       });
       if (d.last && d.last.from !== null && d.last.to !== null && d.last.from !== undefined) {
         const a = puntoCasilla(d.last.from), b = puntoCasilla(d.last.to);
-        const n = Math.max(3, Math.round(a.distanceTo(b) / 3.2));
+        const n = Math.max(3, Math.round(a.distanceTo(b) / 3.2 * (Math.abs(Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)) < 0.5 ? 1.15 : 1)));
         for (let i = 0; i <= n; i++) {
           if (i === n) continue;
-          const o = new THREE.Mesh(geoPaso, matPaso[d.last.owner]); o.position.lerpVectors(a, b, i / n); o.position.y += 0.15;
+          const o = new THREE.Mesh(geoPaso, matPaso[d.last.owner]); puntoEntre(a, b, i / n, o.position); o.position.y += 0.15;
           if (i === 0) o.scale.setScalar(1.8);
           grupoMarcas.add(o);
         }
@@ -366,7 +377,7 @@
         let elev = u.sel ? 1.6 : 0;
         if (u.anim) {
           const t = Math.min(1, (ahora - u.anim.t0) / u.anim.dur); const s = suave(t);
-          g.position.lerpVectors(u.anim.de, u.anim.a, s);
+          puntoEntre(u.anim.de, u.anim.a, s, g.position);
           g.position.y += Math.sin(Math.PI * t) * Math.min(14, 4 + u.anim.de.distanceTo(u.anim.a) * 0.25);
           if (t < 1) seguir = true; else { u.anim = null; g.position.copy(u.pos); }
         } else g.position.y = u.pos.y + elev;

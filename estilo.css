@@ -505,3 +505,8 @@ body{padding-bottom:56px}
  .b-sonido{top:8px;bottom:auto;left:auto;right:46px}
  .b-modo{left:auto;right:8px}
 }
+
+/* contador de la casilla central */
+.centro-info{display:flex;align-items:center;gap:8px;font-size:14px;background:var(--bg3,rgba(127,127,127,.12));border:1px solid var(--linea);border-radius:10px;padding:6px 10px}
+.centro-info .bola{width:14px;height:14px;border-radius:50%;flex:none}
+.centro-info b{margin-left:auto;font-variant-numeric:tabular-nums}

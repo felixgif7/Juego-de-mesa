@@ -312,7 +312,7 @@
     '¡Empieza la partida!': 'The game begins!',
     'Saltar tutorial': 'Skip tutorial', 'Siguiente': 'Next',
     'Tutorial cerrado. La partida sigue: ¡a por su líder!': 'Tutorial closed. The game goes on: go get their leader!',
-    'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.': "Each player has 16 creatures and a secret leader. Whoever defeats the rival's leader wins. I'll teach you the basics by playing a real game against the computer on easy.",
+    'Cada jugador tiene 16 criaturas y un líder secreto. Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.': "Each player has 16 creatures and a secret leader. You win by defeating the rival's leader, or by keeping your own leader on the centre square for 10 turns in a row. I'll teach you the basics by playing a real game against the computer on easy.",
     'Bienvenido a SUBVEX': 'Welcome to SUBVEX',
     'El tablero': 'The board',
     'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.': 'Six rings of squares. Pieces move like a rook: to a square touching theirs, never diagonally. The black lines on the sides are walls. Your pieces start in your spawn zone.',
@@ -331,7 +331,7 @@
     'El registro': 'The log',
     'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.': 'Everything that happens is recorded here. Tap a line to see where it happened on the board, and «Summary» to review a combat\'s stats.',
     'Últimos consejos': 'Final tips',
-    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida). Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game). Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
+    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
     'Resumen': 'Summary',
     'Ver el resumen del combate': 'See the combat summary',
     'Ver dónde pasó': 'See where it happened',
@@ -495,6 +495,10 @@
   pat(R(N + ' abandona la partida\\.'), (m, a) => J(a) + ' resigns.');
   pat(R(N + ' usa Revelación con la pieza (\\d+) y descubre la pieza (\\d+) del rival\\.'), (m, a, x, y) => J(a) + ' uses Revelación with piece ' + x + " and uncovers the rival's piece " + y + '.');
   pat(R(N + ' sacrifica la pieza (\\d+) con Epifanía y descubre ' + N), (m, a, x, r) => J(a) + ' sacrifices piece ' + x + ' with Epifanía and uncovers ' + r.replace(/(\d+) pieza\(s\) enemiga\(s\)\.?/, (q, k) => k + (k === '1' ? ' enemy piece.' : ' enemy pieces.')).replace('que no hay piezas enemigas al lado.', 'that there are no enemy pieces next to it.'));
+  pat(R('El líder de ' + N + ' ha resistido (\\d+) turnos en el centro\\.'), (m, a, n) => J(a) + "'s leader held the centre for " + n + ' turns.');
+  pat(R('El líder de ' + N + ' ha resistido (\\d+) turnos en el centro\\. · (\\d+) turnos?'), (m, a, n, t) => J(a) + "'s leader held the centre for " + n + ' turns. · ' + t + (t === '1' ? ' turn' : ' turns'));
+  pat(R('Centro: pieza (\\d+) de ' + N), (m, n, a) => 'Centre: piece ' + n + ' of ' + J(a));
+  pat(R('Si es el líder y empieza (\\d+) turnos seguidos de su jugador en el centro, gana la partida\\.'), (m, n) => 'If it is the leader and starts ' + n + ' of its player\'s turns in a row on the centre, it wins the game.');
   pat(R('Ha caído el líder de ' + N + '\\.'), (m, a) => J(a) + "'s leader has fallen.");
   pat(R('Ha caído el líder de ' + N + '\\. · (\\d+) turnos?'), (m, a, n) => J(a) + "'s leader has fallen. · " + n + (n === '1' ? ' turn' : ' turns'));
   pat(R(N + ' · (\\d+) turnos?'), (m, a, n) => sub(a) + ' · ' + n + (n === '1' ? ' turn' : ' turns'));

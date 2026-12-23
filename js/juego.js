@@ -7,6 +7,7 @@
   const { Combat, Dice, NeedInput, IDX } = MO;
 
   const COLORS = ['#d23a2f', '#2a5bd7'];
+  const CENTRO_TURNOS = 10;
   const rnd = (n, rng) => Math.floor((rng || Math.random)() * n);
   // generador pseudoaleatorio con semilla (mulberry32): en una partida online los dos dispositivos sacan las mismas tiradas
   function rngSemilla(seed) {
@@ -53,11 +54,21 @@
     legalMoves(pid) {
       const p = this.piece(pid);
       if (!p || !p.alive || p.owner !== this.s.cur || this.s.over || this.s.pending.length) return [];
-      return T.ADJ[p.cell].map((c) => {
+      const out = T.ADJ[p.cell].map((c) => {
         const o = this.pieceAt(c);
         if (o && o.owner === p.owner) return null;
         return { cell: c, enemy: o ? o.id : null };
       }).filter(Boolean);
+      // pasillos: avance de golpe hasta la primera casilla desde la que se entra al medio; para en la primera pieza
+      T.CARRIL[p.cell].forEach((l) => {
+        for (const c of l) {
+          const o = this.pieceAt(c);
+          if (o && o.owner === p.owner) break;
+          if (!out.some((m) => m.cell === c)) out.push({ cell: c, enemy: o ? o.id : null, carril: true });
+          if (o) break;
+        }
+      });
+      return out;
     }
     anyLegalMove(owner) { return this.alivePieces(owner).some((p) => this.legalMoves(p.id).length); }
 
@@ -167,6 +178,7 @@
       if (this.s.over) return Object.assign({ type: 'over' }, extra || {});
       if (this.s.pending.length) return Object.assign({ type: 'pending', pending: this.s.pending[0] }, extra || {});
       this.endTurn();
+      if (this.s.over) return Object.assign({ type: 'over' }, extra || {});
       return Object.assign({ type: 'turn' }, extra || {});
     }
     endTurn() {
@@ -175,7 +187,24 @@
       this.s.cur = next;
       this.s.turnNo += 1;
       this.combat = null;
+      this.contarCentro();
     }
+    // Felix (23-dic): si el líder de un jugador empieza 10 turnos seguidos suyos en la casilla central, gana.
+    // El contador es público (se ve qué pieza está en el centro y cuántos turnos lleva); si es el líder, no.
+    contarCentro() {
+      const p = this.pieceAt(T.CENTER);
+      const c = this.s.centro;
+      if (!p) { this.s.centro = null; return; }
+      if (!c || c.pid !== p.id) this.s.centro = { pid: p.id, cuenta: 0 };
+      if (p.owner !== this.s.cur) return;
+      this.s.centro.cuenta += 1;
+      if (this.s.centro.cuenta >= CENTRO_TURNOS && p.leader && !this.s.over) {
+        this.s.over = { winner: p.owner, reason: 'El líder de ' + this.name(p.owner) + ' ha resistido ' + CENTRO_TURNOS + ' turnos en el centro.', centro: true };
+        this.learn(1 - p.owner, p.id, { card: p.card, fake: false, leader: true, how: 'centro' });
+        this.addLog(this.s.over.reason, -1, T.CENTER);
+      }
+    }
+    turnosCentro() { const c = this.s.centro; const p = this.pieceAt(T.CENTER); return c && p && c.pid === p.id ? c.cuenta : 0; }
 
     // ---------------------------------------------------------- pendientes (huida, resurrección)
     resolvePending(answer) {
@@ -569,7 +598,7 @@
     return ids.slice(0, 16);
   }
 
-  const API = { Game, CombatSession, randomArmy, COLORS, rngSemilla };
+  const API = { Game, CombatSession, randomArmy, COLORS, rngSemilla, CENTRO_TURNOS };
   G.JUEGO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

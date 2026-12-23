@@ -43,6 +43,23 @@
   }
   const ADJ = cells.map((c) => neighbors(c.idx));
 
+  // Felix (23-dic): por los pasillos (casillas del anillo exterior con barrera al lado) una pieza avanza de golpe
+  // todas las casillas con barrera hasta la primera desde la que ya se puede entrar al medio (incluida).
+  // Devuelve, para una casilla y un sentido (+1 / -1), la lista de casillas del recorrido en orden.
+  function carril(idx, d) {
+    const c = cells[idx]; const out = [];
+    if (c.r !== 5) return out;
+    for (let j = 1; j < 64; j++) {
+      const o = cells[at(5, c.k + d * j)];
+      out.push(o.idx);
+      if (!o.wall) break;
+    }
+    return out.length > 1 ? out : []; // un solo paso ya es un movimiento normal
+  }
+  const CARRIL = cells.map((c) => [carril(c.idx, 1), carril(c.idx, -1)].filter((l) => l.length));
+  // todas las casillas a las que se puede llegar en un movimiento si no hubiera piezas en medio (para calcular distancias)
+  const MOVES = cells.map((c) => { const s = new Set(ADJ[c.idx]); CARRIL[c.idx].forEach((l) => l.forEach((x) => s.add(x))); return Array.from(s); });
+
   // casilla de aparición de la pieza número n (1-16) de cada jugador, de izquierda a derecha según su punto de vista
   function spawnCell(player, n) {
     if (player === 0) return at(5, 40 - n);
@@ -65,7 +82,7 @@
     return polar((R[c.r] + R[c.r + 1]) / 2, c.am);
   }
 
-  const API = { N, R, cells, ADJ, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
+  const API = { N, R, cells, ADJ, CARRIL, MOVES, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
   G.TABLERO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
