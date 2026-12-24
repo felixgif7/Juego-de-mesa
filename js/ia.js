@@ -190,7 +190,7 @@
       // reglas de prueba: balizas
       const BA = game.balizas ? game.balizas() : null;
       if (BA && BA.length) {
-        const need = game.s.reglas.balizasN || 3;
+        const need = game.s.reglas.balizasN || 4;
         const de = (o) => BA.filter((c) => { const q = game.pieceAt(c); return q && q.owner === o; }).length;
         const yoT = de(yo), elT = de(1 - yo);
         const sale = BA.includes(p.cell), entra = BA.includes(mv.cell);

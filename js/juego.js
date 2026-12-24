@@ -254,7 +254,7 @@
       if (R && R.balizas && !this.s.over) {
         const n = this.balizas().filter((c) => { const q = this.pieceAt(c); return q && q.owner === this.s.cur; }).length;
         const bc = this.s.balCuenta || (this.s.balCuenta = [0, 0]);
-        bc[this.s.cur] = n >= (R.balizasN || 3) ? bc[this.s.cur] + 1 : 0;
+        bc[this.s.cur] = n >= (R.balizasN || 4) ? bc[this.s.cur] + 1 : 0;
         if (bc[this.s.cur] >= (R.balizasT || 1)) { this.s.over = { winner: this.s.cur, reason: this.name(this.s.cur) + ' controla las ' + n + ' balizas.', balizas: true }; this.addLog(this.s.over.reason, -1); return; }
       }
       const p = this.pieceAt(T.CENTER);
