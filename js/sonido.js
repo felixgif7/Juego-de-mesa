@@ -1,4 +1,5 @@
-// Sonido y música de SUBVEX, generados en el navegador con Web Audio (sin archivos de audio).
+// Sonido y música de SUBVEX, sintetizados con Web Audio. Los efectos se generan en directo; la música se graba
+// con la misma síntesis en audio/*.mp3 (pruebas/grabar_musica.js) y se reproduce en bucle.
 // Estética techno de Berlín, oscura y underground (frigio, sin terceras mayores), con sintes, acid 303 y arpegios. Tablero hipnótico (pensar), combate industrial.
 // SONIDO.fx(nombre, opciones) para efectos; SONIDO.musica('tablero' | 'combate' | null) para la música.
 (function (G) {
@@ -7,12 +8,14 @@
   const conf = Object.assign({ musica: 0.55, efectos: 0.8, mudo: false }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
   const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(conf)); } catch (e) { /* sin almacenamiento */ } };
 
-  let ctx = null, master, busM, busF, reverb, eco, retumbe, ruido = null, curvaSat = null, curvaDura = null;
+  let ctx = null, busMus = null, master, busM, busF, reverb, eco, retumbe, ruido = null, curvaSat = null, curvaDura = null;
   const AC = G.AudioContext || G.webkitAudioContext;
 
   function curva(k) {
-    const n = 2048, c = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
+    // número impar de puntos y simétrica: la entrada 0 da exactamente 0 (antes salía un poco negativa y,
+    // sumada en cada nota saturada, dejaba una desviación de continua que distorsionaba el tema de combate)
+    const n = 2049, c = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = i * 2 / (n - 1) - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
     return c;
   }
   function sala(seg, caida) {
@@ -21,9 +24,8 @@
     return ir;
   }
 
-  function iniciar() {
-    if (ctx || !AC) return !!ctx;
-    ctx = new AC();
+  // red de audio común (compresor, salas, eco); la usan el juego y la grabación de la música
+  function construir() {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.12; comp.connect(ctx.destination);
     master = ctx.createGain(); master.connect(comp);
     busM = ctx.createGain(); busF = ctx.createGain(); busM.connect(master); busF.connect(master);
@@ -43,16 +45,25 @@
     ruido = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const nd = ruido.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     curvaSat = curva(3); curvaDura = curva(14);
+  }
+  function iniciar() {
+    if (ctx || !AC) return !!ctx;
+    ctx = new AC({ latencyHint: 'interactive' });
+    construir();
+    // la música grabada va aparte, directa a la salida (ya lleva su compresión)
+    busMus = ctx.createGain(); busMus.connect(ctx.destination);
     aplicar();
     document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!conf.mudo) ctx.resume(); });
     // resume() tarda un poco: el tema que se pidió mientras el audio estaba parado suena en cuanto vuelve
     ctx.onstatechange = () => { if (ctx.state === 'running' && pendiente !== undefined) { const p = pendiente; pendiente = undefined; musica(p); } };
+    decodificar();
     return true;
   }
   function aplicar() {
     if (!ctx) return;
     const t = ctx.currentTime;
     busM.gain.setTargetAtTime(conf.mudo ? 0 : conf.musica * 1.3, t, 0.08);
+    if (busMus) busMus.gain.setTargetAtTime(conf.mudo ? 0 : conf.musica, t, 0.08);
     busF.gain.setTargetAtTime(conf.mudo ? 0 : conf.efectos, t, 0.03);
   }
   // el navegador solo deja sonar tras un gesto del jugador
@@ -308,48 +319,85 @@
     },
   };
 
-  let actual = null, pendiente, voz = null, paso = 0, prox = 0, reloj = null, salaTema = null;
-  // Las notas se programan con 0,6 s de margen: si el navegador está ocupado dibujando (3D, animaciones),
-  // la música no se corta ni se amontona.
-  const MARGEN = 0.6;
+  // ------------------------------------------------------------------ música grabada
+  // Felix (24-dic): generar la música en directo cargaba mucho el navegador (cortes, distorsión, el tema de combate
+  // que no sonaba). Ahora cada tema se graba una vez con la misma síntesis (SONIDO._grabar, ver pruebas/grabar_musica.js)
+  // en un bucle de 32 compases y el juego solo reproduce ese bucle.
+  // cada archivo lleva 1 s de margen a cada lado; el bucle va de 1 s a 1 s + dur
+  const ARCHIVOS = { tablero: 'audio/tablero.mp3?v=1', combate: 'audio/combate.mp3?v=1' };
+  const BUCLE = { tablero: 60 / 118 * 4 * 32, combate: 60 / 134 * 4 * 32 };
+  const crudos = {}, buffers = {};
+  Object.keys(ARCHIVOS).forEach((n) => {
+    crudos[n] = (G.fetch ? fetch(ARCHIVOS[n]).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : Promise.resolve(null));
+  });
+  function decodificar() {
+    Object.keys(ARCHIVOS).forEach((n) => {
+      if (buffers[n]) return;
+      buffers[n] = crudos[n].then((ab) => (ab ? new Promise((ok) => ctx.decodeAudioData(ab.slice(0), ok, () => ok(null))) : null));
+    });
+  }
+  let actual = null, pendiente, fuente = null, pedido = null;
   function musica(nombre) {
     if (!listo()) { pendiente = nombre; if (ctx && ctx.state !== 'running' && !document.hidden && !conf.mudo) ctx.resume().catch(() => {}); return; }
     pendiente = undefined;
-    if (nombre === (actual && actual.nombre)) return;
+    if (nombre === pedido) return;
+    pedido = nombre;
     const t = ctx.currentTime;
-    if (voz) { const viejo = voz.bus; viejo.gain.setTargetAtTime(0.0001, t, 0.35); setTimeout(() => viejo.disconnect(), 2500); }
-    voz = null; actual = null;
-    if (!nombre || !TEMAS[nombre]) { clearInterval(reloj); reloj = null; return; }
-    const bus = ctx.createGain(); bus.gain.setValueAtTime(0.0001, t); bus.gain.exponentialRampToValueAtTime(TEMAS[nombre].vol || 1, t + 1.2); bus.connect(busM);
-    // «bombeo»: retumbe, secuencias y acordes se agachan en cada bombo
-    const pump = ctx.createGain(); pump.connect(bus);
-    // retumbe propio del tema: bombo → sala larga → filtro grave → bombeo (el sonido de nave de Berlín)
-    const rumble = ctx.createConvolver(); rumble.buffer = salaTema || (salaTema = sala(2.4, 2.4));
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 115; lp.Q.value = 1.2;
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 36;
-    const rg = ctx.createGain(); rg.gain.value = 0.55; rumble.connect(lp); lp.connect(hp); hp.connect(rg); rg.connect(pump);
-    actual = Object.assign({ nombre: nombre }, TEMAS[nombre]);
-    eco.delayTime.setValueAtTime(60 / actual.bpm / 4 * actual.ecoT, t);
-    voz = {
-      bus: bus, pump: pump, rumble: rumble, lfo: 0,
-      bombea(tt) { pump.gain.cancelScheduledValues(tt); pump.gain.setValueAtTime(0.12, tt); pump.gain.setTargetAtTime(1, tt + 0.03, 0.09); },
-    };
-    paso = 0; prox = t + 0.1;
-    if (!reloj) reloj = setInterval(programar, 50);
+    if (fuente) { const f = fuente; f.g.gain.cancelScheduledValues(t); f.g.gain.setTargetAtTime(0.0001, t, 0.25); setTimeout(() => { try { f.src.stop(); } catch (e) { /* nada */ } f.g.disconnect(); }, 1600); }
+    fuente = null; actual = null;
+    if (!nombre || !ARCHIVOS[nombre]) return;
+    buffers[nombre].then((buf) => {
+      if (!buf || pedido !== nombre || !listo()) return;
+      const t0 = ctx.currentTime;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(1, t0 + 0.5); g.connect(busMus);
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = 1; src.loopEnd = 1 + BUCLE[nombre]; src.connect(g); src.start(t0 + 0.02, 1);
+      fuente = { src: src, g: g }; actual = { nombre: nombre };
+    });
   }
-  function programar() {
-    if (!actual || !voz || !ctx || ctx.state !== 'running') return;
-    const dur = 60 / actual.bpm / 4;
-    if (prox < ctx.currentTime - 0.05) { const k = Math.ceil((ctx.currentTime + 0.02 - prox) / dur); paso += k; prox += k * dur; } // nos hemos retrasado: se saltan los pasos ya pasados, a compás
-    while (prox < ctx.currentTime + MARGEN) {
-      const compas = Math.floor(paso / 16);
-      if (paso % 16 === 0) voz.lfo = 0.5 - 0.5 * Math.cos(2 * Math.PI * (compas % 32) / 32); // los filtros abren y cierran cada 32 compases
-      try { actual.paso(prox, paso, dur, voz); } catch (e) { /* nada */ }
-      paso++; prox += dur;
+
+  // graba un tema con la síntesis original en un OfflineAudioContext: 'compases' compases en bucle (la cola de
+  // ecos y salas del final se suma al principio para que el bucle no tenga costura). Devuelve un AudioBuffer.
+  async function grabar(nombre, compases, sr) {
+    const OAC = G.OfflineAudioContext || G.webkitOfflineAudioContext;
+    const tema = Object.assign({ nombre: nombre }, TEMAS[nombre]);
+    const dur = 60 / tema.bpm / 4, pasos = compases * 16, colaPasos = 16 * 10;
+    sr = sr || 44100;
+    const guardado = [ctx, master, busM, busF, reverb, eco, retumbe, ruido, curvaSat, curvaDura];
+    ctx = new OAC(2, Math.ceil(sr * dur * (pasos + colaPasos)), sr);
+    try {
+      construir();
+      busM.gain.value = 1.3;
+      const bus = ctx.createGain(); bus.gain.value = tema.vol || 1; bus.connect(busM);
+      const pump = ctx.createGain(); pump.connect(bus);
+      const rumble = ctx.createConvolver(); rumble.buffer = sala(2.4, 2.4);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 115; lp.Q.value = 1.2;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 36;
+      const rg = ctx.createGain(); rg.gain.value = 0.55; rumble.connect(lp); lp.connect(hp); hp.connect(rg); rg.connect(pump);
+      eco.delayTime.value = dur * tema.ecoT;
+      const v = { bus: bus, pump: pump, rumble: rumble, lfo: 0,
+        bombea(tt) { pump.gain.setValueAtTime(0.12, tt); pump.gain.setTargetAtTime(1, tt + 0.03, 0.09); } };
+      for (let paso = 0; paso < pasos; paso++) {
+        const compas = Math.floor(paso / 16);
+        if (paso % 16 === 0) v.lfo = 0.5 - 0.5 * Math.cos(2 * Math.PI * (compas % 32) / 32);
+        tema.paso(0.0 + paso * dur, paso, dur, v);
+      }
+      const buf = await ctx.startRendering();
+      const n = Math.round(sr * dur * pasos), out = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: sr });
+      for (let c = 0; c < 2; c++) {
+        const d = buf.getChannelData(c), o = out.getChannelData(c);
+        o.set(d.subarray(0, n));
+        for (let i = n; i < d.length; i++) o[(i - n) % n] += d[i];
+      }
+      return out;
+    } finally {
+      [ctx, master, busM, busF, reverb, eco, retumbe, ruido, curvaSat, curvaDura] = guardado;
     }
   }
 
   function ajustar(o) { Object.assign(conf, o); guardar(); aplicar(); if (ctx && !conf.mudo && ctx.state === 'suspended' && !document.hidden) ctx.resume(); }
 
-  G.SONIDO = { fx: fx, musica: musica, ajustar: ajustar, conf: conf, tema: () => (actual ? actual.nombre : pendiente || null) };
+  // si el navegador ya deja sonar sin un clic (por ejemplo, porque se ha jugado antes en esta web), la música del
+  // menú empieza al cargar; si no, en el primer clic o tecla
+  try { if (iniciar() && ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {}); } catch (e) { /* nada */ }
+  G.SONIDO = { fx: fx, musica: musica, ajustar: ajustar, conf: conf, tema: () => (actual ? actual.nombre : pendiente || null), _grabar: grabar, _sonando: () => (fuente && actual ? actual.nombre : null) };
 })(window);
