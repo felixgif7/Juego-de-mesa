@@ -510,3 +510,27 @@ body{padding-bottom:56px}
 .centro-info{display:flex;align-items:center;gap:8px;font-size:14px;background:var(--bg3,rgba(127,127,127,.12));border:1px solid var(--linea);border-radius:10px;padding:6px 10px}
 .centro-info .bola{width:14px;height:14px;border-radius:50%;flex:none}
 .centro-info b{margin-left:auto;font-variant-numeric:tabular-nums}
+
+/* balizas (24-dic) */
+.balizas-info{margin-top:6px}.balizas-info .estrella{color:#e8b730;font-size:16px}.balizas-info b{margin-left:0}.balizas-info .nota{margin-left:auto;opacity:.7}
+
+/* colocación del ejército (24-dic) */
+.co-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;padding:16px max(16px,3vw);align-items:start}
+@media(max-width:900px){.co-cuerpo{grid-template-columns:1fr}}
+.co-tablero{background:var(--bg2);border-radius:14px;padding:10px}
+.co-tablero svg{width:100%;height:auto;display:block;user-select:none}
+.co-tablero .co-pieza{cursor:pointer}
+.co-tablero .co-pieza:hover .aro{stroke:var(--acento);stroke-width:1}
+.co-tablero .co-pieza.sel .aro{stroke:#f0b93a;stroke-width:1.4}
+.co-mano{background:var(--bg2);border-radius:14px;padding:14px;position:sticky;top:84px;max-height:calc(100vh - 100px);overflow:auto}
+.co-cartas{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.co-cartas .carta-mini .pie{font-size:11px;padding:3px 5px 5px}.co-cartas .carta-mini .pie b{font-size:12px}
+.co-cartas .carta-mini.sel{border-color:#f0b93a;box-shadow:0 0 0 2px #f0b93a}
+.co-cartas .carta-mini.puesta{opacity:.55}
+.co-cartas .carta-mini.puesta::after{content:attr(data-num);position:absolute;top:4px;left:4px;background:var(--acento);color:var(--sobre-acento,#111);font-weight:800;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:12px}
+.co-cartas .carta-mini .corona-l{position:absolute;top:2px;right:6px;color:#f0b93a;font-size:18px;text-shadow:0 1px 2px #000}
+
+/* reloj del turno (24-dic) */
+.reloj{margin-left:10px;font-size:14px;font-variant-numeric:tabular-nums;background:var(--bg3,rgba(127,127,127,.15));border-radius:8px;padding:2px 8px;font-family:inherit}
+.reloj.urgente{background:#c0392b;color:#fff;animation:latido 1s infinite}
+@keyframes latido{50%{opacity:.6}}

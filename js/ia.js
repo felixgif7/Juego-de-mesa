@@ -188,8 +188,8 @@
         }
       }
       // reglas de prueba: balizas
-      const BA = game.s.reglas && game.s.reglas.balizas;
-      if (BA) {
+      const BA = game.balizas ? game.balizas() : null;
+      if (BA && BA.length) {
         const need = game.s.reglas.balizasN || 3;
         const de = (o) => BA.filter((c) => { const q = game.pieceAt(c); return q && q.owner === o; }).length;
         const yoT = de(yo), elT = de(1 - yo);

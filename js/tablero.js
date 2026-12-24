@@ -60,6 +60,8 @@
   // todas las casillas a las que se puede llegar en un movimiento si no hubiera piezas en medio (para calcular distancias)
   // Felix (24-dic): portales en el anillo 5 que unen las 2 con las 8 y las 4 con las 10; las dos casillas de cada pareja cuentan como contiguas
   const PORTALES = [[at(4, 5), at(4, 21)], [at(4, 10), at(4, 26)]];
+  // Felix (24-dic): balizas en el anillo 4, a las 2, las 4, las 8 y las 10 (junto a los portales); gana quien empiece su turno con las 4
+  const BALIZAS = [at(3, 2), at(3, 5), at(3, 10), at(3, 13)];
   const portalDe = (idx) => { for (const [a, b] of PORTALES) { if (a === idx) return b; if (b === idx) return a; } return null; };
   const MOVES = cells.map((c) => { const s = new Set(ADJ[c.idx]); CARRIL[c.idx].forEach((l) => l.forEach((x) => s.add(x))); const q = portalDe(c.idx); if (q !== null) s.add(q); return Array.from(s); });
 
@@ -85,7 +87,7 @@
     return polar((R[c.r] + R[c.r + 1]) / 2, c.am);
   }
 
-  const API = { N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
+  const API = { N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, BALIZAS, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
   G.TABLERO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

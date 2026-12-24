@@ -313,7 +313,7 @@
     '¡Empieza la partida!': 'The game begins!',
     'Saltar tutorial': 'Skip tutorial', 'Siguiente': 'Next',
     'Tutorial cerrado. La partida sigue: ¡a por su líder!': 'Tutorial closed. The game goes on: go get their leader!',
-    'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.': "Each player has 16 creatures and a secret leader. Each turn you move two different pieces (if the first one attacks, the turn ends there). You win by defeating the rival's leader, or by keeping your own leader on the centre square for 10 turns in a row. I'll teach you the basics by playing a real game against the computer on easy.",
+    'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, quien mantenga a su líder 10 turnos seguidos en la casilla central o quien empiece su turno con piezas en las cuatro balizas doradas. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.': "Each player has 16 creatures and a secret leader. Each turn you move two different pieces (if the first one attacks, the turn ends there). You win by defeating the rival's leader, by keeping your own leader on the centre square for 10 turns in a row, or by starting your turn with pieces on all four golden beacons. I'll teach you the basics by playing a real game against the computer on easy.",
     'Bienvenido a SUBVEX': 'Welcome to SUBVEX',
     'El tablero': 'The board',
     'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.': 'Six rings of squares. Pieces move like a rook: to a square touching theirs, never diagonally. The black lines on the sides are walls. Your pieces start in your spawn zone.',
@@ -332,8 +332,27 @@
     'El registro': 'The log',
     'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.': 'Everything that happens is recorded here. Tap a line to see where it happened on the board, and «Summary» to review a combat\'s stats.',
     'Últimos consejos': 'Final tips',
-    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. From turn 30, if your leader is on or enters your spawn zone, your rival learns which piece it is. The two squares of the same colour on ring 5 are portals: they count as touching, so you cross from one to the other in a single move. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
+    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. From turn 30, if your leader is on or enters your spawn zone, your rival learns which piece it is. The two squares of the same colour on ring 5 are portals: they count as touching, so you cross from one to the other in a single move. The four golden squares are beacons: if you start your turn with pieces on all four, you win. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
     'Portal: se pasa a la otra casilla del mismo color en un movimiento': 'Portal: you cross to the other square of the same colour in one move',
+    'Tiempo por turno': 'Time per turn',
+    'Máximo': 'Maximum',
+    'Sin límite': 'No limit',
+    '1 minuto': '1 minute',
+    '2 minutos': '2 minutes',
+    '3 minutos': '3 minutes',
+    '5 minutos': '5 minutes',
+    'Si se acaba, el turno pasa al rival. No corre durante los combates. En las partidas online siempre son 2 minutos.': 'When it runs out, the turn passes to the rival. It does not run during combat. Online games always use 2 minutes.',
+    'Coloca tu ejército': 'Place your army',
+    'Volver al ejército': 'Back to the army',
+    'En orden': 'In order',
+    'Quitar todas': 'Remove all',
+    'Confirmar': 'Confirm',
+    'Todas colocadas': 'All placed',
+    'Tus piezas en el tablero': 'Your pieces on the board',
+    'Pulsa una carta y después la pieza a la que quieras asociarla. Pulsa dos piezas para intercambiar sus cartas, o pulsa dos veces una pieza para devolver su carta a la mano. Puedes cambiarlo todo hasta que confirmes.': 'Tap a card and then the piece you want to link it to. Tap two pieces to swap their cards, or tap a piece twice to return its card to your hand. You can change everything until you confirm.',
+    'Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.': 'Choose 16 creatures and tap the crown to pick your leader. Then you will place them on your pieces while looking at the board.',
+    'Balizas': 'Beacons',
+    'Baliza: gana quien empiece su turno con piezas en las 4 balizas': 'Beacon: whoever starts their turn with pieces on all 4 beacons wins',
     'Resumen': 'Summary',
     'Ver el resumen del combate': 'See the combat summary',
     'Ver dónde pasó': 'See where it happened',
@@ -505,7 +524,16 @@
   pat(R(N + ' sacrifica la pieza (\\d+) con Epifanía y descubre ' + N), (m, a, x, r) => J(a) + ' sacrifices piece ' + x + ' with Epifanía and uncovers ' + r.replace(/(\d+) pieza\(s\) enemiga\(s\)\.?/, (q, k) => k + (k === '1' ? ' enemy piece.' : ' enemy pieces.')).replace('que no hay piezas enemigas al lado.', 'that there are no enemy pieces next to it.'));
   pat(R('El líder de ' + N + ' ha resistido (\\d+) turnos en el centro\\.'), (m, a, n) => J(a) + "'s leader held the centre for " + n + ' turns.');
   pat(R('El líder de ' + N + ' ha resistido (\\d+) turnos en el centro\\. · (\\d+) turnos?'), (m, a, n, t) => J(a) + "'s leader held the centre for " + n + ' turns. · ' + t + (t === '1' ? ' turn' : ' turns'));
+  pat(R('Coloca el ejército de ' + N), (m, a) => 'Place ' + J(a) + "'s army");
+  pat(R('Coloca tu ejército · sala ' + N), (m, a) => 'Place your army · room ' + a);
+  pat(R('Colocadas (\\d+) de 16'), 'Placed $1 of 16');
+  pat(R('Pieza (\\d+) \\(sin carta\\)'), 'Piece $1 (no card)');
+  pat(R('Se acaba el tiempo de ' + N + '\\.'), (m, a) => J(a) + ' runs out of time.');
+  pat(R('Se ha acabado el tiempo de ' + N + '\\.'), (m, a) => J(a) + ' has run out of time.');
   pat(R('Centro: pieza (\\d+) de ' + N), (m, n, a) => 'Centre: piece ' + n + ' of ' + J(a));
+  pat(R(N + ' controla las (\\d+) balizas\\.'), (m, a, n) => J(a) + ' holds all ' + n + ' beacons.');
+  pat(R(N + ' controla las (\\d+) balizas\\. · (\\d+) turnos?'), (m, a, n, t) => J(a) + ' holds all ' + n + ' beacons. · ' + t + (t === '1' ? ' turn' : ' turns'));
+  pat(R('Gana quien empiece su turno con piezas en las (\\d+) balizas\\.'), 'Whoever starts their turn with pieces on all $1 beacons wins.');
   pat(R('Si es el líder y empieza (\\d+) turnos seguidos de su jugador en el centro, gana la partida\\.'), (m, n) => 'If it is the leader and starts ' + n + ' of its player\'s turns in a row on the centre, it wins the game.');
   pat(R('Ha caído el líder de ' + N + '\\.'), (m, a) => J(a) + "'s leader has fallen.");
   pat(R('Ha caído el líder de ' + N + '\\. · (\\d+) turnos?'), (m, a, n) => J(a) + "'s leader has fallen. · " + n + (n === '1' ? ' turn' : ' turns'));

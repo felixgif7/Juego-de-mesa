@@ -28,7 +28,7 @@
       g.s = {
         v: 1, theme: setup.theme || 'grafito', hide: setup.hide !== false,
         players: setup.players.map((p, i) => ({ name: p.name || ('Jugador ' + (i + 1)), color: COLORS[i], sukraX: p.sukraX || null, resUsed: false })),
-        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' }, portales: true }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
+        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' }, portales: true, balizas: true, tiempo: 120 }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
       };
       setup.players.forEach((p, i) => {
         p.army.forEach((card, n) => {
@@ -125,6 +125,15 @@
       if (this.anyLegalMove(this.s.cur)) throw new Error('Hay movimientos posibles');
       this.addLog(this.name(this.s.cur) + ' no puede mover y pasa.');
       return this.afterAction();
+    }
+    // Felix (24-dic): tiempo máximo por turno; al acabarse, el turno termina aunque no se haya movido
+    tiempoAgotado() {
+      if (this.s.over || this.s.pending.length || this.combat) throw new Error('Ahora no se puede cerrar el turno por tiempo');
+      const tu = this.s.turno || (this.s.turno = { movs: [], combate: false });
+      tu.fin = true;
+      this.addLog('Se acaba el tiempo de ' + this.name(this.s.cur) + '.');
+      this.endTurn();
+      return this.s.over ? { type: 'over' } : { type: 'turn' };
     }
     // piezas que se mueven por turno (las partidas guardadas antes del 23-dic siguen con 1)
     movsPorTurno() { return (this.s.reglas && this.s.reglas.movs) || 1; }
@@ -243,10 +252,10 @@
       [this.s.cur, 1 - this.s.cur].forEach((o) => this.revelarZona(this.leaderOf(o)));
       // prueba de reglas: balizas (quien empieza su turno con piezas en N balizas gana)
       if (R && R.balizas && !this.s.over) {
-        const n = R.balizas.filter((c) => { const q = this.pieceAt(c); return q && q.owner === this.s.cur; }).length;
+        const n = this.balizas().filter((c) => { const q = this.pieceAt(c); return q && q.owner === this.s.cur; }).length;
         const bc = this.s.balCuenta || (this.s.balCuenta = [0, 0]);
         bc[this.s.cur] = n >= (R.balizasN || 3) ? bc[this.s.cur] + 1 : 0;
-        if (bc[this.s.cur] >= (R.balizasT || 1)) { this.s.over = { winner: this.s.cur, reason: this.name(this.s.cur) + ' controla ' + n + ' balizas.', balizas: true }; this.addLog(this.s.over.reason, -1); return; }
+        if (bc[this.s.cur] >= (R.balizasT || 1)) { this.s.over = { winner: this.s.cur, reason: this.name(this.s.cur) + ' controla las ' + n + ' balizas.', balizas: true }; this.addLog(this.s.over.reason, -1); return; }
       }
       const p = this.pieceAt(T.CENTER);
       const c = this.s.centro;
@@ -261,6 +270,9 @@
         this.addLog(this.s.over.reason, -1, T.CENTER);
       }
     }
+    // casillas de baliza de la partida (Felix, 24-dic); las reglas de prueba pueden dar otras
+    balizas() { const B = this.s.reglas && this.s.reglas.balizas; return B === true ? T.BALIZAS : (B || []); }
+    balizasDe(o) { return this.balizas().filter((c) => { const q = this.pieceAt(c); return q && q.owner === o; }).length; }
     revelarZona(L) {
       const Z = this.s.reglas && this.s.reglas.zona;
       if (!Z || this.s.over || this.s.turnNo < Z.desde || !L || !L.alive || L.cell == null || T.cells[L.cell].spawn !== L.owner) return;

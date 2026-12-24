@@ -25,7 +25,7 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal' }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120 }, store.get(KEY_AJ) || {});
   if (!PIEZAS[S.piezas]) S.piezas = 'metal';
   const colorJ = (i) => PIEZAS[S.piezas].cuerpo[i];
   const tintaJ = (i) => PIEZAS[S.piezas].tinta[i];
@@ -34,12 +34,12 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
     SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
-    ['inicio', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
+    ['inicio', 'ejercito', 'colocar', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
     const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
     window.scrollTo(0, 0);
     if (id === 'inicio') pintarHero();
@@ -118,6 +118,7 @@
   pintarPiezasAjuste();
   $('a-pase').checked = S.pase; $('a-todo').checked = S.todo;
   $('a-pase').onchange = (e) => { S.pase = e.target.checked; guardarAjustes(); };
+  $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
   $('b-nueva').onclick = () => empezarEjercitos();
   $('b-rapida').onclick = () => {
@@ -267,13 +268,99 @@
   $('ej-nombre').oninput = (e) => { EJ.players[EJ.i].name = e.target.value.trim() || (EJ.ia ? 'Jugador' : 'Jugador ' + (EJ.i + 1)); if (!EJ.ia) $('ej-titulo').textContent = 'Ejército de ' + EJ.players[EJ.i].name; };
   $('ej-azar').onclick = () => { const p = EJ.players[EJ.i]; const n = ejercitoAzar(p.name); Object.assign(p, n); renderEj(); };
   $('ej-vaciar').onclick = () => { const p = EJ.players[EJ.i]; Object.assign(p, nuevoJugador(p.name)); renderEj(); };
-  $('ej-listo').onclick = () => {
+  // Felix (24-dic): tras elegir las cartas y el líder, se colocan sobre las piezas viendo el tablero
+  const CO = { asig: [], sel: null, sigue: null };
+  function irColocar(sigue) {
+    const p = EJ.players[EJ.i];
+    CO.asig = new Array(16).fill(null); CO.sel = null; CO.sigue = sigue;
+    CO.lider = p.army[p.leaderNum - 1];
+    CO.ocult = {}; Object.keys(p.ocult || {}).forEach((n) => { if (p.army[n - 1]) CO.ocult[p.army[n - 1]] = p.ocult[n]; });
+    $('co-titulo').textContent = EJ.online && ON ? 'Coloca tu ejército · sala ' + ON.code : 'Coloca el ejército de ' + p.name;
+    mostrar('colocar'); renderColocar();
+  }
+  function renderColocar() {
+    const p = EJ.players[EJ.i], yo = EJ.online && ON ? ON.asiento : EJ.i, th = TEMAS[S.tema];
+    // tablero visto desde tu lado: tu zona de aparición abajo
+    const giro = yo === 1 ? 180 : 0;
+    let h = '<defs>' + CO.asig.map((id, k) => '<clipPath id="co-cp' + k + '"><circle r="4.1"/></clipPath>').join('') + '</defs><g transform="rotate(' + giro + ')">';
+    h += '<circle r="103" fill="' + th.borde + '"/>';
+    T.cells.forEach((c) => {
+      const fill = c.r < 5 ? th.anillos[c.r] : (c.spawn !== null ? th.spawn : th.lateral);
+      h += c.r === 0 ? '<circle r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>' : '<path d="' + T.sectorPath(c) + '" fill="' + fill + '" stroke="' + th.linea + '"' + (c.spawn === yo ? '' : ' opacity=".55"') + '/>';
+    });
+    const arco = (k0, k1) => { const [x0, y0] = T.polar(T.R[5], k0 * 5.625), [x1, y1] = T.polar(T.R[5], k1 * 5.625); return '<path d="M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + T.R[5] + ' ' + T.R[5] + ' 0 0 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + '" fill="none" stroke="' + th.muro + '" stroke-width="2.4"/>'; };
+    h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
+    T.BALIZAS.forEach((cell) => { const c = T.cells[cell], [x, y] = T.center(c); h += '<path d="' + T.sectorPath(c) + '" fill="#e8b730" fill-opacity=".32" stroke="#e8b730" stroke-width="1.3"/><path d="' + estrella(x, y, 3.4) + '" fill="#e8b730"/>'; });
+    T.PORTALES.forEach((par, i) => par.forEach((cell) => { h += '<path d="' + T.sectorPath(T.cells[cell]) + '" fill="' + COLOR_PORTAL[i] + '" fill-opacity=".28" stroke="' + COLOR_PORTAL[i] + '" stroke-width="1.3"/>'; }));
+    T.SPAWNS[yo].forEach((cell, k) => {
+      const [x, y] = T.center(T.cells[cell]); const id = CO.asig[k], c = id ? D.BYID[id] : null;
+      // la pieza se dibuja derecha aunque el tablero esté girado
+      h += '<g class="co-pieza' + (CO.sel && CO.sel.tipo === 'pieza' && CO.sel.k === k ? ' sel' : '') + '" data-k="' + k + '" transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ') rotate(' + (-giro) + ')">';
+      h += '<circle r="4.4" fill="' + colorJ(yo) + '"/>';
+      if (c) h += '<image href="' + img(id, true) + '" x="-4.7" y="-3.8" width="9.4" height="12.5" preserveAspectRatio="xMidYMin slice" clip-path="url(#co-cp' + k + ')"/>';
+      h += '<circle class="aro" r="4.4" fill="none" stroke="' + (yo ? '#9a9da3' : '#fff') + '" stroke-width=".6"/>';
+      h += '<circle cx="-3.3" cy="-3.3" r="1.75" fill="' + colorJ(yo) + '" stroke="#fff" stroke-width=".3"/><text x="-3.3" y="-3.2" font-size="2.1" text-anchor="middle" dominant-baseline="middle" style="fill:' + tintaJ(yo) + ';font-weight:800">' + (k + 1) + '</text>';
+      if (c) h += '<circle cx="3.3" cy="3.3" r="1.15" fill="' + elColor(c.el) + '" stroke="#fff" stroke-width=".3"/>';
+      if (id && id === CO.lider) h += corona(0, -5.2, 1.9);
+      h += '<title>' + esc('Pieza ' + (k + 1) + (c ? ': ' + c.name + (id === CO.lider ? ' (líder)' : '') : ' (sin carta)')) + '</title></g>';
+    });
+    h += '</g>';
+    const svg = $('co-svg'); svg.innerHTML = h;
+    // encuadre en tu mitad del tablero
+    svg.setAttribute('viewBox', '-82 34 164 72');
+    $('co-cartas').innerHTML = p.army.map((id) => {
+      const c = D.BYID[id], k = CO.asig.indexOf(id);
+      return '<div class="carta-mini' + (k >= 0 ? ' puesta' : '') + (CO.sel && CO.sel.tipo === 'carta' && CO.sel.id === id ? ' sel' : '') + '" data-co="' + id + '" data-num="' + (k + 1) + '" role="button" tabindex="0">' +
+        (id === CO.lider ? '<span class="corona-l" title="Líder">♛</span>' : '') + '<img src="' + img(id, true) + '" alt=""><div class="pie"><b>' + esc(c.name) + '</b>' + esc(c.rol) + '</div></div>';
+    }).join('');
+    const n = CO.asig.filter(Boolean).length;
+    $('co-estado').textContent = n < 16 ? 'Colocadas ' + n + ' de 16' : 'Todas colocadas';
+    $('co-listo').disabled = n < 16;
+  }
+  function coPieza(k) {
+    const s = CO.sel;
+    if (s && s.tipo === 'carta') {
+      const j = CO.asig.indexOf(s.id);
+      if (j >= 0) CO.asig[j] = CO.asig[k];
+      CO.asig[k] = s.id; CO.sel = null; snd('sel');
+    } else if (s && s.tipo === 'pieza') {
+      if (s.k === k) CO.asig[k] = null;
+      else [CO.asig[s.k], CO.asig[k]] = [CO.asig[k], CO.asig[s.k]];
+      CO.sel = null;
+    } else CO.sel = { tipo: 'pieza', k: k };
+    renderColocar();
+  }
+  function coCarta(id) {
+    const s = CO.sel;
+    if (s && s.tipo === 'pieza') { const j = CO.asig.indexOf(id); if (j >= 0) CO.asig[j] = CO.asig[s.k]; CO.asig[s.k] = id; CO.sel = null; snd('sel'); }
+    else CO.sel = s && s.tipo === 'carta' && s.id === id ? null : { tipo: 'carta', id: id };
+    renderColocar();
+  }
+  $('co-svg').onclick = (e) => { const g = e.target.closest('[data-k]'); if (g) coPieza(+g.dataset.k); };
+  $('co-cartas').onclick = (e) => { const c = e.target.closest('[data-co]'); if (c) coCarta(c.dataset.co); };
+  $('co-cartas').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.co) { e.preventDefault(); coCarta(e.target.dataset.co); } };
+  $('co-orden').onclick = () => { CO.asig = EJ.players[EJ.i].army.slice(); CO.sel = null; renderColocar(); };
+  $('co-azar').onclick = () => { const l = EJ.players[EJ.i].army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; CO.sel = null; renderColocar(); };
+  $('co-vaciar').onclick = () => { CO.asig = new Array(16).fill(null); CO.sel = null; renderColocar(); };
+  $('co-volver').onclick = () => { mostrar('ejercito'); renderEj(); };
+  $('co-listo').onclick = () => {
+    if (CO.asig.some((x) => !x)) return;
+    const p = EJ.players[EJ.i];
+    p.army = CO.asig.slice();
+    p.leaderNum = p.army.indexOf(CO.lider) + 1;
+    p.ocult = {}; p.army.forEach((id, k) => { if (CO.ocult[id]) p.ocult[k + 1] = CO.ocult[id]; });
+    completarExtras(p);
+    const f = CO.sigue; CO.sigue = null; if (f) f();
+  };
+
+  $('ej-listo').onclick = () => irColocar(trasColocar);
+  function trasColocar() {
     if (EJ.online && ON) {
       const p = EJ.players[EJ.i];
-      $('ej-listo').disabled = true;
+      $('co-listo').disabled = true;
       OL.guardarAsiento(ON.code, ON.asiento, { nombre: p.name, listo: true, ejercito: { army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX || null } })
         .then(() => { ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
-        .catch(() => { $('ej-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
+        .catch(() => { $('co-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
       return;
     }
     if (EJ.ia) {
@@ -283,11 +370,12 @@
     if (EJ.i === 0) {
       EJ.i = 1; EJ.sel = null; EJ.filtro = 'Todos';
       const go = () => { renderEj(); window.scrollTo(0, 0); };
-      if (S.pase && !S.todo) { mostrar('ejercito'); pase('Ejército de ' + EJ.players[1].name, 'Pasa el dispositivo al segundo jugador para que forme su ejército sin que el primero lo vea.', 'Preparación', go); }
+      mostrar('ejercito');
+      if (S.pase && !S.todo) pase('Ejército de ' + EJ.players[1].name, 'Pasa el dispositivo al segundo jugador para que forme su ejército sin que el primero lo vea.', 'Preparación', go);
       else go();
       renderEj();
     } else irSorteo();
-  };
+  }
 
   // ------------------------------------------------------------------ ejércitos guardados (5 espacios)
   const KEY_EJS = 'jdm-ejercitos', N_EJS = 5;
@@ -358,6 +446,7 @@
         $('so-botones').innerHTML = '<button class="primario" id="so-ir">Empezar la partida</button>';
         $('so-ir').onclick = () => {
           game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: first, theme: S.tema });
+          game.s.reglas.tiempo = S.tiempo;
           if (EJ.ia) game.s.ia = { jugador: 1, nivel: EJ.ia };
           sel = null; modo = null;
           guardarPartida();
@@ -453,6 +542,12 @@
     // muros
     const arco = (k0, k1) => { const [x0, y0] = T.polar(T.R[5], k0 * 5.625), [x1, y1] = T.polar(T.R[5], k1 * 5.625); return '<path d="M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + T.R[5] + ' ' + T.R[5] + ' 0 0 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + '" fill="none" stroke="' + th.muro + '" stroke-width="2.4" stroke-linecap="butt"/>'; };
     h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
+    // balizas (Felix, 24-dic): casilla dorada con una estrella
+    if (game && game.balizas) game.balizas().forEach((cell) => {
+      const c = T.cells[cell], [x, y] = T.center(c);
+      h += '<path d="' + T.sectorPath(c) + '" fill="#e8b730" fill-opacity=".32" stroke="#e8b730" stroke-width="1.3" pointer-events="none"/>';
+      h += '<path d="' + estrella(x, y, 3.4) + '" fill="#e8b730" stroke="#3a2a05" stroke-width=".35" pointer-events="none"/><title>Baliza: gana quien empiece su turno con piezas en las 4 balizas</title>';
+    });
     // portales (Felix, 24-dic): cada pareja con su color, borde de la casilla y espiral en el centro
     if (hayPortales()) T.PORTALES.forEach((par, i) => par.forEach((cell) => {
       const c = T.cells[cell], [x, y] = T.center(c), co = COLOR_PORTAL[i];
@@ -476,6 +571,7 @@
   }
 
   const COLOR_PORTAL = ['#2fb8c9', '#a76ee0'];
+  const estrella = (x, y, r) => { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; d += (i ? 'L' : 'M') + (x + q * Math.cos(a)).toFixed(2) + ' ' + (y + q * Math.sin(a)).toFixed(2); } return d + 'Z'; };
   function hayPortales() { return !!(game && game.s.reglas && game.s.reglas.portales); }
   function radioFicha(cell) { const r = T.cells[cell].r; return r === 5 ? 4.2 : r === 4 ? 5.2 : 5.8; }
   const corona = (x, y, s) => '<path d="M' + (x - s) + ' ' + (y + s * .55) + 'L' + (x - s) + ' ' + (y - s * .35) + 'L' + (x - s * .5) + ' ' + y + 'L' + x + ' ' + (y - s * .75) + 'L' + (x + s * .5) + ' ' + y + 'L' + (x + s) + ' ' + (y - s * .35) + 'L' + (x + s) + ' ' + (y + s * .55) + 'Z" fill="#f0b93a" stroke="#3a2a05" stroke-width=".3"/>';
@@ -538,7 +634,7 @@
     });
     const marks = modo && (modo.tipo === 'huida' || modo.tipo === 'res-casilla') ? modo.celdas : [];
     const lm = game.s.lastMove;
-    b3d.update({ pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales() });
+    b3d.update({ pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [] });
   }
 
   function clickTablero(cell, pid) {
@@ -683,6 +779,33 @@
     return f > 0 ? ' · zonas al descubierto en ' + f : ' · zonas al descubierto';
   }
   function zonaTitulo() { const d = zonaDesde(); return d ? ' title="' + esc('Desde el turno ' + d + ', el líder que está o entra en su zona de aparición queda al descubierto.') + '"' : ''; }
+  // reloj del turno (Felix, 24-dic): cuenta mientras se decide en el tablero; no corre en combate ni con la pantalla de pase
+  const RELOJ = { clave: null, fin: 0 };
+  function limiteTurno() { return game && game.s.reglas && game.s.reglas.tiempo ? game.s.reglas.tiempo : 0; }
+  function relojTick() {
+    const el = $('p-reloj');
+    const lim = limiteTurno();
+    if (!game || game.s.over || !lim || (typeof tuto !== 'undefined' && tuto.activo)) { if (el) el.hidden = true; RELOJ.clave = null; return; }
+    const pausa = !!sesion || !$('combate').hidden || game.s.pending.length > 0 || !$('pase').hidden;
+    const clave = game.s.turnNo + ':' + game.cur;
+    if (RELOJ.clave !== clave) { if (pausa) { if (el) el.hidden = true; return; } RELOJ.clave = clave; RELOJ.fin = Date.now() + lim * 1000; }
+    const resta = Math.max(0, RELOJ.fin - Date.now());
+    if (el) {
+      const s = Math.ceil(resta / 1000);
+      el.hidden = esIA() && game.cur === IAJ();
+      el.textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      el.classList.toggle('urgente', s <= 15);
+    }
+    if (resta <= 0 && !pausa && controlador(game.cur) === 'local' && !(esIA() && game.cur === IAJ())) {
+      RELOJ.clave = null;
+      sel = null; modo = null;
+      $('dialogo').hidden = true;
+      accion({ t: 'tiempo' });
+      toast('Se ha acabado el tiempo de ' + game.name(game.cur) + '.');
+      trasAccion(game.tiempoAgotado());
+    }
+  }
+  setInterval(() => { if (game && !$('partida').hidden) relojTick(); }, 250);
   function textoEstado() {
     if (modo) return modo.texto + (modo.tipo === 'revelar' ? '' : '');
     if (esOnline() && turnoAjeno()) return 'Esperando a que juegue ' + game.name(1 - yoOn()) + '…';
@@ -694,7 +817,8 @@
     if (!game) return;
     const pl = game.s.players[game.cur];
     $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span>' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) +
-      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small' + zonaTitulo() + '>turno ' + game.s.turnNo + zonaAviso() + '</small>';
+      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small' + zonaTitulo() + '>turno ' + game.s.turnNo + zonaAviso() + '</small><span id="p-reloj" class="reloj" hidden></span>';
+    relojTick();
     // contador público de la casilla central (Felix, 23-dic: el líder que aguanta 10 turnos allí gana)
     const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro();
     $('p-centro').hidden = !pcen || !!game.s.over;
@@ -702,6 +826,14 @@
       const max = J.CENTRO_TURNOS || 10;
       $('p-centro').innerHTML = '<span class="bola" style="background:' + colorJ(pcen.owner) + '"></span><span>Centro: pieza ' + pcen.num + ' de ' + esc(game.name(pcen.owner)) + '</span><b>' + ncen + ' / ' + max + '</b>';
       $('p-centro').title = 'Si es el líder y empieza ' + max + ' turnos seguidos de su jugador en el centro, gana la partida.';
+    }
+    // contador público de balizas (Felix, 24-dic)
+    const nb = game.balizas ? game.balizas().length : 0;
+    $('p-balizas').hidden = !nb || !!game.s.over;
+    if (nb && !game.s.over) {
+      const b0 = game.balizasDe(0), b1 = game.balizasDe(1);
+      $('p-balizas').innerHTML = '<span class="estrella">★</span><span>Balizas</span><span class="bola" style="background:' + colorJ(0) + '"></span><b>' + b0 + '</b><span class="bola" style="background:' + colorJ(1) + '"></span><b>' + b1 + '</b><span class="nota">/ ' + nb + '</span>';
+      $('p-balizas').title = 'Gana quien empiece su turno con piezas en las ' + nb + ' balizas.';
     }
     const av = textoEstado();
     $('p-aviso').hidden = !av;
@@ -1458,7 +1590,7 @@
     if (a.t === 'fin') { const q = sesion && sesion.prompt(); return !!q && q.type === 'end' && game.cur === rival; }
     if (sesion) return false;
     if (a.t === 'pend') return game.s.pending.length > 0 && quienDecide() === rival;
-    if (a.t === 'mueve' || a.t === 'pasa') return !game.s.pending.length && game.cur === rival;
+    if (a.t === 'mueve' || a.t === 'pasa' || a.t === 'tiempo') return !game.s.pending.length && game.cur === rival;
     return false;
   }
   // aplica una acción sin pantalla (para ponerse al día al volver a la sala)
@@ -1468,6 +1600,7 @@
     else if (a.t === 'fin') { const q = sesion.prompt(); const res = q.swap ? null : resumenCombate(sesion, tituloFin(sesion, q), sesion.lastCode); cerrarCombate(sesion, res); }
     else if (a.t === 'pend') game.resolvePending(a.v);
     else if (a.t === 'pasa') game.pass();
+    else if (a.t === 'tiempo') game.tiempoAgotado();
     else if (a.t === 'abandona') game.resign(a.j);
   }
   // aplica una jugada del rival con su animación
@@ -1485,6 +1618,7 @@
         if (r && res && !game.s.over) dialogo('Combate terminado: ' + res.titulo, htmlResumen(res, true), [{ t: 'Seguir', primario: true }]);
       } else if (a.t === 'pend') { modo = null; trasAccion(game.resolvePending(a.v)); }
       else if (a.t === 'pasa') trasAccion(game.pass());
+      else if (a.t === 'tiempo') { modo = null; trasAccion(game.tiempoAgotado()); }
       else if (a.t === 'abandona') { game.resign(a.j); trasAccion({ type: 'over' }); }
     } finally { ON.remoto = false; }
   }
@@ -1665,7 +1799,7 @@
   // Partida real contra la máquina (fácil) con ejércitos al azar; unas tarjetas señalan cada parte y esperan a que
   // el jugador haga lo que se le pide. Se puede saltar en cualquier momento.
   const TUTO_PASOS = [
-    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, o quien mantenga a su líder 10 turnos seguidos en la casilla central. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
+    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, quien mantenga a su líder 10 turnos seguidos en la casilla central o quien empiece su turno con piezas en las cuatro balizas doradas. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.' },
     { el: '#p-propio', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
     { el: '#p-rival', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
@@ -1677,7 +1811,7 @@
     { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
     { espera: 'fin-combate', oculto: true },
     { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
-    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Las cuatro casillas doradas son balizas: si empiezas tu turno con piezas en las cuatro, ganas. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
   ];
   const tuto = { activo: false, k: 0 };
   function tutoCapa() {

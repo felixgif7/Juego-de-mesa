@@ -128,6 +128,18 @@
         });
       });
       grupoPortales.visible = !!datos.portales; g.add(grupoPortales);
+      // balizas (Felix, 24-dic): marco dorado y una estrella sobre la casilla
+      grupoBalizas = new THREE.Group();
+      const mb = new THREE.MeshStandardMaterial({ color: col('#e8b730'), emissive: col('#a87a10'), emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.6 });
+      const est = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 1.0 : 2.3; const x = q * Math.cos(a), y = q * Math.sin(a); i ? est.lineTo(x, y) : est.moveTo(x, y); } est.closePath();
+      T.BALIZAS.forEach((cell) => {
+        const c = T.cells[cell], r0 = T.R[c.r] + HUECO / 2 + 0.5, r1 = T.R[c.r + 1] - HUECO / 2 - 0.5;
+        const sh = formaCasilla(r0, r1, c.a0 + 0.4, c.a1 - 0.4, 0.3);
+        sh.holes.push(new THREE.Path(formaCasilla(r0 + 1.1, r1 - 1.1, c.a0 + 1.6, c.a1 - 1.6, 0.3).getPoints()));
+        const m = new THREE.Mesh(extruir(sh, 0.35, 0.08), mb); m.position.y = BISEL + ALTO + 0.02; m.userData.cell = cell; grupoBalizas.add(m);
+        const e = new THREE.Mesh(extruir(est, 0.3, 0.05), mb); const [x, y] = T.center(c); e.position.set(x, SUP + 0.05, y); grupoBalizas.add(e);
+      });
+      grupoBalizas.visible = !!(datos.balizas && datos.balizas.length); g.add(grupoBalizas);
       // franja de color de cada zona de aparición en el canto
       [[0, 135, 225], [1, 315, 405]].forEach(([p, a0, a1]) => {
         const m = new THREE.Mesh(extruir(formaSector(102.2, 104.6, a0 + 0.5, a1 - 0.5), 0.6, 0.2), mat(COLORES[p], { roughness: 0.3, metalness: PAL.metal, envMapIntensity: 1 }));
@@ -220,11 +232,12 @@
     // ------------------------------------------------------------ estado
     const piezas = new Map();
     let datos = { pieces: [], dest: [], marks: [], last: null };
-    let grupoPortales = null;
+    let grupoPortales = null, grupoBalizas = null;
 
     function update(d) {
       datos = d;
       if (grupoPortales) grupoPortales.visible = !!d.portales;
+      if (grupoBalizas) grupoBalizas.visible = !!(d.balizas && d.balizas.length);
       const vivas = new Set();
       d.pieces.forEach((p) => {
         vivas.add(p.id);
