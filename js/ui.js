@@ -1321,7 +1321,7 @@
         snd('ataque');
         espera = 420;
       } else if (e.c === 'imm') { const d = w >= 0 ? w : 1 - ultimo; if (d >= 0 && d <= 1) { sello($('cb-carta' + d), 'INMUNE', 'inmune'); snd('inmune'); } espera = 650; }
-      else if (e.c === 'miss') { const d = ultimo >= 0 ? 1 - ultimo : -1; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); snd('falla'); espera = 650; }
+      else if (e.c === 'miss') { const d = ultimo; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); snd('falla'); espera = 650; }
       if (e.hp && cbA.hp) {
         [0, 1].forEach((i) => {
           const d = e.hp[i] - cbA.hp[i];
