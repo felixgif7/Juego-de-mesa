@@ -349,7 +349,7 @@
     'Confirmar': 'Confirm',
     'Todas colocadas': 'All placed',
     'Tus piezas en el tablero': 'Your pieces on the board',
-    'Pulsa una carta y después la pieza a la que quieras asociarla. Pulsa dos piezas para intercambiar sus cartas, o pulsa dos veces una pieza para devolver su carta a la mano. Puedes cambiarlo todo hasta que confirmes.': 'Tap a card and then the piece you want to link it to. Tap two pieces to swap their cards, or tap a piece twice to return its card to your hand. You can change everything until you confirm.',
+    'Pulsa una carta y después la pieza del tablero a la que quieras asociarla. Pulsa dos piezas para intercambiar sus cartas, o pulsa dos veces una pieza para devolver su carta a la mano. Puedes cambiarlo todo hasta que confirmes. Las piezas del rival aparecerán cuando empiece la partida.': 'Tap a card and then the piece on the board you want to link it to. Tap two pieces to swap their cards, or tap a piece twice to return its card to your hand. You can change everything until you confirm. Your opponent\'s pieces will appear when the game starts.',
     'Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.': 'Choose 16 creatures and tap the crown to pick your leader. Then you will place them on your pieces while looking at the board.',
     'Balizas': 'Beacons',
     'Baliza: gana quien empiece su turno con piezas en las 4 balizas': 'Beacon: whoever starts their turn with pieces on all 4 beacons wins',

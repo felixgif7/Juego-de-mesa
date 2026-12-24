@@ -515,14 +515,6 @@ body{padding-bottom:56px}
 .balizas-info{margin-top:6px}.balizas-info .estrella{color:#e8b730;font-size:16px}.balizas-info b{margin-left:0}.balizas-info .nota{margin-left:auto;opacity:.7}
 
 /* colocación del ejército (24-dic) */
-.co-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;padding:16px max(16px,3vw);align-items:start}
-@media(max-width:900px){.co-cuerpo{grid-template-columns:1fr}}
-.co-tablero{background:var(--bg2);border-radius:14px;padding:10px}
-.co-tablero svg{width:100%;height:auto;display:block;user-select:none}
-.co-tablero .co-pieza{cursor:pointer}
-.co-tablero .co-pieza:hover .aro{stroke:var(--acento);stroke-width:1}
-.co-tablero .co-pieza.sel .aro{stroke:#f0b93a;stroke-width:1.4}
-.co-mano{background:var(--bg2);border-radius:14px;padding:14px;position:sticky;top:84px;max-height:calc(100vh - 100px);overflow:auto}
 .co-cartas{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .co-cartas .carta-mini .pie{font-size:11px;padding:3px 5px 5px}.co-cartas .carta-mini .pie b{font-size:12px}
 .co-cartas .carta-mini.sel{border-color:#f0b93a;box-shadow:0 0 0 2px #f0b93a}
@@ -534,3 +526,17 @@ body{padding-bottom:56px}
 .reloj{margin-left:10px;font-size:14px;font-variant-numeric:tabular-nums;background:var(--bg3,rgba(127,127,127,.15));border-radius:8px;padding:2px 8px;font-family:inherit}
 .reloj.urgente{background:#c0392b;color:#fff;animation:latido 1s infinite}
 @keyframes latido{50%{opacity:.6}}
+
+/* colocación del ejército en la pantalla de la partida (Felix, 24-dic) */
+#partida.colocando .panel > :not(#p-colocar):not(.botones){display:none!important}
+#partida.colocando #p-pasar,#partida.colocando #p-menu,#partida.colocando #p-abandonar{display:none!important}
+.co-panel h3{margin:0 0 4px}
+.co-panel .ayuda{margin:0 0 10px;font-size:13px}
+.co-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.co-cab .botones{margin:0}
+.co-panel > .botones{margin-top:12px}
+#partida.colocando .pieza{cursor:pointer}
+/* caída de las piezas del rival al empezar */
+#tablero .pieza.cae{animation:cae-pieza .7s cubic-bezier(.5,0,.75,0) both;transform-box:fill-box;transform-origin:center}
+@keyframes cae-pieza{0%{transform:translateY(-22px) scale(1.3);opacity:0}15%{opacity:1}75%{transform:translateY(0) scale(1)}87%{transform:translateY(-1.2px) scale(1.02)}100%{transform:translateY(0) scale(1)}}
+@media (prefers-reduced-motion:reduce){#tablero .pieza.cae{animation:none}}

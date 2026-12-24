@@ -39,7 +39,8 @@
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
     SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
-    ['inicio', 'ejercito', 'colocar', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
+    if (id !== 'partida' && CO && CO.activo) cerrarColocar();
+    ['inicio', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
     const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
     window.scrollTo(0, 0);
     if (id === 'inicio') pintarHero();
@@ -268,46 +269,38 @@
   $('ej-nombre').oninput = (e) => { EJ.players[EJ.i].name = e.target.value.trim() || (EJ.ia ? 'Jugador' : 'Jugador ' + (EJ.i + 1)); if (!EJ.ia) $('ej-titulo').textContent = 'Ejército de ' + EJ.players[EJ.i].name; };
   $('ej-azar').onclick = () => { const p = EJ.players[EJ.i]; const n = ejercitoAzar(p.name); Object.assign(p, n); renderEj(); };
   $('ej-vaciar').onclick = () => { const p = EJ.players[EJ.i]; Object.assign(p, nuevoJugador(p.name)); renderEj(); };
-  // Felix (24-dic): tras elegir las cartas y el líder, se colocan sobre las piezas viendo el tablero
-  const CO = { asig: [], sel: null, sigue: null };
+  // Felix (24-dic): tras elegir las cartas y el líder, se colocan sobre las piezas en la misma pantalla de la partida
+  // (tablero 2D o 3D, que se puede girar y ampliar). Las piezas del rival no se ven hasta que empieza la partida.
+  var CO = { activo: false, asig: [], sel: null, sigue: null, yo: 0 };
   function irColocar(sigue) {
     const p = EJ.players[EJ.i];
+    CO.yo = EJ.online && ON ? ON.asiento : EJ.i;
     CO.asig = new Array(16).fill(null); CO.sel = null; CO.sigue = sigue;
     CO.lider = p.army[p.leaderNum - 1];
     CO.ocult = {}; Object.keys(p.ocult || {}).forEach((n) => { if (p.army[n - 1]) CO.ocult[p.army[n - 1]] = p.ocult[n]; });
-    $('co-titulo').textContent = EJ.online && ON ? 'Coloca tu ejército · sala ' + ON.code : 'Coloca el ejército de ' + p.name;
-    mostrar('colocar'); renderColocar();
+    CO.titulo = EJ.online && ON ? 'Coloca tu ejército · sala ' + ON.code : 'Coloca el ejército de ' + p.name;
+    // partida provisional solo para dibujar el tablero; el ejército del otro lado no se muestra
+    const otro = ejercitoAzar('—');
+    const jug = [0, 1].map((k) => (k === CO.yo ? { name: p.name, army: p.army.slice(), leaderNum: p.leaderNum, ocult: {}, sukraX: p.sukraX } : { name: otro.name, army: otro.army, leaderNum: otro.leaderNum, ocult: otro.ocult, sukraX: otro.sukraX }));
+    game = J.Game.create({ players: jug, first: CO.yo, theme: S.tema });
+    game.s.reglas.tiempo = 0; CO.game = game;
+    sel = null; modo = null; CAIDA = null;
+    CO.activo = true;
+    mostrar('partida'); $('partida').classList.add('colocando'); $('p-colocar').hidden = false;
+    dibujarTablero(); renderPartida();
   }
+  function cerrarColocar() {
+    if (!CO.activo) return;
+    CO.activo = false; CO.sel = null;
+    if (game === CO.game) { game = null; sel = null; }
+    CO.game = null;
+    $('partida').classList.remove('colocando'); $('p-colocar').hidden = true;
+  }
+  const piezaCo = (k) => game.s.pieces.find((q) => q.owner === CO.yo && q.num === k + 1);
   function renderColocar() {
-    const p = EJ.players[EJ.i], yo = EJ.online && ON ? ON.asiento : EJ.i, th = TEMAS[S.tema];
-    // tablero visto desde tu lado: tu zona de aparición abajo
-    const giro = yo === 1 ? 180 : 0;
-    let h = '<defs>' + CO.asig.map((id, k) => '<clipPath id="co-cp' + k + '"><circle r="4.1"/></clipPath>').join('') + '</defs><g transform="rotate(' + giro + ')">';
-    h += '<circle r="103" fill="' + th.borde + '"/>';
-    T.cells.forEach((c) => {
-      const fill = c.r < 5 ? th.anillos[c.r] : (c.spawn !== null ? th.spawn : th.lateral);
-      h += c.r === 0 ? '<circle r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>' : '<path d="' + T.sectorPath(c) + '" fill="' + fill + '" stroke="' + th.linea + '"' + (c.spawn === yo ? '' : ' opacity=".55"') + '/>';
-    });
-    const arco = (k0, k1) => { const [x0, y0] = T.polar(T.R[5], k0 * 5.625), [x1, y1] = T.polar(T.R[5], k1 * 5.625); return '<path d="M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + T.R[5] + ' ' + T.R[5] + ' 0 0 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + '" fill="none" stroke="' + th.muro + '" stroke-width="2.4"/>'; };
-    h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
-    T.BALIZAS.forEach((cell) => { const c = T.cells[cell], [x, y] = T.center(c); h += '<path d="' + T.sectorPath(c) + '" fill="#e8b730" fill-opacity=".32" stroke="#e8b730" stroke-width="1.3"/><path d="' + estrella(x, y, 3.4) + '" fill="#e8b730"/>'; });
-    T.PORTALES.forEach((par, i) => par.forEach((cell) => { h += '<path d="' + T.sectorPath(T.cells[cell]) + '" fill="' + COLOR_PORTAL[i] + '" fill-opacity=".28" stroke="' + COLOR_PORTAL[i] + '" stroke-width="1.3"/>'; }));
-    T.SPAWNS[yo].forEach((cell, k) => {
-      const [x, y] = T.center(T.cells[cell]); const id = CO.asig[k], c = id ? D.BYID[id] : null;
-      // la pieza se dibuja derecha aunque el tablero esté girado
-      h += '<g class="co-pieza' + (CO.sel && CO.sel.tipo === 'pieza' && CO.sel.k === k ? ' sel' : '') + '" data-k="' + k + '" transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ') rotate(' + (-giro) + ')">';
-      h += '<circle r="4.4" fill="' + colorJ(yo) + '"/>';
-      if (c) h += '<image href="' + img(id, true) + '" x="-4.7" y="-3.8" width="9.4" height="12.5" preserveAspectRatio="xMidYMin slice" clip-path="url(#co-cp' + k + ')"/>';
-      h += '<circle class="aro" r="4.4" fill="none" stroke="' + (yo ? '#9a9da3' : '#fff') + '" stroke-width=".6"/>';
-      h += '<circle cx="-3.3" cy="-3.3" r="1.75" fill="' + colorJ(yo) + '" stroke="#fff" stroke-width=".3"/><text x="-3.3" y="-3.2" font-size="2.1" text-anchor="middle" dominant-baseline="middle" style="fill:' + tintaJ(yo) + ';font-weight:800">' + (k + 1) + '</text>';
-      if (c) h += '<circle cx="3.3" cy="3.3" r="1.15" fill="' + elColor(c.el) + '" stroke="#fff" stroke-width=".3"/>';
-      if (id && id === CO.lider) h += corona(0, -5.2, 1.9);
-      h += '<title>' + esc('Pieza ' + (k + 1) + (c ? ': ' + c.name + (id === CO.lider ? ' (líder)' : '') : ' (sin carta)')) + '</title></g>';
-    });
-    h += '</g>';
-    const svg = $('co-svg'); svg.innerHTML = h;
-    // encuadre en tu mitad del tablero
-    svg.setAttribute('viewBox', '-82 34 164 72');
+    const p = EJ.players[EJ.i];
+    sel = CO.sel && CO.sel.tipo === 'pieza' ? piezaCo(CO.sel.k).id : null;
+    $('co-titulo').textContent = CO.titulo;
     $('co-cartas').innerHTML = p.army.map((id) => {
       const c = D.BYID[id], k = CO.asig.indexOf(id);
       return '<div class="carta-mini' + (k >= 0 ? ' puesta' : '') + (CO.sel && CO.sel.tipo === 'carta' && CO.sel.id === id ? ' sel' : '') + '" data-co="' + id + '" data-num="' + (k + 1) + '" role="button" tabindex="0">' +
@@ -316,6 +309,7 @@
     const n = CO.asig.filter(Boolean).length;
     $('co-estado').textContent = n < 16 ? 'Colocadas ' + n + ' de 16' : 'Todas colocadas';
     $('co-listo').disabled = n < 16;
+    renderTablero();
   }
   function coPieza(k) {
     const s = CO.sel;
@@ -325,9 +319,9 @@
       CO.asig[k] = s.id; CO.sel = null; snd('sel');
     } else if (s && s.tipo === 'pieza') {
       if (s.k === k) CO.asig[k] = null;
-      else [CO.asig[s.k], CO.asig[k]] = [CO.asig[k], CO.asig[s.k]];
+      else { [CO.asig[s.k], CO.asig[k]] = [CO.asig[k], CO.asig[s.k]]; snd('mover'); }
       CO.sel = null;
-    } else CO.sel = { tipo: 'pieza', k: k };
+    } else { CO.sel = { tipo: 'pieza', k: k }; snd('sel'); }
     renderColocar();
   }
   function coCarta(id) {
@@ -336,22 +330,30 @@
     else CO.sel = s && s.tipo === 'carta' && s.id === id ? null : { tipo: 'carta', id: id };
     renderColocar();
   }
-  $('co-svg').onclick = (e) => { const g = e.target.closest('[data-k]'); if (g) coPieza(+g.dataset.k); };
   $('co-cartas').onclick = (e) => { const c = e.target.closest('[data-co]'); if (c) coCarta(c.dataset.co); };
   $('co-cartas').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.co) { e.preventDefault(); coCarta(e.target.dataset.co); } };
   $('co-orden').onclick = () => { CO.asig = EJ.players[EJ.i].army.slice(); CO.sel = null; renderColocar(); };
   $('co-azar').onclick = () => { const l = EJ.players[EJ.i].army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; CO.sel = null; renderColocar(); };
   $('co-vaciar').onclick = () => { CO.asig = new Array(16).fill(null); CO.sel = null; renderColocar(); };
-  $('co-volver').onclick = () => { mostrar('ejercito'); renderEj(); };
+  $('co-volver').onclick = () => { cerrarColocar(); mostrar('ejercito'); renderEj(); };
   $('co-listo').onclick = () => {
-    if (CO.asig.some((x) => !x)) return;
+    if (!CO.activo || CO.asig.some((x) => !x)) return;
     const p = EJ.players[EJ.i];
     p.army = CO.asig.slice();
     p.leaderNum = p.army.indexOf(CO.lider) + 1;
     p.ocult = {}; p.army.forEach((id, k) => { if (CO.ocult[id]) p.ocult[k + 1] = CO.ocult[id]; });
     completarExtras(p);
-    const f = CO.sigue; CO.sigue = null; if (f) f();
+    const f = CO.sigue;
+    if (!(EJ.online && ON)) { CO.sigue = null; cerrarColocar(); }
+    if (f) f();
   };
+  // al empezar la partida, las piezas del rival (invisibles hasta ahora) caen sobre el tablero
+  let CAIDA = null;
+  function retrasoCaida(p) {
+    if (!CAIDA || p.owner !== CAIDA.owner) return null;
+    const d = CAIDA.t0 + (p.num - 1) * 45 - performance.now();
+    return d > -800 ? d : null;
+  }
 
   $('ej-listo').onclick = () => irColocar(trasColocar);
   function trasColocar() {
@@ -359,7 +361,7 @@
       const p = EJ.players[EJ.i];
       $('co-listo').disabled = true;
       OL.guardarAsiento(ON.code, ON.asiento, { nombre: p.name, listo: true, ejercito: { army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX || null } })
-        .then(() => { ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
+        .then(() => { CO.sigue = null; cerrarColocar(); ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
         .catch(() => { $('co-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
       return;
     }
@@ -450,6 +452,7 @@
           if (EJ.ia) game.s.ia = { jugador: 1, nivel: EJ.ia };
           sel = null; modo = null;
           guardarPartida();
+          CAIDA = { owner: null, t0: null };
           mostrar('partida'); dibujarTablero(); inicioTurno();
         };
       }
@@ -504,6 +507,7 @@
   }
   function vista(pid) {
     const p = game.piece(pid);
+    if (CO.activo) { const id = CO.asig[p.num - 1]; return { card: id, leader: !!id && id === CO.lider, own: true, all: true }; }
     if (S.todo || game.s.over) return { card: p.card, leader: p.leader, own: p.owner === viewer(), all: true };
     return game.view(viewer(), pid);
   }
@@ -577,14 +581,19 @@
   const corona = (x, y, s) => '<path d="M' + (x - s) + ' ' + (y + s * .55) + 'L' + (x - s) + ' ' + (y - s * .35) + 'L' + (x - s * .5) + ' ' + y + 'L' + x + ' ' + (y - s * .75) + 'L' + (x + s * .5) + ' ' + y + 'L' + (x + s) + ' ' + (y - s * .35) + 'L' + (x + s) + ' ' + (y + s * .55) + 'Z" fill="#f0b93a" stroke="#3a2a05" stroke-width=".3"/>';
 
   function destinos() {
-    if (!sel || modo || !game || game.s.over) return [];
+    if (!sel || modo || !game || game.s.over || CO.activo) return [];
     return game.legalMoves(sel);
   }
 
+  function iniciarCaida(oculto) {
+    if (!CAIDA || oculto || !game) return;
+    if (CAIDA.t0 === null) { CAIDA.owner = 1 - viewer(); CAIDA.t0 = performance.now() + 250; setTimeout(() => snd('dadoCae'), 250); setTimeout(() => { CAIDA = null; }, 2600); }
+  }
   function renderTablero(oculto) {
     if (usa3d() && b3d) { render3d(oculto); return; }
     const g = $('t-dinamico'); if (!g) return;
     let h = '';
+    iniciarCaida(oculto);
     const lm = game.s.lastMove;
     if (lm && lm.from !== null && lm.to !== null && !oculto) {
       const [x0, y0] = T.center(T.cells[lm.from]), [x1, y1] = T.center(T.cells[lm.to]);
@@ -605,11 +614,13 @@
     });
     game.s.pieces.forEach((p) => {
       if (!p.alive || p.cell === null) return;
+      if (CO.activo && p.owner !== CO.yo) return;
       const [x, y] = T.center(T.cells[p.cell]);
       const r = radioFicha(p.cell);
+      const rc = oculto ? null : retrasoCaida(p);
       const v = oculto ? { card: null, leader: null } : vista(p.id);
       const c = v.card ? D.BYID[v.card] : null;
-      h += '<g class="pieza" data-pid="' + p.id + '" filter="url(#sombra)">';
+      h += '<g class="pieza' + (rc !== null ? ' cae' : '') + '" data-pid="' + p.id + '" filter="url(#sombra)"' + (rc !== null ? ' style="animation-delay:' + Math.round(rc) + 'ms"' : '') + '>';
       if (sel === p.id) h += '<circle class="halo" cx="' + x + '" cy="' + y + '" r="' + (r + 1.3) + '"/>';
       if (modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)) h += '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 1.4) + '" fill="none" stroke="#f0b93a" stroke-width=".9"/>';
       h += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + colorJ(p.owner) + '" stroke="' + (p.owner ? '#9a9da3' : '#fff') + '" stroke-width=".55"/>';
@@ -626,18 +637,20 @@
     const vis = oculto ? null : viewer();
     if (vis !== null && vis !== vistaCam) { b3d.setVista(vis, vistaCam === null); vistaCam = vis; }
     const dest = oculto ? [] : destinos();
-    const pieces = game.s.pieces.filter((p) => p.alive && p.cell !== null).map((p) => {
+    iniciarCaida(oculto);
+    const pieces = game.s.pieces.filter((p) => p.alive && p.cell !== null && !(CO.activo && p.owner !== CO.yo)).map((p) => {
       const v = oculto ? { card: null, leader: null } : vista(p.id);
       const c = v.card ? D.BYID[v.card] : null;
       return { id: p.id, cell: p.cell, owner: p.owner, num: p.num, el: c ? elColor(c.el) : null, leader: !!v.leader, sel: !oculto && sel === p.id,
-        mark: !!(modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)) };
+        mark: !!(modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)), cae: oculto ? null : retrasoCaida(p) };
     });
     const marks = modo && (modo.tipo === 'huida' || modo.tipo === 'res-casilla') ? modo.celdas : [];
     const lm = game.s.lastMove;
-    b3d.update({ pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [] });
+    b3d.update({ caida: CAIDA && CAIDA.t0, pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [] });
   }
 
   function clickTablero(cell, pid) {
+    if (CO.activo) { const p = pid ? game.piece(pid) : cell != null ? game.pieceAt(cell) : null; if (p && p.owner === CO.yo) coPieza(p.num - 1); else if (CO.sel) { CO.sel = null; renderColocar(); } return; }
     if (!game || game.s.over) return;
     if (turnoAjeno()) { toast('Le toca a ' + nombreAjeno() + '. Espera un momento.'); return; }
     if (pid && cell == null) cell = game.piece(pid).cell;
@@ -785,7 +798,7 @@
   function relojTick() {
     const el = $('p-reloj');
     const lim = limiteTurno();
-    if (!game || game.s.over || !lim || (typeof tuto !== 'undefined' && tuto.activo)) { if (el) el.hidden = true; RELOJ.clave = null; return; }
+    if (!game || CO.activo || game.s.over || !lim || (typeof tuto !== 'undefined' && tuto.activo)) { if (el) el.hidden = true; RELOJ.clave = null; return; }
     const pausa = !!sesion || !$('combate').hidden || game.s.pending.length > 0 || !$('pase').hidden;
     const clave = game.s.turnNo + ':' + game.cur;
     if (RELOJ.clave !== clave) { if (pausa) { if (el) el.hidden = true; return; } RELOJ.clave = clave; RELOJ.fin = Date.now() + lim * 1000; }
@@ -815,6 +828,7 @@
 
   function renderPartida(oculto) {
     if (!game) return;
+    if (CO.activo) { renderColocar(); return; }
     const pl = game.s.players[game.cur];
     $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span>' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) +
       (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small' + zonaTitulo() + '>turno ' + game.s.turnNo + zonaAviso() + '</small><span id="p-reloj" class="reloj" hidden></span>';
@@ -1786,6 +1800,7 @@
     const hechas = [];
     for (let n = 1; ON.recibidas[n]; n++) hechas.push(ON.recibidas[n]);
     try { hechas.forEach((a) => { aplicarSil(a); ON.n++; }); } catch (e) { console.error(e); }
+    if (!hechas.length && !silencioso) CAIDA = { owner: null, t0: null };
     mostrar('partida'); dibujarTablero();
     if (game.s.over) { renderPartida(); fin(); return; }
     if (sesion) { $('combate').hidden = false; cbA.c = null; renderCombate(); renderPartida(); }

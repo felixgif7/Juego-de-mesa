@@ -248,6 +248,8 @@
         if (!u.pos) { g.position.copy(destino); u.pos = destino.clone(); }
         else if (u.pos.distanceTo(destino) > 0.01) { const portal = u.cell != null && T.portalDe(u.cell) === p.cell; u.anim = { de: g.position.clone(), a: destino.clone(), t0: performance.now(), dur: portal ? 900 : Math.min(1100, 520 + g.position.distanceTo(destino) * 12), portal: portal }; u.pos = destino.clone(); }
         u.cell = p.cell;
+        // caída al empezar la partida (Felix, 24-dic): las piezas del rival bajan desde lo alto
+        if (p.cae != null && d.caida && u.caida !== d.caida) { u.caida = d.caida; u.anim = { caida: true, t0: performance.now() + p.cae, dur: 700 }; g.visible = false; }
         const e = escalaCasilla(p.cell); g.scale.set(e, e, e);
         if (p.el) { u.banda.visible = true; u.banda.material.color.copy(col(p.el)); u.banda.material.emissive.copy(col(p.el)); } else u.banda.visible = false;
         u.corona.visible = !!p.leader;
@@ -406,7 +408,15 @@
       for (const g of piezas.values()) {
         const u = g.userData;
         let elev = u.sel ? 1.6 : 0;
-        if (u.anim) {
+        if (u.anim && u.anim.caida) {
+          const t = (ahora - u.anim.t0) / u.anim.dur;
+          g.visible = t >= 0;
+          const q = Math.max(0, Math.min(1, t));
+          // cae acelerando y da un pequeño rebote al tocar el tablero
+          const alto = q < 0.75 ? 26 * (1 - Math.pow(q / 0.75, 2)) : 1.6 * Math.sin(Math.PI * (q - 0.75) / 0.25);
+          g.position.copy(u.pos); g.position.y += alto;
+          if (t < 1) seguir = true; else { u.anim = null; g.visible = true; g.position.copy(u.pos); }
+        } else if (u.anim) {
           const t = Math.min(1, (ahora - u.anim.t0) / u.anim.dur); const s = suave(t);
           if (u.anim.portal) { // portal: se hunde en una casilla y sale por la otra
             const e = escalaCasilla(u.cell);
