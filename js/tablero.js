@@ -58,7 +58,10 @@
   }
   const CARRIL = cells.map((c) => [carril(c.idx, 1), carril(c.idx, -1)].filter((l) => l.length));
   // todas las casillas a las que se puede llegar en un movimiento si no hubiera piezas en medio (para calcular distancias)
-  const MOVES = cells.map((c) => { const s = new Set(ADJ[c.idx]); CARRIL[c.idx].forEach((l) => l.forEach((x) => s.add(x))); return Array.from(s); });
+  // Felix (24-dic): portales en el anillo 5 que unen las 2 con las 8 y las 4 con las 10; las dos casillas de cada pareja cuentan como contiguas
+  const PORTALES = [[at(4, 5), at(4, 21)], [at(4, 10), at(4, 26)]];
+  const portalDe = (idx) => { for (const [a, b] of PORTALES) { if (a === idx) return b; if (b === idx) return a; } return null; };
+  const MOVES = cells.map((c) => { const s = new Set(ADJ[c.idx]); CARRIL[c.idx].forEach((l) => l.forEach((x) => s.add(x))); const q = portalDe(c.idx); if (q !== null) s.add(q); return Array.from(s); });
 
   // casilla de aparición de la pieza número n (1-16) de cada jugador, de izquierda a derecha según su punto de vista
   function spawnCell(player, n) {
@@ -82,7 +85,7 @@
     return polar((R[c.r] + R[c.r + 1]) / 2, c.am);
   }
 
-  const API = { N, R, cells, ADJ, CARRIL, MOVES, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
+  const API = { N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
   G.TABLERO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

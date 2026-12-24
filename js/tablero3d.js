@@ -113,6 +113,21 @@
         const m = new THREE.Mesh(extruir(formaSector(T.R[5] - 1.1, T.R[5] + 1.1, k0 * 5.625, k1 * 5.625), 5.2, 0.25), matMuro);
         m.position.y = 0.25; m.castShadow = true; m.receiveShadow = true; g.add(m);
       });
+      // portales (Felix, 24-dic): anillo luminoso en el borde de las dos casillas de cada pareja
+      grupoPortales = new THREE.Group();
+      ['#2fb8c9', '#a76ee0'].forEach((hex, i) => {
+        const mp = new THREE.MeshStandardMaterial({ color: col(hex), emissive: col(hex), emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.2, transparent: true, opacity: 0.9 });
+        T.PORTALES[i].forEach((cell) => {
+          const c = T.cells[cell], r0 = T.R[c.r] + HUECO / 2 + 0.5, r1 = T.R[c.r + 1] - HUECO / 2 - 0.5;
+          const marco = new THREE.Shape(); const sh = formaCasilla(r0, r1, c.a0 + 0.6, c.a1 - 0.6, 0.3);
+          const hueco = formaCasilla(r0 + 1.1, r1 - 1.1, c.a0 + 2.2, c.a1 - 2.2, 0.3);
+          sh.holes.push(new THREE.Path(hueco.getPoints()));
+          const m = new THREE.Mesh(extruir(sh, 0.35, 0.08), mp); m.position.y = BISEL + ALTO + 0.02; grupoPortales.add(m);
+          const esp = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.32, 8, 32), mp); esp.rotation.x = Math.PI / 2;
+          const [x, y] = T.center(c); esp.position.set(x, SUP + 0.2, y); grupoPortales.add(esp);
+        });
+      });
+      grupoPortales.visible = !!datos.portales; g.add(grupoPortales);
       // franja de color de cada zona de aparición en el canto
       [[0, 135, 225], [1, 315, 405]].forEach(([p, a0, a1]) => {
         const m = new THREE.Mesh(extruir(formaSector(102.2, 104.6, a0 + 0.5, a1 - 0.5), 0.6, 0.2), mat(COLORES[p], { roughness: 0.3, metalness: PAL.metal, envMapIntensity: 1 }));
@@ -205,9 +220,11 @@
     // ------------------------------------------------------------ estado
     const piezas = new Map();
     let datos = { pieces: [], dest: [], marks: [], last: null };
+    let grupoPortales = null;
 
     function update(d) {
       datos = d;
+      if (grupoPortales) grupoPortales.visible = !!d.portales;
       const vivas = new Set();
       d.pieces.forEach((p) => {
         vivas.add(p.id);
@@ -216,7 +233,8 @@
         const u = g.userData;
         const destino = puntoCasilla(p.cell);
         if (!u.pos) { g.position.copy(destino); u.pos = destino.clone(); }
-        else if (u.pos.distanceTo(destino) > 0.01) { u.anim = { de: g.position.clone(), a: destino.clone(), t0: performance.now(), dur: Math.min(1100, 520 + g.position.distanceTo(destino) * 12) }; u.pos = destino.clone(); }
+        else if (u.pos.distanceTo(destino) > 0.01) { const portal = u.cell != null && T.portalDe(u.cell) === p.cell; u.anim = { de: g.position.clone(), a: destino.clone(), t0: performance.now(), dur: portal ? 900 : Math.min(1100, 520 + g.position.distanceTo(destino) * 12), portal: portal }; u.pos = destino.clone(); }
+        u.cell = p.cell;
         const e = escalaCasilla(p.cell); g.scale.set(e, e, e);
         if (p.el) { u.banda.visible = true; u.banda.material.color.copy(col(p.el)); u.banda.material.emissive.copy(col(p.el)); } else u.banda.visible = false;
         u.corona.visible = !!p.leader;
@@ -246,7 +264,7 @@
         const o = new THREE.Mesh(geoHalo, p.sel ? matOroMarca : matOroMarca); o.position.copy(puntoCasilla(p.cell)); o.position.y += 0.4;
         o.scale.setScalar(escalaCasilla(p.cell)); o.userData.pid = p.id; grupoMarcas.add(o); pulsantes.push(o);
       });
-      if (d.last && d.last.from !== null && d.last.to !== null && d.last.from !== undefined) {
+      if (d.last && d.last.from !== null && d.last.to !== null && d.last.from !== undefined && T.portalDe(d.last.from) !== d.last.to) {
         const a = puntoCasilla(d.last.from), b = puntoCasilla(d.last.to);
         const n = Math.max(3, Math.round(a.distanceTo(b) / 3.2 * (Math.abs(Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)) < 0.5 ? 1.15 : 1)));
         for (let i = 0; i <= n; i++) {
@@ -377,8 +395,15 @@
         let elev = u.sel ? 1.6 : 0;
         if (u.anim) {
           const t = Math.min(1, (ahora - u.anim.t0) / u.anim.dur); const s = suave(t);
-          puntoEntre(u.anim.de, u.anim.a, s, g.position);
-          g.position.y += Math.sin(Math.PI * t) * Math.min(14, 4 + u.anim.de.distanceTo(u.anim.a) * 0.25);
+          if (u.anim.portal) { // portal: se hunde en una casilla y sale por la otra
+            const e = escalaCasilla(u.cell);
+            if (t < 0.5) { g.position.copy(u.anim.de); g.scale.set(e, e * Math.max(0.02, 1 - t * 2), e); g.rotation.y = t * 8; }
+            else { g.position.copy(u.anim.a); g.scale.set(e, e * Math.max(0.02, (t - 0.5) * 2), e); g.rotation.y = t * 8; }
+            if (t >= 1) { g.scale.set(e, e, e); g.rotation.y = 0; }
+          } else {
+            puntoEntre(u.anim.de, u.anim.a, s, g.position);
+            g.position.y += Math.sin(Math.PI * t) * Math.min(14, 4 + u.anim.de.distanceTo(u.anim.a) * 0.25);
+          }
           if (t < 1) seguir = true; else { u.anim = null; g.position.copy(u.pos); }
         } else g.position.y = u.pos.y + elev;
         if (u.sel) { g.position.y = u.pos.y + elev + Math.sin(ahora / 320) * 0.35; seguir = true; }

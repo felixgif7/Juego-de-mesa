@@ -23,8 +23,8 @@
 
   const azar = (l) => l[Math.floor(Math.random() * l.length)];
   // pesos del nivel difícil (ajustados jugando la máquina contra sí misma)
-  const PARAMS = { atk: 0.4, prisa: 1.2, liderG: 1.01, acerc: 0.6, miedo: 1.6, amenaza: 2, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, arm: 1, lid: 1, caza: 0, cazaDesde: 2, lcentro: 1.0, quedarse: 3, presion: 1, dejar: 1.5 };
-  const NEUTRO = { atk: 0.4, prisa: 1.2, liderG: 0.9, acerc: 0.6, miedo: 1.6, amenaza: 0, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, lcentro: 0.6, quedarse: 2, presion: 1, dejar: 1.0 };
+  const PARAMS = { atk: 0.4, prisa: 1.2, liderG: 1.01, acerc: 0.6, miedo: 1.6, amenaza: 2, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, arm: 1, lid: 1, caza: 0, cazaDesde: 2, lcentro: 1.0, quedarse: 3, presion: 1, dejar: 1.5, baliza: 1.5 };
+  const NEUTRO = { atk: 0.4, prisa: 1.2, liderG: 0.9, acerc: 0.6, miedo: 1.6, amenaza: 0, N: 120, centro: 0.08, prisaDiv: 8, lejos: 4, lcentro: 0.6, quedarse: 2, presion: 1, dejar: 1.0, baliza: 1.5 };
 
   // ---------------------------------------------------------------- tablero
   // probabilidad estimada de que mi pieza `p` gane a la pieza rival `e`, con lo que sé de ella
@@ -185,6 +185,26 @@
           // proteger al líder: quedarse a su lado da algo de valor
           const L = game.leaderOf(yo);
           if (L.alive && L.cell !== null && dist(L.cell)[mv.cell] === 1) v += 0.1;
+        }
+      }
+      // reglas de prueba: balizas
+      const BA = game.s.reglas && game.s.reglas.balizas;
+      if (BA) {
+        const need = game.s.reglas.balizasN || 3;
+        const de = (o) => BA.filter((c) => { const q = game.pieceAt(c); return q && q.owner === o; }).length;
+        const yoT = de(yo), elT = de(1 - yo);
+        const sale = BA.includes(p.cell), entra = BA.includes(mv.cell);
+        if (mv.enemy) {
+          const e = game.piece(mv.enemy), g = pGana(game, yo, p, e);
+          if (BA.includes(e.cell)) v += g * W.baliza * (elT >= need - 1 ? 5 : 1) + (g * (yoT + 1 - (sale ? 1 : 0) >= need ? 8 : 0));
+        } else {
+          const despues = yoT + (entra ? 1 : 0) - (sale ? 1 : 0);
+          if (entra && !sale) v += W.baliza * (despues >= need ? 6 : despues >= need - 1 ? 2 : 1) * (p.leader ? 0.5 : 1);
+          if (sale && !entra) v -= W.baliza * (yoT >= need - 1 ? 3 : 1.2);
+          if (!sale && !entra && !p.leader) {
+            const obj = BA.filter((c) => { const q = game.pieceAt(c); return !q || q.owner !== yo; });
+            if (obj.length) { const dm = (c) => obj.reduce((m, a) => Math.min(m, dist(a)[c]), 99); v += (dm(p.cell) - dm(mv.cell)) * W.baliza * 0.12 * (elT >= need - 1 ? 3 : 1); }
+          }
         }
       }
       v += (Math.random() - 0.5) * ruido;

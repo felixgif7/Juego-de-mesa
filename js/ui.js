@@ -453,6 +453,13 @@
     // muros
     const arco = (k0, k1) => { const [x0, y0] = T.polar(T.R[5], k0 * 5.625), [x1, y1] = T.polar(T.R[5], k1 * 5.625); return '<path d="M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + T.R[5] + ' ' + T.R[5] + ' 0 0 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + '" fill="none" stroke="' + th.muro + '" stroke-width="2.4" stroke-linecap="butt"/>'; };
     h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
+    // portales (Felix, 24-dic): cada pareja con su color, borde de la casilla y espiral en el centro
+    if (hayPortales()) T.PORTALES.forEach((par, i) => par.forEach((cell) => {
+      const c = T.cells[cell], [x, y] = T.center(c), co = COLOR_PORTAL[i];
+      h += '<path d="' + T.sectorPath(c) + '" fill="' + co + '" fill-opacity=".28" stroke="' + co + '" stroke-width="1.3" pointer-events="none"/>';
+      h += '<circle cx="' + x + '" cy="' + y + '" r="2.4" fill="none" stroke="' + co + '" stroke-width=".7" pointer-events="none"/><circle cx="' + x + '" cy="' + y + '" r="1.1" fill="' + co + '" pointer-events="none"/>';
+      h += '<title>Portal: se pasa a la otra casilla del mismo color en un movimiento</title>';
+    }));
     h += '<g id="t-dinamico"></g>';
     $('tablero').innerHTML = h;
     $('tablero').style.display = usa3d() ? 'none' : '';
@@ -468,6 +475,8 @@
     renderTablero();
   }
 
+  const COLOR_PORTAL = ['#2fb8c9', '#a76ee0'];
+  function hayPortales() { return !!(game && game.s.reglas && game.s.reglas.portales); }
   function radioFicha(cell) { const r = T.cells[cell].r; return r === 5 ? 4.2 : r === 4 ? 5.2 : 5.8; }
   const corona = (x, y, s) => '<path d="M' + (x - s) + ' ' + (y + s * .55) + 'L' + (x - s) + ' ' + (y - s * .35) + 'L' + (x - s * .5) + ' ' + y + 'L' + x + ' ' + (y - s * .75) + 'L' + (x + s * .5) + ' ' + y + 'L' + (x + s) + ' ' + (y - s * .35) + 'L' + (x + s) + ' ' + (y + s * .55) + 'Z" fill="#f0b93a" stroke="#3a2a05" stroke-width=".3"/>';
 
@@ -483,7 +492,8 @@
     const lm = game.s.lastMove;
     if (lm && lm.from !== null && lm.to !== null && !oculto) {
       const [x0, y0] = T.center(T.cells[lm.from]), [x1, y1] = T.center(T.cells[lm.to]);
-      h += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y1 + '" stroke="' + colorJ(lm.owner) + '" stroke-width="1.2" stroke-dasharray="1.6 1.2" opacity=".75"/>';
+      if (T.portalDe(lm.from) === lm.to) h += '<circle cx="' + x0 + '" cy="' + y0 + '" r="3.2" fill="none" stroke="' + colorJ(lm.owner) + '" stroke-width=".9" stroke-dasharray="1.2 .9" opacity=".8"/>';
+      else h += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y1 + '" stroke="' + colorJ(lm.owner) + '" stroke-width="1.2" stroke-dasharray="1.6 1.2" opacity=".75"/>';
       h += '<circle cx="' + x0 + '" cy="' + y0 + '" r="1.3" fill="' + colorJ(lm.owner) + '" opacity=".75"/>';
     }
     // casillas destacadas (huida, resurrección, objetivos)
@@ -528,7 +538,7 @@
     });
     const marks = modo && (modo.tipo === 'huida' || modo.tipo === 'res-casilla') ? modo.celdas : [];
     const lm = game.s.lastMove;
-    b3d.update({ pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco });
+    b3d.update({ pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales() });
   }
 
   function clickTablero(cell, pid) {
@@ -1667,7 +1677,7 @@
     { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
     { espera: 'fin-combate', oculto: true },
     { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
-    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
   ];
   const tuto = { activo: false, k: 0 };
   function tutoCapa() {

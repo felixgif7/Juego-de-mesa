@@ -28,7 +28,7 @@
       g.s = {
         v: 1, theme: setup.theme || 'grafito', hide: setup.hide !== false,
         players: setup.players.map((p, i) => ({ name: p.name || ('Jugador ' + (i + 1)), color: COLORS[i], sukraX: p.sukraX || null, resUsed: false })),
-        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' } }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
+        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' }, portales: true }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
       };
       setup.players.forEach((p, i) => {
         p.army.forEach((card, n) => {
@@ -61,6 +61,11 @@
         if (o && o.owner === p.owner) return null;
         return { cell: c, enemy: o ? o.id : null };
       }).filter(Boolean);
+      // prueba de reglas: portales (las dos casillas de una pareja cuentan como contiguas)
+      // Felix (24-dic): portales 2↔8 y 4↔10 del anillo 5 (las reglas de prueba pueden dar otras parejas)
+      const PR = this.s.reglas && this.s.reglas.portales;
+      const PO = PR === true ? T.PORTALES : PR;
+      if (PO) PO.forEach((par) => { const i = par.indexOf(p.cell); if (i >= 0) { const c = par[1 - i], o = this.pieceAt(c); if (!(o && o.owner === p.owner) && !out.some((m) => m.cell === c)) out.push({ cell: c, enemy: o ? o.id : null, portal: true }); } });
       // pasillos: avance de golpe hasta la primera casilla desde la que se entra al medio; para en la primera pieza
       T.CARRIL[p.cell].forEach((l) => {
         for (const c of l) {
@@ -104,7 +109,7 @@
       const from = p.cell;
       p.cell = cell;
       this.s.lastMove = { from: from, to: cell, owner: p.owner };
-      this.addLog(this.name(p.owner) + ' mueve la pieza ' + p.num + '.', undefined, cell);
+      this.addLog(this.name(p.owner) + ' mueve la pieza ' + p.num + (mv.portal ? ' por un portal.' : '.'), undefined, cell);
       this.arrived(p);
       return this.afterAction();
     }
@@ -233,8 +238,16 @@
     // Felix (23-dic): si el líder de un jugador empieza 10 turnos seguidos suyos en la casilla central, gana.
     // El contador es público (se ve qué pieza está en el centro y cuántos turnos lleva); si es el líder, no.
     contarCentro() {
+      const R = this.s.reglas;
       // Felix (23-dic): desde el turno 30, el líder que está o entra en su zona de aparición queda revelado
       [this.s.cur, 1 - this.s.cur].forEach((o) => this.revelarZona(this.leaderOf(o)));
+      // prueba de reglas: balizas (quien empieza su turno con piezas en N balizas gana)
+      if (R && R.balizas && !this.s.over) {
+        const n = R.balizas.filter((c) => { const q = this.pieceAt(c); return q && q.owner === this.s.cur; }).length;
+        const bc = this.s.balCuenta || (this.s.balCuenta = [0, 0]);
+        bc[this.s.cur] = n >= (R.balizasN || 3) ? bc[this.s.cur] + 1 : 0;
+        if (bc[this.s.cur] >= (R.balizasT || 1)) { this.s.over = { winner: this.s.cur, reason: this.name(this.s.cur) + ' controla ' + n + ' balizas.', balizas: true }; this.addLog(this.s.over.reason, -1); return; }
+      }
       const p = this.pieceAt(T.CENTER);
       const c = this.s.centro;
       if (!p) { this.s.centro = null; return; }

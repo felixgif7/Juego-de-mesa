@@ -332,7 +332,8 @@
     'El registro': 'The log',
     'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.': 'Everything that happens is recorded here. Tap a line to see where it happened on the board, and «Summary» to review a combat\'s stats.',
     'Últimos consejos': 'Final tips',
-    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. From turn 30, if your leader is on or enters your spawn zone, your rival learns which piece it is. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
+    'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!': 'If your leader reaches the centre square, you can revive a fallen creature (once per game), and if it holds there for 10 turns in a row, you win. Along the outer corridors with a barrier, pieces dash straight to the next gap. From turn 30, if your leader is on or enters your spawn zone, your rival learns which piece it is. The two squares of the same colour on ring 5 are portals: they count as touching, so you cross from one to the other in a single move. Hover over a piece to see what you know about it. Shortcuts: Space to continue, 1-4 to attack, M to see your hand, Esc to cancel. Good luck!',
+    'Portal: se pasa a la otra casilla del mismo color en un movimiento': 'Portal: you cross to the other square of the same colour in one move',
     'Resumen': 'Summary',
     'Ver el resumen del combate': 'See the combat summary',
     'Ver dónde pasó': 'See where it happened',
@@ -495,6 +496,7 @@
   pat(R('Empieza ' + N + '\\.'), (m, a) => J(a) + ' goes first.');
   pat(R('Empieza'), 'First to play:');
   pat(R(N + ': la pieza (\\d+) ataca a la pieza (\\d+) del rival\\.'), (m, a, x, y) => J(a) + ': piece ' + x + " attacks the rival's piece " + y + '.');
+  pat(R(N + ' mueve la pieza (\\d+) por un portal\\.'), (m, a, n) => J(a) + ' moves piece ' + n + ' through a portal.');
   pat(R(N + ' mueve la pieza (\\d+)\\.'), (m, a, n) => J(a) + ' moves piece ' + n + '.');
   pat(R(N + ' termina su turno sin mover otra pieza\\.'), (m, a) => J(a) + ' ends the turn without moving another piece.');
   pat(R(N + ' no puede mover y pasa\\.'), (m, a) => J(a) + " can't move and passes.");
