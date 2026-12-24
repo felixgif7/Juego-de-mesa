@@ -540,3 +540,6 @@ body{padding-bottom:56px}
 #tablero .pieza.cae{animation:cae-pieza .7s cubic-bezier(.5,0,.75,0) both;transform-box:fill-box;transform-origin:center}
 @keyframes cae-pieza{0%{transform:translateY(-22px) scale(1.3);opacity:0}15%{opacity:1}75%{transform:translateY(0) scale(1)}87%{transform:translateY(-1.2px) scale(1.02)}100%{transform:translateY(0) scale(1)}}
 @media (prefers-reduced-motion:reduce){#tablero .pieza.cae{animation:none}}
+/* Ocultismo: alternar entre la carta falsa y la real */
+.ver-real{display:block;margin:4px auto 2px;font-size:12px}
+.ver-real-nota{text-align:center;font-size:11.5px;margin-bottom:4px}

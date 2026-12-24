@@ -1123,9 +1123,16 @@
       return h;
     }).join('');
   }
+  // Ocultismo (Felix, 24-dic): quien lleva la carta puede alternar entre lo que ve el rival y su carta real
+  const puedeVerReal = (i) => !!sesion && sesion.shown(i).fake && controlador(sesion.owner(i)) === 'local';
+  function vistaCb(i) {
+    const s = sesion, sh = s.shown(i);
+    if (sh.fake && cbA.real && cbA.real[i] && puedeVerReal(i)) return { card: s.pieces[i].card, fake: false, real: true };
+    return sh;
+  }
   // vida que enseña la carta (con Ocultismo, la de la carta falsa)
   function hpVisible(i, hp) {
-    const s = sesion, c = s.c, sh = s.shown(i), card = D.BYID[sh.card];
+    const s = sesion, c = s.c, sh = vistaCb(i), card = D.BYID[sh.card];
     const real = c.ok ? c.S[i] : null;
     const maxhp = real && real.maxhp ? real.maxhp : (card.hp || 0);
     if (hp == null) hp = maxhp;
@@ -1133,13 +1140,13 @@
     return sh.fake ? Math.max(0, (card.hp || 0) - (maxhp - hp)) : hp;
   }
   function spdVisible(i) {
-    const s = sesion, sh = s.shown(i), card = D.BYID[sh.card];
+    const s = sesion, sh = vistaCb(i), card = D.BYID[sh.card];
     if (sh.fake || !s.st || !s.c.ok) return card.spd;
     return s.st[1 + i][IDX.SPD];
   }
   function pintarHp(i, hp) {
     const el = $('cb-hp' + i); if (!el || !sesion) return;
-    const id = sesion.shown(i).card;
+    const id = vistaCb(i).card;
     if (NUM.cartas[id] && NUM.cartas[id].hp) el.innerHTML = numHtml(id, 'hp', hpVisible(i, hp));
     else el.innerHTML = '<span class="hp-ficha">HP ' + hpVisible(i, hp) + '</span>';
   }
@@ -1152,7 +1159,7 @@
     const s = sesion, c = s.c;
     if (animando || !q || q.type !== 'choose' || q.who !== i || !c.ok) return false;
     if (controlador(s.owner(i)) !== 'local') return false;
-    const sh = s.shown(i);
+    const sh = vistaCb(i);
     return !sh.fake && sh.card === s.pieces[i].card;
   }
   // por qué no se puede usar un ataque ahora
@@ -1201,7 +1208,7 @@
   }
 
   function cartaHtml(i, zonas, q, grande) {
-    const s = sesion, sh = s.shown(i), card = D.BYID[sh.card];
+    const s = sesion, sh = vistaCb(i), card = D.BYID[sh.card];
     const cf = rivalCopiado(i);
     const src = (cf && cfImagen(cf)) || imgV(card.id);
     let h = '<div class="carta-cb' + (zonas ? ' elige' : '') + (grande ? ' grande' : '') + '"' + (grande ? '' : ' id="cb-carta' + i + '"') + '>';
@@ -1216,13 +1223,15 @@
 
   function ladoHtml(i, animando) {
     const s = sesion, p = s.pieces[i], c = s.c;
-    const sh = s.shown(i);
+    const sh = vistaCb(i);
     const real = c.ok ? c.S[i] : null;
     const v = s.st ? s.st[1 + i] : null;
     const q = s.prompt();
     const cayo = !animando && s.lastCode && ((s.lastCode === 'A' && i === 1) || (s.lastCode === 'B' && i === 0) || s.lastCode === 'D');
     const zonas = zonasActivas(i, q, animando);
     let h = '<div class="quien"><span class="bola" style="background:' + colorJ(p.owner) + '"></span>' + esc(nombreLado(i)) + ' · pieza ' + p.num + (p.leader ? ' <span style="color:var(--oro)">♛ líder</span>' : '') + '<span class="papel">' + (i === 0 ? 'ataca' : 'defiende') + '</span></div>';
+    if (puedeVerReal(i)) h += '<button class="mini-btn ver-real" data-ver-real="' + i + '">' + (sh.real ? 'Ver lo que ve el rival (' + esc(D.BYID[s.shown(i).card].name) + ')' : 'Ver tu carta real (' + esc(D.BYID[p.card].name) + ')') + '</button>' +
+      '<div class="nota ver-real-nota">' + (sh.real ? 'Esta es tu carta real. El rival no la ve.' : 'Ocultismo: el rival ve esta carta.') + '</div>';
     h += cartaHtml(i, zonas, q);
     const chips = [];
     if (v && real && !sh.fake) {
@@ -1514,12 +1523,14 @@
   }
   // carta en grande para elegir con comodidad en pantallas pequeñas
   function elegirEnGrande(i) {
-    const q = sesion.prompt(); const card = D.BYID[sesion.shown(i).card];
+    const q = sesion.prompt(); const card = D.BYID[vistaCb(i).card];
     dialogo('Elige el ataque de ' + card.name, cartaHtml(i, true, q, true) + '<div class="aviso-mov" hidden></div>', [{ t: 'Cerrar' }], (el) => {
       el.querySelector('.carta-cb').onclick = (e) => { const z = e.target.closest('[data-mi]'); if (z) elegirMov(+z.dataset.mi, true); };
     });
   }
   $('combate').addEventListener('click', (e) => {
+    const vr = e.target.closest('[data-ver-real]');
+    if (vr) { const i = +vr.dataset.verReal; cbA.real = cbA.real || [false, false]; cbA.real[i] = !cbA.real[i]; snd('carta'); ladoHtml(i); return; }
     const zm = e.target.closest('[data-mi]');
     if (zm) {
       // en pantallas estrechas la carta es pequeña: se abre en grande para elegir con el dedo

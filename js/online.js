@@ -6,7 +6,7 @@
 (function (G) {
   const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const POR_BLOQUE = 250;
-  let db = null, room = null, sala = null, subs = [], bloques = {}, cola = Promise.resolve(), sub = null, refrescar = () => {}, miAsiento = 0, mias = {};
+  let db = null, room = null, sala = null, subs = [], bloques = {}, sub = null, refrescar = () => {}, miAsiento = 0, mias = {};
 
   let uid = null, fb = false;
   const cargarJs = (src) => new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(sc); });
@@ -122,7 +122,8 @@
     };
     subs.push(db.collection('salas/' + code + '/acc').onSnapshot(alLlegar, err));
     // por si el aviso en directo se pierde: mientras se espera al rival, se pregunta cada pocos segundos
-    if (!fb) refrescar = () => db.collection('salas/' + code + '/acc').get().then(alLlegar).catch(() => {});
+    // con Firebase se pide al servidor (por si el aviso en directo se retrasa)
+    refrescar = () => db.collection('salas/' + code + '/acc').get(fb ? { source: 'server' } : undefined).then(alLlegar).catch(() => {});
     if (room) {
       const nombre = 'sala-' + code.toLowerCase();
       room.join(nombre).then((r) => {
@@ -157,8 +158,10 @@
     bloques[id] = lista;
     const cuerpo = { asiento: miAsiento, acc: lista };
     if (sub) sub.emit('acc', { n: n, a: a }).catch(() => { /* solo es un aviso */ });
-    cola = cola.catch(() => {}).then(() => db.doc('salas/' + code + '/acc/' + id).set(cuerpo));
-    return cola;
+    // Cada escritura lleva la lista completa del bloque y el SDK las manda en orden, así que no hace falta esperar
+    // a que el servidor confirme la anterior (antes se encadenaban y, con una conexión lenta, el rival recibía
+    // las jugadas con 20-30 s de retraso).
+    return db.doc('salas/' + code + '/acc/' + id).set(cuerpo);
   }
   function dejar() {
     subs.forEach((u) => { try { u(); } catch (e) { /* nada */ } }); subs = [];

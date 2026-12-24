@@ -45,6 +45,8 @@
     curvaSat = curva(3); curvaDura = curva(14);
     aplicar();
     document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!conf.mudo) ctx.resume(); });
+    // resume() tarda un poco: el tema que se pidió mientras el audio estaba parado suena en cuanto vuelve
+    ctx.onstatechange = () => { if (ctx.state === 'running' && pendiente !== undefined) { const p = pendiente; pendiente = undefined; musica(p); } };
     return true;
   }
   function aplicar() {
@@ -306,9 +308,13 @@
     },
   };
 
-  let actual = null, pendiente, voz = null, paso = 0, prox = 0, reloj = null;
+  let actual = null, pendiente, voz = null, paso = 0, prox = 0, reloj = null, salaTema = null;
+  // Las notas se programan con 0,6 s de margen: si el navegador está ocupado dibujando (3D, animaciones),
+  // la música no se corta ni se amontona.
+  const MARGEN = 0.6;
   function musica(nombre) {
-    if (!listo()) { pendiente = nombre; return; }
+    if (!listo()) { pendiente = nombre; if (ctx && ctx.state !== 'running' && !document.hidden && !conf.mudo) ctx.resume().catch(() => {}); return; }
+    pendiente = undefined;
     if (nombre === (actual && actual.nombre)) return;
     const t = ctx.currentTime;
     if (voz) { const viejo = voz.bus; viejo.gain.setTargetAtTime(0.0001, t, 0.35); setTimeout(() => viejo.disconnect(), 2500); }
@@ -318,7 +324,7 @@
     // «bombeo»: retumbe, secuencias y acordes se agachan en cada bombo
     const pump = ctx.createGain(); pump.connect(bus);
     // retumbe propio del tema: bombo → sala larga → filtro grave → bombeo (el sonido de nave de Berlín)
-    const rumble = ctx.createConvolver(); rumble.buffer = sala(2.4, 2.4);
+    const rumble = ctx.createConvolver(); rumble.buffer = salaTema || (salaTema = sala(2.4, 2.4));
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 115; lp.Q.value = 1.2;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 36;
     const rg = ctx.createGain(); rg.gain.value = 0.55; rumble.connect(lp); lp.connect(hp); hp.connect(rg); rg.connect(pump);
@@ -329,13 +335,13 @@
       bombea(tt) { pump.gain.cancelScheduledValues(tt); pump.gain.setValueAtTime(0.12, tt); pump.gain.setTargetAtTime(1, tt + 0.03, 0.09); },
     };
     paso = 0; prox = t + 0.1;
-    if (!reloj) reloj = setInterval(programar, 40);
+    if (!reloj) reloj = setInterval(programar, 50);
   }
   function programar() {
     if (!actual || !voz || !ctx || ctx.state !== 'running') return;
     const dur = 60 / actual.bpm / 4;
-    if (prox < ctx.currentTime - 0.5) prox = ctx.currentTime + 0.05; // volvemos de una pausa
-    while (prox < ctx.currentTime + 0.2) {
+    if (prox < ctx.currentTime - 0.05) { const k = Math.ceil((ctx.currentTime + 0.02 - prox) / dur); paso += k; prox += k * dur; } // nos hemos retrasado: se saltan los pasos ya pasados, a compás
+    while (prox < ctx.currentTime + MARGEN) {
       const compas = Math.floor(paso / 16);
       if (paso % 16 === 0) voz.lfo = 0.5 - 0.5 * Math.cos(2 * Math.PI * (compas % 32) / 32); // los filtros abren y cierran cada 32 compases
       try { actual.paso(prox, paso, dur, voz); } catch (e) { /* nada */ }

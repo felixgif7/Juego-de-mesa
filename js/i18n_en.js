@@ -347,6 +347,8 @@
     'En orden': 'In order',
     'Quitar todas': 'Remove all',
     'Confirmar': 'Confirm',
+    'Esta es tu carta real. El rival no la ve.': "This is your real card. Your rival can't see it.",
+    'Ocultismo: el rival ve esta carta.': 'Ocultismo: your rival sees this card.',
     'Todas colocadas': 'All placed',
     'Tus piezas en el tablero': 'Your pieces on the board',
     'Pulsa una carta y después la pieza del tablero a la que quieras asociarla. Pulsa dos piezas para intercambiar sus cartas, o pulsa dos veces una pieza para devolver su carta a la mano. Puedes cambiarlo todo hasta que confirmes. Las piezas del rival aparecerán cuando empiece la partida.': 'Tap a card and then the piece on the board you want to link it to. Tap two pieces to swap their cards, or tap a piece twice to return its card to your hand. You can change everything until you confirm. Your opponent\'s pieces will appear when the game starts.',
@@ -527,6 +529,8 @@
   pat(R('Coloca el ejército de ' + N), (m, a) => 'Place ' + J(a) + "'s army");
   pat(R('Coloca tu ejército · sala ' + N), (m, a) => 'Place your army · room ' + a);
   pat(R('Colocadas (\\d+) de 16'), 'Placed $1 of 16');
+  pat(R('Ver lo que ve el rival \\(' + N + '\\)'), (m, a) => 'See what your rival sees (' + J(a) + ')');
+  pat(R('Ver tu carta real \\(' + N + '\\)'), (m, a) => 'See your real card (' + J(a) + ')');
   pat(R('Pieza (\\d+) \\(sin carta\\)'), 'Piece $1 (no card)');
   pat(R('Se acaba el tiempo de ' + N + '\\.'), (m, a) => J(a) + ' runs out of time.');
   pat(R('Se ha acabado el tiempo de ' + N + '\\.'), (m, a) => J(a) + ' has run out of time.');
