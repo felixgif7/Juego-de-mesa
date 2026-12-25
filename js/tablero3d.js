@@ -359,6 +359,9 @@
       punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (punteros.size === 2) { const [a, b] = [...punteros.values()]; pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; arrastre = null; return; }
       arrastre = { x: e.clientX, y: e.clientY, yaw: cam.yaw, elev: cam.elev, movido: false };
+      // arrastrar una pieza propia para moverla (segundo estudio de UX, fase A): el arrastre ya no gira la cámara
+      const t0 = opts.onDragStart ? tocar(e) : null;
+      if (t0 && t0.pid !== undefined && opts.onDragStart(t0.pid, e)) arrastre.pieza = t0.pid;
       cam.anim = null;
     });
     lienzo.addEventListener('pointermove', (e) => {
@@ -366,6 +369,12 @@
       if (pellizco && punteros.size === 2) {
         const [a, b] = [...punteros.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
         cam.zoom = Math.min(1.5, Math.max(0.55, pellizco.z * (pellizco.d / Math.max(d, 1)))); colocarCamara(); pedir(); return;
+      }
+      if (arrastre && arrastre.pieza !== undefined) {
+        if (opts.onHover) opts.onHover(null);
+        if (!arrastre.movido && Math.hypot(e.clientX - arrastre.x, e.clientY - arrastre.y) > 7) { arrastre.movido = true; try { lienzo.setPointerCapture(e.pointerId); } catch (er) { /* nada */ } }
+        if (arrastre.movido && opts.onDrag) opts.onDrag(e.clientX, e.clientY, e);
+        return;
       }
       if (arrastre) {
         if (opts.onHover) opts.onHover(null);
@@ -383,6 +392,7 @@
     function soltar(e) {
       punteros.delete(e.pointerId);
       if (punteros.size < 2) pellizco = null;
+      if (arrastre && arrastre.pieza !== undefined && arrastre.movido) { if (opts.onDrop) opts.onDrop(e.clientX, e.clientY, e.type === 'pointerup'); arrastre = null; return; }
       if (arrastre && !arrastre.movido && e.type === 'pointerup') { const t = tocar(e); opts.onClick(t ? t.cell : null, t ? t.pid : null); }
       arrastre = null;
     }
@@ -428,8 +438,9 @@
             g.position.y += Math.sin(Math.PI * t) * Math.min(14, 4 + u.anim.de.distanceTo(u.anim.a) * 0.25);
           }
           if (t < 1) seguir = true; else { u.anim = null; g.position.copy(u.pos); }
-        } else g.position.y = u.pos.y + elev;
-        if (u.sel) { g.position.y = u.pos.y + elev + Math.sin(ahora / 320) * 0.35; seguir = true; }
+        } else if (u.fantasma != null) { g.position.copy(puntoCasilla(u.fantasma)); g.position.y += 3; seguir = true; }
+        else { g.position.copy(u.pos); g.position.y = u.pos.y + elev; }
+        if (u.sel && u.fantasma == null && !u.anim) { g.position.y = u.pos.y + elev + Math.sin(ahora / 320) * 0.35; seguir = true; }
         u.cara.rotation.y = cam.yaw; // el número siempre derecho para quien mira
       }
       if (pulsantes.length) {
@@ -458,6 +469,9 @@
       setVista,
       update,
       pedir,
+      // posición en pantalla del centro de una casilla (para el imán al arrastrar)
+      proyectar(cell) { const v = puntoCasilla(cell).project(camera), r = lienzo.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
+      fantasma(pid, cell) { for (const [id, g] of piezas) g.userData.fantasma = id === pid ? cell : null; pedir(); },
       parar() { vivo = false; },
       seguir() { if (!vivo) { vivo = true; pedir(); } },
     };

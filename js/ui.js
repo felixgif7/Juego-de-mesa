@@ -27,7 +27,7 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa' }, store.get(KEY_AJ) || {});
   if (!PIEZAS[S.piezas]) S.piezas = 'metal';
   const colorJ = (i) => PIEZAS[S.piezas].cuerpo[i];
   const tintaJ = (i) => PIEZAS[S.piezas].tinta[i];
@@ -36,7 +36,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -75,7 +75,7 @@
   function dialogo(titulo, cuerpoHtml, botones, onRender) {
     $('dialogo').classList.remove('es-victoria');
     $('dl-titulo').textContent = titulo;
-    $('dl-cuerpo').innerHTML = cuerpoHtml;
+    $('dl-cuerpo').innerHTML = cuerpoHtml; $('dl-cuerpo').onclick = null;
     const bb = $('dl-botones'); bb.innerHTML = '';
     (botones || []).forEach((b) => {
       const el = document.createElement('button'); el.textContent = b.t; if (b.primario) el.className = 'primario'; if (b.peligro) el.className = 'peligro';
@@ -132,6 +132,10 @@
   $('m-clasico').onclick = () => { S.balizas = false; guardarAjustes(); pintarModo(); snd('sel'); };
   pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
+  $('a-amenazas').checked = S.amenazas !== false;
+  $('a-memoria').checked = S.memoria === 'ayuda';
+  $('a-memoria').onchange = (e) => { S.memoria = e.target.checked ? 'ayuda' : 'mesa'; guardarAjustes(); };
+  $('a-amenazas').onchange = (e) => { S.amenazas = e.target.checked; guardarAjustes(); };
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
   $('b-jugar').onclick = () => { snd('sel'); mostrar('crear'); };
   // páginas a pantalla completa: Ajustes y Cómo se juega (se abren encima de la portada o de la partida)
@@ -578,7 +582,10 @@
     const p = game.piece(pid);
     if (CO.activo) { const id = CO.asig[p.num - 1]; return { card: id, leader: !!id && id === CO.lider, own: true, all: true }; }
     if (S.todo || game.s.over) return { card: p.card, leader: p.leader, own: p.owner === viewer(), all: true };
-    return game.view(viewer(), pid);
+    const v = game.view(viewer(), pid);
+    // «De memoria» (Felix, 25-dic): fuera del combate, el juego no recuerda por ti lo que has visto del rival
+    if (!v.own && S.memoria !== 'ayuda') return { card: null, leader: null, own: false };
+    return v;
   }
 
   function inicioTurno() {
@@ -606,7 +613,7 @@
   function dibujarTablero() {
     const th = TEMAS[S.tema];
     let h = '<defs><filter id="sombra" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".6" stdDeviation=".6" flood-opacity=".55"/></filter></defs>';
-    h += '<circle r="103" fill="' + th.borde + '"/>';
+    h += '<g id="t-raiz"><circle r="103" fill="' + th.borde + '"/>';
     T.cells.forEach((c) => {
       let fill = c.r < 5 ? th.anillos[c.r] : (c.spawn !== null ? th.spawn : th.lateral);
       if (c.r === 0) h += '<circle class="casilla" data-cell="0" r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
@@ -628,7 +635,9 @@
       h += '<circle cx="' + x + '" cy="' + y + '" r="2.4" fill="none" stroke="' + co + '" stroke-width=".7" pointer-events="none"/><circle cx="' + x + '" cy="' + y + '" r="1.1" fill="' + co + '" pointer-events="none"/>';
       h += '<title>Portal: se pasa a la otra casilla del mismo color en un movimiento</title>';
     }));
-    h += '<g id="t-dinamico"></g>';
+    // anillo de tiempo del turno (segundo estudio de UX, fase A): se vacía en el sentido del reloj
+    h += '<circle id="t-anillo" r="101.6" fill="none" stroke-width="1.4" pathLength="100" transform="rotate(-90)" stroke-linecap="round" pointer-events="none" style="display:none"/>';
+    h += '<g id="t-dinamico"></g></g>';
     $('tablero').innerHTML = h;
     $('tablero').style.display = usa3d() ? 'none' : '';
     $('tablero3d').hidden = !usa3d();
@@ -636,7 +645,8 @@
     $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
     $('p-vista').hidden = !HAY3D;
     if (usa3d()) {
-      if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid) => { pistaPieza(null); clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y) });
+      if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid) => { pistaPieza(null); clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y),
+        onDragStart: (pid, e) => empezarArrastre(pid, e), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok) });
       b3d.setTema(th); b3d.seguir();
       vistaCam = null;
     } else if (b3d) b3d.parar();
@@ -681,23 +691,36 @@
       if (m.enemy) h += '<circle class="punto" cx="' + x + '" cy="' + y + '" r="' + (radioFicha(m.cell) + 1.4) + '" fill="none" stroke="#ff4a3d" stroke-width="1" stroke-dasharray="1.4 .9"/>';
       else h += '<circle class="punto" cx="' + x + '" cy="' + y + '" r="1.9" fill="#36c26b" stroke="#0c3a1d" stroke-width=".35"/>';
     });
+    const amen = oculto ? new Set() : amenazadas();
+    const tu = game.s.turno;
     game.s.pieces.forEach((p) => {
       if (!p.alive || p.cell === null) return;
       if (CO.activo && p.owner !== CO.yo) return;
       const [x, y] = T.center(T.cells[p.cell]);
       const r = radioFicha(p.cell);
       const rc = oculto ? null : retrasoCaida(p);
+      const usada = !oculto && !game.s.over && tu && p.owner === game.cur && tu.movs.includes(p.id);
+      const nt = oculto ? null : notaDe(p);
       const v = oculto ? { card: null, leader: null } : vista(p.id);
       const c = v.card ? D.BYID[v.card] : null;
-      h += '<g class="pieza' + (rc !== null ? ' cae' : '') + '" data-pid="' + p.id + '" filter="url(#sombra)"' + (rc !== null ? ' style="animation-delay:' + Math.round(rc) + 'ms"' : '') + '>';
+      h += '<g class="pieza' + (rc !== null ? ' cae' : '') + (usada ? ' usada' : '') + '" data-pid="' + p.id + '" filter="url(#sombra)"' + (rc !== null ? ' style="animation-delay:' + Math.round(rc) + 'ms"' : '') + '>';
       if (sel === p.id) h += '<circle class="halo" cx="' + x + '" cy="' + y + '" r="' + (r + 1.3) + '"/>';
       if (modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)) h += '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 1.4) + '" fill="none" stroke="#f0b93a" stroke-width=".9"/>';
       h += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + colorJ(p.owner) + '" stroke="' + (p.owner ? '#9a9da3' : '#fff') + '" stroke-width=".55"/>';
       h += '<text x="' + x + '" y="' + (y + .1) + '" font-size="' + (r * 1.05).toFixed(2) + '" style="fill:' + tintaJ(p.owner) + '">' + p.num + '</text>';
-      if (c) h += '<circle cx="' + (x + r * .74).toFixed(2) + '" cy="' + (y + r * .74).toFixed(2) + '" r="' + (r * .36).toFixed(2) + '" fill="' + elColor(c.el) + '" stroke="#fff" stroke-width=".35"/>';
+      if (c) h += simboloEl(c.el, x + r * .74, y + r * .74, r * .4);
       if (v.leader) h += corona(x, y - r - .4, r * .55);
+      // tus notas sobre las piezas del rival (cuaderno del rival): solo las ve quien las escribió
+      if (nt) {
+        if (nt.card && !c && D.BYID[nt.card]) h += simboloEl(D.BYID[nt.card].el, x + r * .74, y + r * .74, r * .4, true);
+        if (nt.marca === 'lider' && !v.leader) h += '<g opacity=".95">' + corona(x, y - r - .4, r * .5).replace('fill="#f0b93a"', 'fill="none" stroke-dasharray=".6 .4"').replace('stroke="#3a2a05" stroke-width=".3"', 'stroke="#f0b93a" stroke-width=".45"') + '</g>';
+        if (nt.marca === 'nolider') h += '<g opacity=".8">' + corona(x, y - r - .3, r * .38).replace('fill="#f0b93a"', 'fill="#9aa0a6"') + '<line x1="' + (x - r * .45) + '" y1="' + (y - r - .1) + '" x2="' + (x + r * .45) + '" y2="' + (y - r - .9) + '" stroke="#e0533f" stroke-width=".5"/></g>';
+        if (nt.marca === 'peligro') h += '<circle cx="' + (x - r * .74).toFixed(2) + '" cy="' + (y - r * .74).toFixed(2) + '" r="' + (r * .36).toFixed(2) + '" fill="#e0533f" stroke="#fff" stroke-width=".3"/><text x="' + (x - r * .74).toFixed(2) + '" y="' + (y - r * .72).toFixed(2) + '" font-size="' + (r * .5).toFixed(2) + '" style="fill:#fff">!</text>';
+      }
+      // aviso de amenaza: tu pieza puede ser atacada en el próximo movimiento del rival
+      if (amen.has(p.id)) h += '<path class="amenaza" d="M' + (x - r * .74).toFixed(2) + ' ' + (y - r * 1.12).toFixed(2) + 'l' + (r * .42).toFixed(2) + ' ' + (r * .74).toFixed(2) + 'h-' + (r * .84).toFixed(2) + 'z" fill="#ff4a3d" stroke="#fff" stroke-width=".3"><title>Puede ser atacada en el próximo movimiento del rival</title></path>';
       if (!v.own && c && v.fake === false && !v.all) { /* conocida */ }
-      h += '<title>' + esc('Pieza ' + p.num + ' de ' + game.name(p.owner) + (c ? ': ' + c.name : '') + (v.leader ? ' (líder)' : '')) + '</title></g>';
+      h += '<title>' + esc('Pieza ' + p.num + ' de ' + game.name(p.owner) + (c ? ': ' + c.name : '') + (v.leader ? ' (líder)' : '') + (usada ? '. Ya ha movido este turno' : '') + (amen.has(p.id) ? '. El rival puede atacarla' : '')) + '</title></g>';
     });
     g.innerHTML = h;
   }
@@ -709,7 +732,8 @@
     iniciarCaida(oculto);
     const pieces = game.s.pieces.filter((p) => p.alive && p.cell !== null && !(CO.activo && p.owner !== CO.yo)).map((p) => {
       const v = oculto ? { card: null, leader: null } : vista(p.id);
-      const c = v.card ? D.BYID[v.card] : null;
+      const nt = oculto ? null : notaDe(p);
+      const c = v.card ? D.BYID[v.card] : (nt && nt.card ? D.BYID[nt.card] : null);
       return { id: p.id, cell: p.cell, owner: p.owner, num: p.num, el: c ? elColor(c.el) : null, leader: !!v.leader, sel: !oculto && sel === p.id,
         mark: !!(modo && modo.tipo === 'revelar' && modo.candidatos.includes(p.id)), cae: oculto ? null : retrasoCaida(p) };
     });
@@ -718,6 +742,7 @@
     b3d.update({ caida: CAIDA && CAIDA.t0, pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [] });
   }
 
+  const notaPosible = () => !!game && !game.s.over && !S.todo && viewer() != null && !(typeof tuto !== 'undefined' && tuto.activo);
   function clickTablero(cell, pid) {
     if (CO.activo) { const p = pid ? game.piece(pid) : cell != null ? game.pieceAt(cell) : null; if (p && p.owner === CO.yo) coPieza(p.num - 1); else if (CO.sel) { CO.sel = null; renderColocar(); } return; }
     if (!game || game.s.over) return;
@@ -728,8 +753,20 @@
     if (sel) {
       const m = game.legalMoves(sel).find((x) => x.cell === cell);
       if (m) { mover(sel, cell); return; }
+      const ps = game.piece(sel);
+      if (ps.owner === game.cur && !(pid && game.piece(pid).owner === ps.owner)) {
+        const rz = razonNo(sel, cell);
+        if (rz) { notaTablero(esc(rz), cell, 'error'); snd('nopuede'); return; }
+      }
     }
-    if (pid) { sel = sel === pid ? null : pid; if (sel) { snd('sel'); pestana('ficha'); } renderPartida(); if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel'); }
+    if (pid) {
+      sel = sel === pid ? null : pid;
+      if (sel) { snd('sel'); pestana('ficha'); }
+      renderPartida();
+      const ps = sel && game.piece(sel);
+      if (ps && ps.owner === game.cur && game.s.turno && game.s.turno.movs.includes(sel)) notaTablero(esc(razonNo(sel, null)), ps.cell, 'error');
+      if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel');
+    }
     else { sel = null; renderPartida(); }
   }
   $('tablero').addEventListener('click', (e) => {
@@ -774,12 +811,30 @@
   $('tablero').addEventListener('wheel', (e) => { if (usa3d()) return; e.preventDefault(); zoomEn(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
   $('tablero').addEventListener('pointerdown', (e) => {
     ZM.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (ZM.ptrs.size === 2) { const [a, b] = [...ZM.ptrs.values()]; ZM.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; ZM.s0 = ZM.s; ZM.movido = true; }
-    else { ZM.ini = { x: e.clientX, y: e.clientY, zx: ZM.x, zy: ZM.y }; ZM.movido = false; }
+    clearTimeout(largoT);
+    if (ZM.ptrs.size === 2) { const [a, b] = [...ZM.ptrs.values()]; ZM.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; ZM.s0 = ZM.s; ZM.movido = true; soltarArrastre(false); }
+    else {
+      ZM.ini = { x: e.clientX, y: e.clientY, zx: ZM.x, zy: ZM.y }; ZM.movido = false;
+      if (game && !CO.activo && e.button === 0) {
+        const pid = piezaCerca(e.clientX, e.clientY, e);
+        if (pid && empezarArrastre(pid, e)) { try { $('tablero').setPointerCapture(e.pointerId); } catch (er) { /* nada */ } }
+        // mantener pulsada una pieza rival abre tus notas sobre ella
+        else if (pid && game.piece(pid).owner !== viewer() && notaPosible()) largoT = setTimeout(() => { if (ZM.ptrs.size === 1 && !ZM.movido) { ZM.movido = true; snd('sel'); abrirNotas(pid); } }, 550);
+      }
+    }
+  });
+  $('tablero').addEventListener('contextmenu', (e) => {
+    const pe = e.target.closest('[data-pid]'); if (!pe || !game || CO.activo) return;
+    if (game.piece(pe.dataset.pid).owner !== viewer() && notaPosible()) { e.preventDefault(); abrirNotas(pe.dataset.pid); }
   });
   $('tablero').addEventListener('pointermove', (e) => {
     if (!ZM.ptrs.has(e.pointerId)) return;
     ZM.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ZM.ini && Math.hypot(e.clientX - ZM.ini.x, e.clientY - ZM.ini.y) > 8) clearTimeout(largoT);
+    if (DR.pid && ZM.ptrs.size === 1) {
+      if (DR.activo || Math.hypot(e.clientX - DR.x0, e.clientY - DR.y0) > 8) moverArrastre(e.clientX, e.clientY, e);
+      return;
+    }
     if (ZM.ptrs.size === 2) {
       const [a, b] = [...ZM.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
       zoomEn((ZM.s0 * d / ZM.d0) / ZM.s, (a.x + b.x) / 2, (a.y + b.y) / 2);
@@ -791,11 +846,245 @@
       ZM.x = ZM.ini.zx - dx * upx; ZM.y = ZM.ini.zy - dy * upx; aplicarZoom();
     }
   });
-  const finPtr = (e) => { ZM.ptrs.delete(e.pointerId); if (ZM.ptrs.size < 2) ZM.ini = ZM.ptrs.size === 1 ? Object.assign({ zx: ZM.x, zy: ZM.y }, [...ZM.ptrs.values()][0]) : null; if (ZM.movido) setTimeout(() => { ZM.movido = false; }, 350); };
+  const finPtr = (e) => { clearTimeout(largoT); if (DR.pid) soltarArrastre(e.type === 'pointerup'); ZM.ptrs.delete(e.pointerId); if (ZM.ptrs.size < 2) ZM.ini = ZM.ptrs.size === 1 ? Object.assign({ zx: ZM.x, zy: ZM.y }, [...ZM.ptrs.values()][0]) : null; if (ZM.movido) setTimeout(() => { ZM.movido = false; }, 350); };
   $('tablero').addEventListener('pointerup', finPtr);
   $('tablero').addEventListener('pointercancel', finPtr);
   $('p-zmas').onclick = () => zoomEn(1.5);
   $('p-zmenos').onclick = () => zoomEn(1 / 1.5);
+  // ------------------------------------------------------------ segundo estudio de UX, fase A (25-dic)
+  // símbolo de cada elemento: la esfera del círculo superior derecho de las cartas de Felix
+  const EL_IMG = { 'Oscuro': 'oscuro', 'Luz': 'luz', 'Astral': 'astral', 'Térmico': 'termico', 'Naturaleza': 'naturaleza', 'Acuático': 'acuatico' };
+  const elImg = (el) => 'img/elem/' + (EL_IMG[el] || 'oscuro') + '.webp';
+  function simboloEl(el, x, y, r, nota) {
+    const f = (v) => v.toFixed(2);
+    return '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r + .25) + '" fill="' + elColor(el) + '" stroke="' + (nota ? '#f0b93a' : '#fff') + '" stroke-width="' + (nota ? '.45' : '.3') + '"' + (nota ? ' stroke-dasharray=".7 .45"' : '') + '/>' +
+      '<image href="' + elImg(el) + '" x="' + f(x - r) + '" y="' + f(y - r) + '" width="' + f(2 * r) + '" height="' + f(2 * r) + '" pointer-events="none"/>';
+  }
+  const chipEl = (el) => '<img class="el-sim" src="' + elImg(el) + '" alt="" title="' + esc(el) + '">';
+
+  // cuaderno del rival: notas propias sobre las piezas del rival, guardadas solo en este dispositivo
+  const KEY_NOTAS = 'subvex-notas';
+  // la partida se reconoce por sus ejércitos iniciales (no se añade nada al estado, que se comparte online)
+  function idPartida() {
+    if (!game) return null;
+    const t = game.s.pieces.map((p) => p.card + (p.leader ? '*' : '')).join(',') + '|' + game.s.players.map((p) => p.name).join('|');
+    let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
+  function notasDe(quien) { const t = store.get(KEY_NOTAS) || {}, id = idPartida(); return ((t[id] || {})[quien]) || {}; }
+  function notaDe(p) {
+    if (!game || CO.activo || game.s.over || S.todo) return null;
+    const yo = viewer(); if (yo == null || p.owner === yo) return null;
+    return notasDe(yo)[p.id] || null;
+  }
+  function guardarNota(pid, cambio) {
+    const t = store.get(KEY_NOTAS) || {}, id = idPartida(), yo = viewer();
+    const n = Object.assign({}, ((t[id] || {})[yo] || {})[pid] || {}, cambio, { t: Date.now() });
+    Object.keys(n).forEach((k) => { if (n[k] == null) delete n[k]; });
+    t[id] = t[id] || {}; t[id][yo] = t[id][yo] || {};
+    if (Object.keys(n).length <= 1) delete t[id][yo][pid]; else t[id][yo][pid] = n;
+    t[id].t = Date.now();
+    // se guardan las notas de las 6 partidas más recientes
+    const ids = Object.keys(t).sort((a, b) => (t[b].t || 0) - (t[a].t || 0)); ids.slice(6).forEach((k) => delete t[k]);
+    store.set(KEY_NOTAS, t);
+  }
+  const MARCAS = [['lider', '♛ ¿Líder?'], ['nolider', 'No es el líder'], ['peligro', '! Peligrosa']];
+  function htmlNotas(p) {
+    const n = notaDe(p) || {}, c = n.card ? D.BYID[n.card] : null;
+    let h = '<div class="notas-pieza"><div class="np-tit">Tus notas <small>solo las ves tú</small></div><div class="np-marcas">';
+    MARCAS.forEach(([k, t]) => { h += '<button class="mini-btn' + (n.marca === k ? ' si' : '') + '" data-nota-marca="' + k + '" aria-pressed="' + (n.marca === k) + '">' + t + '</button>'; });
+    h += '</div><button class="mini-btn np-carta" data-nota-carta>' + (c ? chipEl(c.el) + 'Crees que es ' + esc(c.name) + ' · cambiar' : 'Apuntar qué carta crees que es') + '</button></div>';
+    return h;
+  }
+  function elegirCartaNota(pid) {
+    const p = game.piece(pid), n = notaDe(p) || {};
+    let filtro = n.card ? D.BYID[n.card].el : D.ELEMS[0];
+    const pintar = (el) => {
+      el.querySelector('#nc-filtros').innerHTML = D.ELEMS.map((e) => '<button class="mini-btn' + (e === filtro ? ' si' : '') + '" data-nc-f="' + esc(e) + '">' + chipEl(e) + esc(e) + '</button>').join('');
+      el.querySelector('#nc-lista').innerHTML = D.CHARS.filter((c) => c.el === filtro).map((c) => '<button class="carta-mini' + (c.id === n.card ? ' elegida' : '') + '" data-nc="' + c.id + '"><img src="' + img(c.id, true) + '" alt=""><div class="pie"><b>' + esc(c.name) + '</b></div></button>').join('');
+    };
+    dialogo('¿Qué carta crees que es la pieza ' + p.num + '?', '<p class="nota">Es solo una nota para ti: el juego no te dice si aciertas.</p><div class="np-filtros" id="nc-filtros"></div><div class="rejilla" id="nc-lista"></div>',
+      [{ t: 'Borrar la nota de carta', fn: () => { guardarNota(pid, { card: null }); renderPartida(); } }, { t: 'Cancelar' }], (el) => {
+        pintar(el);
+        el.querySelector('#nc-filtros').onclick = (e) => { const b = e.target.closest('[data-nc-f]'); if (b) { filtro = b.dataset.ncF; pintar(el); } };
+        el.querySelector('#nc-lista').onclick = (e) => { const b = e.target.closest('[data-nc]'); if (!b) return; guardarNota(pid, { card: b.dataset.nc }); $('dialogo').hidden = true; snd('sel'); renderPartida(); };
+      });
+  }
+  function abrirNotas(pid) {
+    const p = game.piece(pid);
+    dialogo('Tus notas sobre la pieza ' + p.num + ' del rival', htmlNotas(p) + '<p class="nota">Lo que apuntes aquí se ve en la pieza del tablero. En partidas en el mismo dispositivo, tu rival no lo ve en su turno.</p>', [{ t: 'Listo', primario: true, fn: () => renderPartida() }], (el) => {
+      el.onclick = (e) => {
+        const m = e.target.closest('[data-nota-marca]');
+        if (m) { const n = notaDe(p) || {}; guardarNota(pid, { marca: n.marca === m.dataset.notaMarca ? null : m.dataset.notaMarca }); el.querySelector('.notas-pieza').outerHTML = htmlNotas(p); renderTablero(); return; }
+        if (e.target.closest('[data-nota-carta]')) elegirCartaNota(pid);
+      };
+    });
+  }
+
+  // alcance de una pieza si le tocara mover (para los avisos de amenaza)
+  function alcance(p) {
+    const out = new Set(T.ADJ[p.cell]);
+    const PR = game.s.reglas && game.s.reglas.portales, PO = PR === true ? T.PORTALES : PR;
+    if (PO) PO.forEach((par) => { const i = par.indexOf(p.cell); if (i >= 0) out.add(par[1 - i]); });
+    T.CARRIL[p.cell].forEach((l) => { for (const c of l) { const o = game.pieceAt(c); if (o && o.owner === p.owner) break; out.add(c); if (o) break; } });
+    return out;
+  }
+  function amenazadas() {
+    const out = new Set();
+    if (S.amenazas === false || !game || game.s.over || CO.activo || S.todo) return out;
+    const yo = viewer(); if (yo == null) return out;
+    game.alivePieces(1 - yo).forEach((e) => { if (e.cell === null) return; alcance(e).forEach((c) => { const o = game.pieceAt(c); if (o && o.owner === yo) out.add(o.id); }); });
+    return out;
+  }
+
+  // por qué no se puede mover ahí: se explica en una línea junto a la casilla
+  function razonNo(pid, cell) {
+    const p = game.piece(pid);
+    if (game.s.turno && game.s.turno.movs.includes(pid)) return 'Esta pieza ya ha movido este turno. Mueve otra distinta o termina el turno.';
+    if (cell == null || cell === p.cell) return null;
+    const a = T.cells[p.cell], b = T.cells[cell];
+    const muro = (x, y) => x.r === 5 && x.wall && y.r === 4 && T.at(4, Math.floor(x.k / 2)) === y.idx;
+    if (muro(a, b) || muro(b, a)) return 'Hay un muro entre estas dos casillas.';
+    if (T.portalDe(p.cell) === cell && !hayPortales()) return 'En este modo no hay portales.';
+    if (T.MOVES[p.cell].includes(cell)) return 'Hay una pieza en medio del pasillo.';
+    const cerca = T.MOVES[p.cell].some((c) => T.MOVES[c].includes(cell));
+    return cerca ? 'Solo se mueve a una casilla que toque, como la torre: nunca en diagonal ni dos de golpe.' : null;
+  }
+  let notaT = null;
+  function notaTablero(texto, cell, tipo) {
+    let el = $('arr-et');
+    if (!el) { el = document.createElement('div'); el.id = 'arr-et'; el.className = 'arr-et'; el.hidden = true; document.body.appendChild(el); }
+    clearTimeout(notaT);
+    if (!texto) { el.hidden = true; return; }
+    const q = cell != null ? posPantalla(cell) : null;
+    el.className = 'arr-et' + (tipo ? ' ' + tipo : '');
+    el.innerHTML = texto; el.hidden = false;
+    const W = el.offsetWidth, H = el.offsetHeight;
+    const x = q ? q.x : innerWidth / 2, y = q ? q.y : innerHeight / 2;
+    el.style.left = Math.max(6, Math.min(innerWidth - W - 6, x - W / 2)) + 'px';
+    el.style.top = Math.max(6, y - H - 30) + 'px';
+    if (tipo === 'error') notaT = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+
+  // arrastrar y soltar con imán, vista previa y lupa
+  const DR = { pid: null, x0: 0, y0: 0, activo: false, dest: null, tipo: '' };
+  let largoT = null;
+  function puedeArrastrar(pid) {
+    if (!game || game.s.over || CO.activo || modo || turnoAjeno() || game.s.pending.length) return false;
+    const p = game.piece(pid); return !!p && p.owner === game.cur && game.legalMoves(pid).length > 0;
+  }
+  function posPantalla(cell) {
+    if (usa3d() && b3d && b3d.proyectar) return b3d.proyectar(cell);
+    const sv = $('tablero'), m = sv.getScreenCTM(); if (!m) return null;
+    const [x, y] = T.center(T.cells[cell]); const pt = sv.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(m); return { x: q.x, y: q.y };
+  }
+  // la casilla válida más cercana al dedo, a menos de 56 px; si el origen está más cerca, no hay destino (soltar cancela)
+  function iman(cx, cy) {
+    const p = game.piece(DR.pid), o = posPantalla(p.cell);
+    let mejor = null, dm = 56;
+    if (o) dm = Math.min(dm, Math.hypot(o.x - cx, o.y - cy));
+    game.legalMoves(DR.pid).forEach((m) => { const q = posPantalla(m.cell); if (!q) return; const d = Math.hypot(q.x - cx, q.y - cy); if (d < dm) { dm = d; mejor = m; } });
+    return mejor;
+  }
+  function etiquetaDestino(m) {
+    if (m.enemy) return '<b>⚔ Combate</b> con la pieza ' + game.piece(m.enemy).num;
+    if (m.portal) return '<b>◎ Portal</b>';
+    if (m.carril) return '<b>» Pasillo</b> hasta aquí';
+    if (game.balizas && game.balizas().includes(m.cell)) return '<b>★ Baliza</b>';
+    if (m.cell === T.CENTER) return '<b>✦ Centro</b>';
+    return '<b>Mover aquí</b>';
+  }
+  function piezaCerca(cx, cy, e) {
+    const pe = e && e.target.closest && e.target.closest('[data-pid]');
+    if (pe) return pe.dataset.pid;
+    if (!e || e.pointerType === 'mouse') return null;
+    const sv = $('tablero'), q = puntoSvg(cx, cy); if (!q) return null;
+    const upx = sv.viewBox.baseVal.width / sv.getBoundingClientRect().width;
+    let mejor = null, dm = Math.max(3, 20 * upx);
+    game.s.pieces.forEach((p) => { if (!p.alive || p.cell === null) return; const [x, y] = T.center(T.cells[p.cell]); const d = Math.hypot(x - q.x, y - q.y); if (d < dm) { dm = d; mejor = p.id; } });
+    return mejor;
+  }
+  function empezarArrastre(pid, e) {
+    if (!puedeArrastrar(pid)) return false;
+    DR.pid = pid; DR.x0 = e.clientX; DR.y0 = e.clientY; DR.activo = false; DR.dest = null; DR.tipo = e.pointerType;
+    return true;
+  }
+  function moverArrastre(cx, cy, e) {
+    if (!DR.pid) return;
+    if (!DR.activo) {
+      DR.activo = true; ZM.movido = true;
+      if (sel !== DR.pid) { sel = DR.pid; snd('sel'); }
+      pistaPieza(null); renderPartida();
+    }
+    DR.dest = iman(cx, cy);
+    if (usa3d() && b3d) b3d.fantasma(DR.pid, DR.dest ? DR.dest.cell : null);
+    else {
+      const g = $('tablero').querySelector('[data-pid="' + DR.pid + '"]'), p = game.piece(DR.pid);
+      if (g) {
+        const [x0, y0] = T.center(T.cells[p.cell]);
+        const q = DR.dest ? (() => { const [x, y] = T.center(T.cells[DR.dest.cell]); return { x, y }; })() : puntoSvg(cx, cy);
+        g.setAttribute('transform', 'translate(' + (q.x - x0).toFixed(2) + ' ' + (q.y - y0).toFixed(2) + ')');
+        g.classList.add('arrastrada');
+      }
+      if (DR.tipo !== 'mouse') lupa(cx, cy);
+    }
+    if (DR.dest) notaTablero(etiquetaDestino(DR.dest), DR.dest.cell, 'previa' + (DR.dest.enemy ? ' combate' : ''));
+    else notaTablero('Suelta aquí para no mover', null, 'cancelar');
+    if (!DR.dest) { const el = $('arr-et'); el.style.left = Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, cx - el.offsetWidth / 2)) + 'px'; el.style.top = Math.max(6, cy - el.offsetHeight - (DR.tipo === 'mouse' ? 24 : 170)) + 'px'; }
+  }
+  function soltarArrastre(ok) {
+    if (!DR.pid) return;
+    const pid = DR.pid, d = ok !== false && DR.activo ? DR.dest : null, activo = DR.activo;
+    DR.pid = null; DR.activo = false; DR.dest = null;
+    lupa(null); notaTablero(null);
+    if (b3d && b3d.fantasma) b3d.fantasma(null, null);
+    if (!activo) return;
+    if (d && !turnoAjeno() && game.legalMoves(pid).some((m) => m.cell === d.cell)) mover(pid, d.cell);
+    else renderPartida();
+  }
+  function lupa(cx, cy) {
+    let L = $('lupa');
+    if (!L) { L = document.createElement('div'); L.id = 'lupa'; L.className = 'lupa'; L.hidden = true; L.innerHTML = '<svg viewBox="0 0 10 10"><use href="#t-raiz"/></svg>'; document.body.appendChild(L); }
+    if (cx == null || usa3d()) { L.hidden = true; return; }
+    const sv = $('tablero'), q = puntoSvg(cx, cy); if (!q) return;
+    const upx = sv.viewBox.baseVal.width / sv.getBoundingClientRect().width;
+    const TAM = 132, aum = 2.6, w = TAM * upx / aum;
+    L.firstChild.setAttribute('viewBox', (q.x - w / 2).toFixed(2) + ' ' + (q.y - w / 2).toFixed(2) + ' ' + w.toFixed(2) + ' ' + w.toFixed(2));
+    let top = cy - TAM - 56, left = cx - TAM / 2;
+    if (top < 4) { top = Math.max(4, cy - TAM / 2); left = cx < innerWidth / 2 ? cx + 56 : cx - TAM - 56; }
+    L.style.left = Math.max(4, Math.min(innerWidth - TAM - 4, left)) + 'px'; L.style.top = top + 'px';
+    L.hidden = false;
+  }
+
+  // fichas de movimiento y «Terminar turno» junto al pulgar
+  function renderPulgar() {
+    const f = $('p-fichas'), t = $('p-terminar');
+    const mio = game && !game.s.over && !CO.activo && !turnoAjeno() && !modo;
+    const n = game && game.movsPorTurno ? game.movsPorTurno() : 1, tu = game && game.s.turno || { movs: [] };
+    f.hidden = !game || game.s.over || CO.activo;
+    if (!f.hidden) {
+      const quedan = tu.fin || tu.combate ? 0 : Math.max(0, n - Math.min(n, tu.movs.length));
+      let h = ''; for (let k = 0; k < n; k++) h += '<i class="' + (k < quedan ? 'lleno' : '') + '" style="--jc:' + colorJ(game.cur) + '"></i>';
+      f.innerHTML = h; f.title = quedan === 0 ? 'Sin movimientos' : quedan === 1 ? 'Queda 1 movimiento' : 'Quedan ' + quedan + ' movimientos';
+      f.classList.toggle('ajeno', !mio);
+    }
+    t.hidden = !(mio && game.puedeTerminar && game.puedeTerminar());
+  }
+  $('p-terminar').onclick = () => $('p-pasar').onclick();
+
+  // hoja deslizante del panel en móvil: cerrada, media o completa
+  const HOJA = { estado: 'media', y0: null, h0: 0 };
+  function ponerHoja(e) { HOJA.estado = e; $('partida').dataset.hoja = e; }
+  ponerHoja('media');
+  $('p-asa').onclick = () => { if (HOJA.arrastrada) { HOJA.arrastrada = false; return; } ponerHoja(HOJA.estado === 'cerrada' ? 'media' : HOJA.estado === 'media' ? 'completa' : 'cerrada'); };
+  $('p-asa').addEventListener('pointerdown', (e) => { HOJA.y0 = e.clientY; HOJA.arrastrada = false; try { $('p-asa').setPointerCapture(e.pointerId); } catch (er) { /* nada */ } });
+  $('p-asa').addEventListener('pointermove', (e) => { if (HOJA.y0 == null) return; if (Math.abs(e.clientY - HOJA.y0) > 30) HOJA.arrastrada = true; });
+  $('p-asa').addEventListener('pointerup', (e) => {
+    if (HOJA.y0 == null) return; const dy = e.clientY - HOJA.y0; HOJA.y0 = null;
+    if (Math.abs(dy) < 30) return;
+    const orden = ['cerrada', 'media', 'completa'], i = orden.indexOf(HOJA.estado);
+    ponerHoja(orden[Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1) * (Math.abs(dy) > 160 ? 2 : 1)))]);
+  });
   // pestañas del panel en móvil: Ficha, Ejércitos, Registro
   function pestana(t) {
     $('p-panel').dataset.tab = t;
@@ -932,11 +1221,17 @@
   function relojTick() {
     const el = $('p-reloj');
     const lim = limiteTurno();
-    if (!game || CO.activo || game.s.over || !lim || (typeof tuto !== 'undefined' && tuto.activo)) { if (el) el.hidden = true; RELOJ.clave = null; return; }
+    const an = $('t-anillo'), bt = $('p-barra-tiempo');
+    const anillo = (frac, urg) => {
+      if (an) { if (frac == null) an.style.display = 'none'; else { an.style.display = ''; an.setAttribute('stroke', urg ? '#ff4a3d' : '#f0b93a'); an.setAttribute('stroke-dasharray', (frac * 100).toFixed(2) + ' 100'); an.setAttribute('opacity', urg ? '1' : '.8'); } }
+      if (bt) { bt.hidden = frac == null || !usa3d(); if (!bt.hidden) { bt.firstChild.style.width = (frac * 100).toFixed(1) + '%'; bt.firstChild.style.background = urg ? '#ff4a3d' : '#f0b93a'; } }
+    };
+    if (!game || CO.activo || game.s.over || !lim || (typeof tuto !== 'undefined' && tuto.activo)) { if (el) el.hidden = true; RELOJ.clave = null; if (game) anillo(null); return; }
     const pausa = !!sesion || !$('combate').hidden || game.s.pending.length > 0 || !$('pase').hidden;
     const clave = game.s.turnNo + ':' + game.cur;
-    if (RELOJ.clave !== clave) { if (pausa) { if (el) el.hidden = true; return; } RELOJ.clave = clave; RELOJ.fin = Date.now() + lim * 1000; }
+    if (RELOJ.clave !== clave) { if (pausa) { if (el) el.hidden = true; anillo(null); return; } RELOJ.clave = clave; RELOJ.fin = Date.now() + lim * 1000; }
     const resta = Math.max(0, RELOJ.fin - Date.now());
+    anillo(esIA() && game.cur === IAJ() ? null : resta / (lim * 1000), resta <= 15000);
     if (el) {
       const s = Math.ceil(resta / 1000);
       el.hidden = esIA() && game.cur === IAJ();
@@ -1018,11 +1313,13 @@
     if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
     const cb = $('p-cancelar'); if (cb) cb.onclick = () => { modo = null; renderPartida(); };
     renderTablero(oculto);
+    renderPulgar();
+    if (oculto) { $('p-fichas').hidden = true; $('p-terminar').hidden = true; }
     if (oculto) { $('p-ficha').className = 'ficha vacia'; $('p-ficha').innerHTML = ''; $('p-propio').innerHTML = ''; $('p-rival').innerHTML = ''; $('p-log').innerHTML = ''; return; }
     renderFicha();
     const yo = S.todo ? game.cur : viewer();
     $('p-t-propio').textContent = S.todo ? 'Ejército de ' + game.name(yo) : 'Tu ejército';
-    $('p-t-rival').textContent = S.todo ? 'Ejército de ' + game.name(1 - yo) : 'Lo que sabes de ' + game.name(1 - yo);
+    $('p-t-rival').textContent = S.todo ? 'Ejército de ' + game.name(1 - yo) : (S.memoria === 'ayuda' ? 'Lo que sabes de ' : 'Piezas de ') + game.name(1 - yo);
     $('p-propio').innerHTML = mini(yo);
     $('p-rival').innerHTML = mini(1 - yo);
     const ultimos = game.s.log.slice(-80);
@@ -1040,9 +1337,9 @@
   }
   function mini(owner) {
     return game.s.pieces.filter((p) => p.owner === owner).map((p) => {
-      const v = vista(p.id);
-      return '<button class="fm' + (p.alive ? '' : ' muerta') + (v.leader ? ' lider' : '') + (sel === p.id ? ' sel' : '') + '" data-sel="' + p.id + '" title="' + esc('Pieza ' + p.num + (v.card ? ': ' + D.BYID[v.card].name : '')) + '">' +
-        (v.card ? '<img src="' + img(v.card, true) + '" alt="">' : '<span class="q">?</span>') + '<span class="num">' + p.num + '</span></button>';
+      const v = vista(p.id), nt = !v.card && p.alive ? notaDe(p) : null, nc = nt && nt.card;
+      return '<button class="fm' + (p.alive ? '' : ' muerta') + (v.leader ? ' lider' : '') + (nc ? ' con-nota' : '') + (sel === p.id ? ' sel' : '') + '" data-sel="' + p.id + '" title="' + esc('Pieza ' + p.num + (v.card ? ': ' + D.BYID[v.card].name : '')) + '">' +
+        (v.card ? '<img src="' + img(v.card, true) + '" alt="">' : nc ? '<img src="' + img(nc, true) + '" alt="">' : '<span class="q">?</span>') + '<span class="num">' + p.num + '</span></button>';
     }).join('');
   }
   // ---------------------------------------------------------------- mano de cartas en abanico
@@ -1154,12 +1451,16 @@
       if (v.leader) h += '<div><b style="color:var(--oro)">♛ Es el líder rival</b></div>';
     }
     h += '</div>';
+    if (p.alive && p.owner !== viewer() && notaPosible()) h += htmlNotas(p);
     const acc = p.owner === game.cur && !game.s.over ? game.boardActions(p.id) : [];
     if (acc.length) h += '<div class="acciones botones">' + acc.map((a) => '<button data-acc="' + a.sp + '">Usar ' + esc(a.name) + '</button>').join('') + '</div>';
     f.innerHTML = h;
   }
   $('p-ficha').onclick = (e) => {
     const z = e.target.closest('[data-zoom]'); if (z) { verCarta(z.dataset.zoom); return; }
+    const nm = e.target.closest('[data-nota-marca]');
+    if (nm && sel) { const n = notaDe(game.piece(sel)) || {}; guardarNota(sel, { marca: n.marca === nm.dataset.notaMarca ? null : nm.dataset.notaMarca }); renderPartida(); return; }
+    if (e.target.closest('[data-nota-carta]') && sel) { elegirCartaNota(sel); return; }
     const a = e.target.closest('[data-acc]'); if (!a) return;
     const p = game.piece(sel);
     if (a.dataset.acc === 'revelacion') {
@@ -1810,7 +2111,7 @@
   })();
 
   // acceso para pruebas automáticas
-  window.__jdm = { get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), ritmo: RITMO, get on() { return ON; } };
+  window.__jdm = { get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), pos: (c) => posPantalla(c), ritmo: RITMO, get on() { return ON; } };
 
 
   // ------------------------------------------------------------------ partidas online (salas con código)
