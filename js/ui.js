@@ -42,7 +42,7 @@
   function mostrar(id) {
     SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
     if (id !== 'partida' && CO && CO.activo) cerrarColocar();
-    ['inicio', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
+    ['inicio', 'crear', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
     const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
     window.scrollTo(0, 0);
     if (id === 'inicio') pintarHero();
@@ -132,6 +132,8 @@
   pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
+  $('b-jugar').onclick = () => { snd('sel'); mostrar('crear'); };
+  $('cr-volver').onclick = () => mostrar('inicio');
   $('b-nueva').onclick = () => empezarEjercitos();
   $('b-rapida').onclick = () => {
     EJ.ia = null; EJ.online = false;
@@ -213,7 +215,7 @@
       const k = p.army.indexOf(c.id);
       return '<div class="carta-mini' + (k >= 0 ? ' elegida' : '') + '" data-id="' + c.id + '" data-num="' + (k + 1) + '" role="button" tabindex="0" aria-pressed="' + (k >= 0) + '">' +
         '<img src="' + img(c.id, true) + '" alt="" loading="lazy"><div class="pie"><b>' + esc(c.name) + '</b><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.rol) +
-        '<br>' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + '</div><button class="lupa" data-ver="' + c.id + '" aria-label="Ver la carta">+</button></div>';
+        '<br>' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + (c.abTxt ? '<small class="hab-linea" title="' + esc(c.abTxt) + '">' + esc(c.abTxt) + '</small>' : '') + '</div><button class="lupa" data-ver="' + c.id + '" aria-label="Ver la carta">+</button></div>';
     }).join('');
     const n = p.army.filter(Boolean).length;
     $('ej-cuenta').textContent = n;
@@ -240,7 +242,18 @@
     const listo = n === 16 && p.leaderNum && p.army[p.leaderNum - 1];
     $('ej-estado').textContent = n < 16 ? 'elige ' + (16 - n) + ' más' : (listo ? 'listo' : 'elige a tu líder con la corona');
     $('ej-listo').disabled = !listo;
+    // el botón dice lo que falta (estudio de UX, 25-dic)
+    $('ej-listo').textContent = n < 16 ? (16 - n === 1 ? 'Falta 1 carta' : 'Faltan ' + (16 - n) + ' cartas') : listo ? 'Listo' : 'Elige a tu líder';
+    $('ej-huecos').classList.toggle('pide-lider', n === 16 && !listo);
+    $('ej-tira').classList.toggle('pide-lider', n === 16 && !listo);
+    $('ej-volver').hidden = !!EJ.online;
+    // tira fija del móvil: las 16 miniaturas y la corona del líder
+    $('ej-tira').innerHTML = p.army.map((id, k) => '<button class="et' + (id ? '' : ' vacio') + (p.leaderNum === k + 1 ? ' lider' : '') + '" data-et="' + k + '" title="' + esc('Pieza ' + (k + 1) + (id ? ': ' + D.BYID[id].name : '')) + '">' + (id ? '<img src="' + img(id, true) + '" alt="">' : '') + '<span>' + (k + 1) + '</span></button>').join('');
   }
+  function listaEj(abrir) { const a = abrir == null ? !$('ej-huecos').closest('.mi-ejercito').classList.contains('abierto') : abrir; $('ej-huecos').closest('.mi-ejercito').classList.toggle('abierto', a); $('ej-abrir').setAttribute('aria-expanded', String(a)); $('ej-abrir').textContent = a ? 'Cerrar lista' : 'Ver lista'; }
+  $('ej-abrir').onclick = () => listaEj();
+  $('ej-tira').onclick = (e) => { if (e.target.closest('[data-et]')) listaEj(true); };
+  $('ej-volver').onclick = () => mostrar('crear');
   $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; renderEj(); } };
   function toggleCarta(id) {
     const p = EJ.players[EJ.i];
@@ -1145,7 +1158,7 @@
     setTimeout(() => { if (game && game.s.over) SND.musica('tablero'); }, 4500);
     dialogo(t, cuerpo, [
       { t: 'Ver el tablero', fn: () => { sel = null; renderPartida(); } },
-      { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('inicio'); } },
+      { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('crear'); } },
     ]);
     renderPartida();
     $('dialogo').classList.add('es-victoria');
@@ -1226,7 +1239,13 @@
     }).join('');
   }
   // Ocultismo (Felix, 24-dic): quien lleva la carta puede alternar entre lo que ve el rival y su carta real
-  const puedeVerReal = (i) => !!sesion && sesion.shown(i).fake && controlador(sesion.owner(i)) === 'local';
+  // con los dos jugadores en el mismo dispositivo, solo mientras decide el dueño de esa carta (si no, el rival la vería)
+  const puedeVerReal = (i) => {
+    if (!sesion || !sesion.shown(i).fake || controlador(sesion.owner(i)) !== 'local') return false;
+    if (esOnline() || esIA()) return true;
+    const q = sesion.prompt();
+    return !!q && q.type !== 'end' && q.who === i;
+  };
   function vistaCb(i) {
     const s = sesion, sh = s.shown(i);
     if (sh.fake && cbA.real && cbA.real[i] && puedeVerReal(i)) return { card: s.pieces[i].card, fake: false, real: true };

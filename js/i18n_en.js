@@ -682,4 +682,11 @@
     if ((r = t.match(/^(\d+) usos$/))) return r[1] + ' uses';
     return { 'nunca falla': 'never misses', 'Común': 'Common', 'sin tipo': 'no type', 'prioridad': 'priority', '1 uso': '1 use' }[t] || (EL[t] || t);
   }).join(' · '));
+  // estudio de UX, fase 2 (25-dic)
+  ex({ 'Jugar': 'Play', 'Crear partida': 'Create game', 'Volver': 'Back', '¿Cómo quieres jugar?': 'How do you want to play?', 'Dos jugadores': 'Two players',
+    'En este dispositivo. Cada uno elige su ejército.': 'On this device. Each player picks their army.', 'Partida rápida': 'Quick game',
+    'Dos jugadores en este dispositivo, con ejércitos al azar.': 'Two players on this device, with random armies.', 'Contra la máquina': 'Against the computer',
+    'Después eliges la dificultad.': 'You choose the difficulty next.', 'Online': 'Online', 'Crea una sala o únete con un código.': 'Create a room or join with a code.',
+    'Ver lista': 'See list', 'Cerrar lista': 'Close list', 'Falta 1 carta': '1 card missing', 'Elige a tu líder': 'Choose your leader', 'Modo de juego': 'Game mode', 'Tiempo por turno': 'Time per turn', 'Listo': 'Ready' });
+  pat(/^Faltan (\d+) cartas$/, '$1 cards missing');
 })(window.I18N);
