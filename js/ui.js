@@ -102,6 +102,13 @@
     $('pa-ok').onclick = () => { caja.hidden = true; if (fn) fn(); };
     $('pa-ok').focus();
   }
+  // en el cambio de turno: lo que hizo el rival, con lo que es público (lo mismo que dice el registro)
+  function resumenRival() {
+    const t = game.s.turnNo - 1, rival = 1 - game.cur;
+    const ls = game.s.log.filter((l) => l.n === t && l.p === rival && !/termina su turno|Empieza/.test(l.t)).slice(-3);
+    if (!ls.length) return;
+    $('pa-texto').innerHTML = esc($('pa-texto').textContent) + '<span class="pa-resumen">' + ls.map((l) => '<span>' + esc(l.t) + '</span>').join('') + '</span>';
+  }
   // aviso breve de a quién le toca
   function bannerTurno(texto, jugador) {
     const b = $('banner-turno');
@@ -301,6 +308,7 @@
     $('ej-listo').disabled = !listo;
     // el botón dice lo que falta (estudio de UX, 25-dic)
     $('ej-listo').textContent = n < 16 ? (16 - n === 1 ? 'Falta 1 carta' : 'Faltan ' + (16 - n) + ' cartas') : listo ? 'Listo' : 'Elige a tu líder';
+    $('ej-listo2').disabled = !listo; $('ej-listo2').textContent = n === 16 && !listo ? 'Elige líder' : 'Listo';
     $('ej-huecos').classList.toggle('pide-lider', n === 16 && !listo);
     $('ej-tira').classList.toggle('pide-lider', n === 16 && !listo);
     $('ej-volver').hidden = !!EJ.online;
@@ -309,6 +317,7 @@
   }
   function listaEj(abrir) { const a = abrir == null ? !$('ej-huecos').closest('.mi-ejercito').classList.contains('abierto') : abrir; $('ej-huecos').closest('.mi-ejercito').classList.toggle('abierto', a); $('ej-abrir').setAttribute('aria-expanded', String(a)); $('ej-abrir').textContent = a ? 'Cerrar lista' : 'Ver lista'; }
   $('ej-abrir').onclick = () => listaEj();
+  $('ej-listo2').onclick = () => $('ej-listo').click();
   $('ej-tira').onclick = (e) => { if (e.target.closest('[data-et]')) listaEj(true); };
   $('ej-volver').onclick = () => mostrar('crear');
   $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; renderEj(); } };
@@ -368,6 +377,8 @@
     sel = null; modo = null; CAIDA = null;
     CO.activo = true;
     mostrar('partida'); $('partida').classList.add('colocando'); $('p-colocar').hidden = false;
+    // tercer estudio: se empieza con todo colocado al azar; el jugador solo cambia lo que quiera y confirma
+    if (nueva()) { const l = p.army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; }
     dibujarTablero(); renderPartida();
   }
   function cerrarColocar() {
@@ -388,7 +399,8 @@
         (id === CO.lider ? '<span class="corona-l" title="Líder">♛</span>' : '') + '<img src="' + img(id, true) + '" alt=""><div class="pie"><b>' + esc(c.name) + '</b>' + esc(c.rol) + '</div></div>';
     }).join('');
     const n = CO.asig.filter(Boolean).length;
-    $('co-estado').textContent = n < 16 ? 'Colocadas ' + n + ' de 16' : 'Todas colocadas';
+    const kl = CO.asig.indexOf(CO.lider);
+    $('co-estado').textContent = n < 16 ? 'Colocadas ' + n + ' de 16' : nueva() && kl >= 0 ? '♛ Tu líder va en la pieza ' + (kl + 1) : 'Todas colocadas';
     $('co-listo').disabled = n < 16;
     renderTablero();
   }
@@ -614,6 +626,7 @@
     if (usaPase()) {
       renderPartida(true);
       pase('Turno de ' + p.name, 'Pasa el dispositivo a ' + p.name + '. Su ejército quedará a la vista.', 'Turno ' + game.s.turnNo, () => { renderPartida(); bannerTurno('Turno de ' + p.name, game.cur); }, game.cur);
+      if (nueva()) resumenRival();
     } else { renderPartida(); bannerTurno('Turno de ' + p.name, game.cur); }
   }
 
@@ -1222,6 +1235,7 @@
     $('p-deshacer').hidden = !(nueva() && mio && game.puedeDeshacer && game.puedeDeshacer() && controlador(game.cur) === 'local');
   }
   $('p-terminar').onclick = () => $('p-pasar').onclick();
+  $('p-menu2').onclick = () => $('p-menu').onclick();
   $('p-deshacer').onclick = () => {
     if (!game || turnoAjeno() || !game.puedeDeshacer()) return;
     accion({ t: 'deshace' }); sel = null; cerrarPetalos();
@@ -1409,7 +1423,7 @@
   function textoEstado() {
     if (modo) return modo.texto + (modo.tipo === 'revelar' ? '' : '');
     if (esOnline() && turnoAjeno()) return 'Esperando a que juegue ' + game.name(1 - yoOn()) + '…';
-    if (!turnoAjeno() && game.puedeTerminar && game.puedeTerminar()) return 'Puedes mover otra pieza distinta o terminar el turno.';
+    if (!turnoAjeno() && game.puedeTerminar && game.puedeTerminar() && !nueva()) return 'Puedes mover otra pieza distinta o terminar el turno.';
     return null;
   }
 
@@ -1444,6 +1458,14 @@
     }
     const d = zonaDesde();
     $('p-zonas').hidden = !d;
+    // cabina oscura (tercer estudio): solo se enseña lo que está en juego ahora mismo
+    if (nueva()) {
+      $('p-centro').hidden = !pcen;
+      if (nb) $('p-balizas').hidden = game.balizasDe(0) + game.balizasDe(1) === 0;
+      if (d) $('p-zonas').hidden = d - game.s.turnNo > 3;
+      $('p-objetivos').hidden = $('p-centro').hidden && $('p-balizas').hidden && $('p-zonas').hidden;
+      if (!d) return;
+    }
     if (d) {
       const f = d - game.s.turnNo;
       $('p-zonas').textContent = f > 0 ? 'Zonas al descubierto desde el turno ' + d + ' (faltan ' + f + ')' : 'Zonas al descubierto: el líder en su zona de aparición se revela';
@@ -1594,7 +1616,7 @@
 
   function renderFicha() {
     const f = $('p-ficha');
-    if (!sel) { f.className = 'ficha vacia'; f.innerHTML = game.s.over ? '' : 'Pulsa una de tus piezas para ver su carta y moverla. Los puntos verdes son casillas libres y los círculos rojos, combates.'; return; }
+    if (!sel) { f.className = 'ficha vacia'; f.innerHTML = game.s.over ? '' : nueva() ? 'Toca una pieza para ver su carta.' : 'Pulsa una de tus piezas para ver su carta y moverla. Los puntos verdes son casillas libres y los círculos rojos, combates.'; return; }
     const p = game.piece(sel); const v = vista(sel);
     const c = v.card ? D.BYID[v.card] : null;
     f.className = 'ficha';
@@ -1649,8 +1671,10 @@
       { t: 'Seguir jugando', primario: true },
       { t: 'Cómo se juega', fn: () => abrirPagina('reglas') },
       { t: 'Ajustes', fn: () => abrirPagina('ajustes') },
-      { t: esOnline() ? 'Salir de la sala' : 'Salir al inicio', fn: salirAlInicio },
     ];
+    if (nueva() && HAY3D) opc.push({ t: usa3d() ? 'Ver en 2D' : 'Ver en 3D', fn: () => $('p-vista').onclick() });
+    if (nueva()) opc.push({ t: SND.conf && SND.conf.mudo ? 'Activar el sonido' : 'Silenciar', fn: () => $('b-sonido').click() });
+    opc.push({ t: esOnline() ? 'Salir de la sala' : 'Salir al inicio', fn: salirAlInicio });
     if (game && !game.s.over) opc.push({ t: 'Abandonar la partida', peligro: true, fn: () => $('p-abandonar').onclick() });
     dialogo('Menú', '<p class="nota">' + (esOnline() ? 'Si sales, puedes volver a la sala desde la portada.' : 'Si sales, la partida queda guardada y puedes continuarla desde la portada.') + '</p>', opc);
   };
@@ -2131,13 +2155,14 @@
   function textoPrecision(i, m) {
     if (!(m.kind === 'atk' || m.kind === 'charge' || m.kind === 'status')) return '';
     const s = sesion, c = s.c, st = s.st; if (!st) return '';
-    if (m.nm) return '<span class="prec">nunca falla</span>';
+    if (m.nm) return '';
     const sides = [st[1], st[2]];
     const cap = c.immune(sides, 1 - i, c.elemOf(i, m)) && c.S[i].ab === 'break_imm' ? 4 : 6;
     const p = c.accOf(sides, i, m, cap), caras = p * 6;
     if (Math.abs(caras - Math.round(caras)) > 1e-6) return '<span class="prec">acierta un ' + Math.round(p * 100) + ' %</span>';
     const k = Math.round(caras);
-    return '<span class="prec"><span class="caras">' + '■'.repeat(k) + '□'.repeat(6 - k) + '</span> ' + (k === 6 ? 'acierta siempre' : 'acierta ' + k + ' de 6') + '</span>';
+    if (k >= 6) return '';
+    return '<span class="prec">acierta ' + k + ' de 6</span>';
   }
   let PRE = null; // ataque sin prioridad elegido en la pregunta de la prioridad: se aplica en cuanto toque elegirlo
   function botonesAtaque(q, who) {
@@ -2152,10 +2177,13 @@
       const ok = ops.length > 0 || pre;
       const prio = c.hasPrio(sides, who, [mi]);
       const opt = ops.length ? ops[0].o.o : [mi];
-      const pv = ok ? textoPrevision(who, mi, opt) : null;
-      h += '<button class="atq' + (ok ? '' : ' no') + (pv && pv.mal ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
-        '<span class="atq-nom">' + esc(m.name) + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (() => { const tg = (s.optInfo(who, opt, s.st).tags || []).filter((t) => t !== 'prioridad' && !/\/6$/.test(t)); return tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : ''; })() + '</span>' +
-        (ok ? (pv ? '<span class="atq-ef">' + esc(pv.t) + '</span>' : (m.txt ? '<span class="atq-ef tenue">' + esc(m.txt) + '</span>' : '')) + textoPrecision(who, m) : '<span class="atq-ef tenue">' + esc(motivoNo(who, mi, q.mode === 'fprio' ? Object.assign({}, q, { mode: 'free' }) : q)) + '</span>') +
+      // Felix (25-dic 13:03): sin daño previsto; solo nombre, PT, prioridad y, si hace falta, precisión o un aviso
+      const aviso = ok ? sinEfecto(who, mi) : null;
+      const tg = (s.optInfo(who, opt, s.st).tags || []).filter((t) => /PT|uso|dado|par |×2/.test(t));
+      const pr = ok && !aviso ? textoPrecision(who, m) : '';
+      h += '<button class="atq' + (ok ? '' : ' no') + (aviso ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
+        '<span class="atq-nom">' + esc(m.name) + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : '') + '</span>' +
+        (!ok ? '<span class="atq-ef tenue">' + esc(motivoNo(who, mi, q.mode === 'fprio' ? Object.assign({}, q, { mode: 'free' }) : q)) + '</span>' : aviso ? '<span class="atq-ef">' + esc(aviso) + '</span>' : !tg.some((t) => /PT/.test(t)) && m.txt ? '<span class="atq-ef tenue">' + esc(m.txt) + '</span>' : '') + pr +
         '</button>';
     });
     return h + '</div>';
@@ -2173,7 +2201,7 @@
       const res = q.swap ? null : resumenCombate(s, t, s.lastCode);
       // online, continúa quien tiene el turno (el atacante); el otro lo espera
       const espera = esOnline() && controlador(game.cur) !== 'local';
-      pq.innerHTML = '<div class="resultado">' + esc(t) + '</div>' + (res ? htmlResumen(res) : '') +
+      pq.innerHTML = '<div class="resultado">' + esc(t) + '</div>' + (res ? (nueva() ? '<details class="cb-resumen"><summary>Ver resumen del combate</summary>' + htmlResumen(res) + '</details>' : htmlResumen(res)) : '') +
         (espera ? '<div class="texto piensa">Esperando a que ' + esc(game.name(game.cur)) + ' continúe<span class="puntos"><i></i><i></i><i></i></span></div>' : '<button class="primario" id="cb-seguir">Continuar</button>');
       if (!espera) $('cb-seguir').onclick = () => { accion({ t: 'fin' }); seguirCombate(s, res); };
     } else {

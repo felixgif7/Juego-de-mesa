@@ -736,4 +736,7 @@
   const ef = (t) => t.replace(/^entre (\d+) y (\d+) de daño/, '$1 to $2 damage').replace(/^(\d+) de daño/, '$1 damage').replace(/le dejaría entre (\d+) y (\d+)$/, 'leaves it with $1 to $2').replace(/le dejaría (\d+) de (\d+)$/, 'leaves it with $1 of $2').replace(/lo derriba$/, 'knocks it out').replace(/puede derribarlo$/, 'may knock it out');
   pat(/^(?:entre \d+ y \d+|\d+) de daño · .+$/, (m) => ef(m));
   pat(/^te dejaría en ([\d–]+) de (\d+)$/, 'would leave you at $1 of $2');
+  ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader',
+    'Tus cartas ya están colocadas al azar. Para cambiar dos, toca una pieza y luego otra. Cuando te guste, confirma.': 'Your cards are already placed at random. To swap two, tap one piece and then another. When you are happy, confirm.' });
+  pat(/^♛ Tu líder va en la pieza (\d+)$/, '♛ Your leader is on piece $1');
 })(window.I18N);

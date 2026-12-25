@@ -850,3 +850,54 @@ body.ui-nueva .vs{animation-duration:.9s}
 .petalo .pasos{font-size:16px;font-weight:800;white-space:nowrap}
 /* en 3D, arrastrar una pieza en vertical no debe desplazar la página (antes se cortaba el gesto) */
 body.ui-nueva .lienzo3d{touch-action:none}
+/* ---- segunda tanda (25-dic tarde): minimalismo, cabina oscura ---- */
+.menu-pulgar{display:none}
+@media(max-width:980px){
+  body.ui-nueva .menu-pulgar{display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:50%;font-size:20px;background:none;border:1px solid var(--linea);color:var(--ink);order:-2}
+  body.ui-nueva .pulgar .fichas-mov{order:-1;margin-right:auto}
+  body.ui-nueva #partida .panel > .botones.peq{display:none}
+  body.ui-nueva:has(#partida:not([hidden])) .b-sonido{display:none}
+  body.ui-nueva #p-zoom{display:none}
+}
+body.ui-nueva #p-obj-lider, body.ui-nueva #p-objetivos h4{display:none}
+body.ui-nueva .objetivos{border:0;background:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+body.ui-nueva .objetivos .centro-info{font-size:13px;padding:4px 10px;border-radius:16px}
+body.ui-nueva .aviso{background:var(--bg3,rgba(127,127,127,.12));color:var(--ink);border:1px solid var(--linea)}
+body.ui-nueva .ficha.vacia{background:none;border:0;min-height:0;padding:4px 0;color:var(--dim);font-size:14px}
+body.ui-nueva .p-tabs button[aria-selected=true]{box-shadow:inset 0 -3px 0 var(--ink)}
+/* un color, un significado: el dorado queda para balizas y líder; la pieza elegida va en blanco */
+body.ui-nueva .halo{stroke:#fff;animation:none;filter:drop-shadow(0 0 1px rgba(0,0,0,.8))}
+.pa-resumen{display:grid;gap:4px;margin-top:14px;font-size:14px;opacity:.85;text-align:left}
+.pa-resumen span::before{content:'· '}
+/* elegir el ejército: compacto, solo la carta y su nombre (más detalle con +) */
+.ej-listo2{display:none}
+body.ui-nueva #ej-cartas .hab-linea{display:none}
+body.ui-nueva #ej-cartas{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+@media(max-width:900px){
+  body.ui-nueva #ej-cartas{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  body.ui-nueva #ej-cartas .carta-mini img{padding:3px 3px 0}
+  body.ui-nueva #ej-cartas .carta-mini .pie{font-size:0;padding:2px 4px 4px;text-align:center}
+  body.ui-nueva #ej-cartas .carta-mini .pie b{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.ui-nueva #ej-cartas .carta-mini .lupa{width:24px;height:24px;font-size:13px;top:3px;right:3px}
+  body.ui-nueva #ej-cartas .carta-mini.elegida::after{width:22px;height:22px;font-size:12px;top:3px;left:3px}
+  body.ui-nueva .ej-listo2{display:inline-flex;min-height:44px;padding:0 16px}
+  body.ui-nueva #ej-listo{display:none}
+  body.ui-nueva #ej-estado{font-weight:600;color:var(--dim)}
+  body.ui-nueva .ej-tira{grid-template-columns:repeat(8,minmax(0,1fr))}
+  body.ui-nueva .et{aspect-ratio:1}
+  body.ui-nueva .et img{object-position:50% 25%}
+  body.ui-nueva .ej-cuerpo{padding-bottom:130px}
+  body.ui-nueva #ej-filtros{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  body.ui-nueva #ej-filtros button{flex:none;min-height:36px;padding:0 12px;font-size:13px}
+  body.ui-nueva #ejercito .barra .botones button{min-height:36px;padding:0 12px;font-size:13px}
+  body.ui-nueva #ejercito .barra .nombre{font-size:13px}
+  body.ui-nueva #ejercito .barra .nombre input{min-height:36px}
+}
+#ejercito .barra{z-index:6}
+#ej-cartas .carta-mini .lupa{z-index:1}
+body.ui-nueva:has(#ejercito:not([hidden])) .b-sonido{display:none}
+.ayuda-nueva{display:none}
+body.ui-nueva .co-panel .ayuda{display:none}
+body.ui-nueva .co-panel .ayuda-nueva{display:block;color:var(--dim);font-size:14px;margin:4px 0 8px}
+body.ui-nueva #co-orden, body.ui-nueva #co-vaciar{display:none}
+body.ui-nueva #partida.colocando .pulgar{display:none}
