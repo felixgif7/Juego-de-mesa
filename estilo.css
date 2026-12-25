@@ -958,3 +958,36 @@ body.ui-nueva.zurdo .pulgar{right:auto;left:10px;flex-direction:row-reverse;just
 }
 body.ui-nueva #petalos .petalo:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @media (prefers-reduced-motion: reduce){ body.ui-nueva *{animation-duration:.01ms!important;transition-duration:.01ms!important} }
+/* Felix (25-dic noche): sin el botón redondo en las cartas del ejército; se mantiene pulsada para verla en grande */
+#ej-cartas .carta-mini .lupa{display:none}
+#ej-cartas .carta-mini{-webkit-touch-callout:none;user-select:none}
+/* final de partida: se puede deslizar y los botones no se cortan */
+#dialogo.es-victoria .dl-caja{overflow-x:hidden;overflow-y:auto;max-height:calc(100dvh - 24px)}
+#dialogo.es-victoria .confeti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+@media(max-width:560px){
+  #dialogo.es-victoria .dl-caja{padding:14px}
+  #dialogo.es-victoria .vic-carta img{max-height:30dvh;width:auto;max-width:100%}
+  #dialogo.es-victoria #dl-botones{position:sticky;bottom:-14px;background:var(--bg2);padding:10px 0 4px;margin-bottom:-4px}
+}
+.ej-pista{display:none}
+@media(max-width:980px){ .ej-pista{display:block;margin:0 0 6px;font-size:12px;opacity:.6} }
+/* modo inmersivo del móvil en vertical (Felix, 25-dic noche): tablero a toda pantalla y panel como hoja que se sube */
+.sel-mini{display:none}
+@media(max-width:980px) and (orientation:portrait){
+  body.ui-nueva #partida.inmersivo:not(.colocando) .mesa{display:block;height:100dvh}
+  body.ui-nueva #partida.inmersivo:not(.colocando) .tablero-caja{height:calc(100dvh - 64px - var(--hoja-min,56px));padding:0;align-content:center}
+  body.ui-nueva #partida.inmersivo:not(.colocando) #tablero{width:100%;max-height:100%}
+  body.ui-nueva #partida.inmersivo:not(.colocando) #tablero3d{height:calc(100dvh - 64px - var(--hoja-min,56px));width:100%;min-height:0}
+  body.ui-nueva #partida.inmersivo:not(.colocando) .panel{position:fixed;left:0;right:0;bottom:64px;z-index:8;max-height:60dvh;padding:2px 12px 10px;border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.3);background:var(--bg2);overflow:auto;transition:max-height .2s}
+  body.ui-nueva #partida.inmersivo:not(.colocando) .hoja-asa{display:grid}
+  body.ui-nueva #partida.inmersivo[data-hoja=cerrada]:not(.colocando) .panel > :not(.hoja-asa):not(#p-estado):not(.sel-mini):not(#p-aviso){display:none}
+  body.ui-nueva #partida.inmersivo[data-hoja=cerrada] #p-estado{cursor:pointer}
+  body.ui-nueva #partida.inmersivo[data-hoja=cerrada] #p-turno-sub{display:none}
+  body.ui-nueva #partida.inmersivo .estado-turno .turno{font-size:20px}
+  body.ui-nueva #partida.inmersivo[data-hoja=cerrada] .sel-mini:not([hidden]){display:flex!important}
+  body.ui-nueva #partida.inmersivo[data-hoja=cerrada]:has(.sel-mini:not([hidden])) #p-estado{display:none}
+  .sel-mini{align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 2px;background:none;border:0;color:var(--ink);font-size:14px;text-align:left}
+  .sel-mini .bola{width:14px;height:14px;border-radius:50%;flex:none}
+  .sel-mini .sm-ver{margin-left:auto;opacity:.6;font-size:12px;white-space:nowrap}
+  body.ui-nueva #partida.inmersivo .panel{padding-bottom:10px}
+}

@@ -363,6 +363,8 @@
     'Todas colocadas': 'All placed',
     'Tus piezas en el tablero': 'Your pieces on the board',
     'Pulsa una carta y después la pieza del tablero a la que quieras asociarla. Pulsa dos piezas para intercambiar sus cartas, o pulsa dos veces una pieza para devolver su carta a la mano. Puedes cambiarlo todo hasta que confirmes. Las piezas del rival aparecerán cuando empiece la partida.': 'Tap a card and then the piece on the board you want to link it to. Tap two pieces to swap their cards, or tap a piece twice to return its card to your hand. You can change everything until you confirm. Your opponent\'s pieces will appear when the game starts.',
+    'Toca una carta para añadirla y mantenla pulsada para verla en grande. Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.': 'Tap a card to add it and hold it to see it large. Choose 16 creatures and tap the crown to pick your leader. Then you will place them on your pieces while looking at the board.',
+    'Mantén pulsada una carta para verla en grande.': 'Hold a card to see it large.',
     'Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.': 'Choose 16 creatures and tap the crown to pick your leader. Then you will place them on your pieces while looking at the board.',
     'Balizas': 'Beacons',
     'Baliza: gana quien empiece su turno con piezas en las 4 balizas': 'Beacon: whoever starts their turn with pieces on all 4 beacons wins',
@@ -413,6 +415,8 @@
   pat(R('Turno (\\d+)'), 'Turn $1');
   pat(/^Pasillo de (\d+) casillas: elige hasta dónde$/, 'Corridor of $1 cells: choose how far');
   pat(/^Atacar a la pieza (\d+)$/, 'Attack piece $1');
+  pat(/^Pieza (\d+) ·$/, 'Piece $1 ·');
+  pat(/^Pieza (\d+)$/, 'Piece $1');
   pat(/^Avanzar (\d+) casillas?$/, (m, n) => 'Advance ' + n + (n === '1' ? ' cell' : ' cells'));
   pat(/^Mover aquí: ([\s\S]*)$/, (m, r) => 'Move here: ' + I18N.sub(r));
   pat(R('turno (\\d+) · zonas al descubierto en (\\d+)'), 'turn $1 · spawn zones exposed in $2');
@@ -748,7 +752,7 @@
   const ef = (t) => t.replace(/^entre (\d+) y (\d+) de daño/, '$1 to $2 damage').replace(/^(\d+) de daño/, '$1 damage').replace(/le dejaría entre (\d+) y (\d+)$/, 'leaves it with $1 to $2').replace(/le dejaría (\d+) de (\d+)$/, 'leaves it with $1 of $2').replace(/lo derriba$/, 'knocks it out').replace(/puede derribarlo$/, 'may knock it out');
   pat(/^(?:entre \d+ y \d+|\d+) de daño · .+$/, (m) => ef(m));
   pat(/^te dejaría en ([\d–]+) de (\d+)$/, 'would leave you at $1 of $2');
-  ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader', 'Inmunes a': 'Immune to', 'Momentos clave': 'Key moments', 'Primera caída': 'First fall', 'Última caída': 'Last fall', 'Revancha': 'Rematch', 'Cartas inmunes a los ataques de cada tipo por su elemento': 'Cards immune to each attack type because of their element',
+  ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader', 'Inmunes a': 'Immune to', 'Ver ficha ▴': 'See card ▴', 'Momentos clave': 'Key moments', 'Primera caída': 'First fall', 'Última caída': 'Last fall', 'Revancha': 'Rematch', 'Cartas inmunes a los ataques de cada tipo por su elemento': 'Cards immune to each attack type because of their element',
     'Tus cartas ya están colocadas al azar. Para cambiar dos, toca una pieza y luego otra. Cuando te guste, confirma.': 'Your cards are already placed at random. To swap two, tap one piece and then another. When you are happy, confirm.' });
   pat(/^♛ Tu líder va en la pieza (\d+)$/, '♛ Your leader is on piece $1');
 })(window.I18N);

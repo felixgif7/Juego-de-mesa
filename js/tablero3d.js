@@ -300,6 +300,7 @@
 
     // ------------------------------------------------------------ cámara
     const cam = { yaw: 0, elev: 0.74, zoom: 1, objYaw: 0, anim: null };
+    const elevBase = () => (camera.aspect < 0.7 ? 0.98 : 0.74);
     const OBJETIVO = new THREE.Vector3(0, 0, 6);
     let ancho = 1, alto = 1, distBase = 230;
     function colocarCamara() {
@@ -326,7 +327,9 @@
       if (w === ancho && h === alto) return;
       ancho = w; alto = h;
       renderer.setSize(w, h, false);
+      const eraBase = Math.abs(cam.elev - elevBase()) < 1e-3;
       camera.aspect = w / h; camera.updateProjectionMatrix();
+      if (eraBase && !cam.anim) cam.elev = elevBase();
       ajustarDistancia(); pedir();
     }
     const ro = G.ResizeObserver ? new ResizeObserver(redimensionar) : null;
@@ -338,8 +341,8 @@
       while (objetivo - cam.yaw > Math.PI) objetivo -= 2 * Math.PI;
       while (cam.yaw - objetivo > Math.PI) objetivo += 2 * Math.PI;
       const reduce = G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (inmediato || reduce) { cam.yaw = objetivo; cam.elev = 0.74; cam.zoom = 1; cam.anim = null; colocarCamara(); pedir(); return; }
-      cam.anim = { y0: cam.yaw, y1: objetivo, e0: cam.elev, e1: 0.74, z0: cam.zoom, z1: 1, t0: performance.now(), dur: 1100 };
+      if (inmediato || reduce) { cam.yaw = objetivo; cam.elev = elevBase(); cam.zoom = 1; cam.anim = null; colocarCamara(); pedir(); return; }
+      cam.anim = { y0: cam.yaw, y1: objetivo, e0: cam.elev, e1: elevBase(), z0: cam.zoom, z1: 1, t0: performance.now(), dur: 1100 };
       pedir();
     }
 

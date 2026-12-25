@@ -347,7 +347,18 @@
     else { const libre = p.army.indexOf(null); if (libre < 0) return; p.army[libre] = id; }
     renderEj();
   }
+  // Felix (25-dic): sin el botón redondo; mantener pulsada una carta (o clic derecho) la abre en grande
+  const PULS = { t: null, largo: false };
+  $('ej-cartas').addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('[data-id]'); if (!c || e.button > 0) return;
+    PULS.largo = false; clearTimeout(PULS.t);
+    PULS.t = setTimeout(() => { PULS.largo = true; verCarta(c.dataset.id); }, 450);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => $('ej-cartas').addEventListener(ev, () => clearTimeout(PULS.t)));
+  $('ej-cartas').addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 6)) clearTimeout(PULS.t); });
+  $('ej-cartas').addEventListener('contextmenu', (e) => { const c = e.target.closest('[data-id]'); if (!c) return; e.preventDefault(); clearTimeout(PULS.t); PULS.largo = true; verCarta(c.dataset.id); });
   $('ej-cartas').onclick = (e) => {
+    if (PULS.largo) { PULS.largo = false; return; }
     const v = e.target.closest('[data-ver]'); if (v) { verCarta(v.dataset.ver); return; }
     const c = e.target.closest('[data-id]'); if (c) toggleCarta(c.dataset.id);
   };
@@ -913,10 +924,10 @@
     const f = (v) => v.toFixed(2);
     if (nueva()) r = r * 1.3;
     return '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r + .25) + '" fill="' + elColor(el) + '" stroke="' + (nota ? '#f0b93a' : '#fff') + '" stroke-width="' + (nota ? '.45' : '.3') + '"' + (nota ? ' stroke-dasharray=".7 .45"' : '') + '/>' +
-      '<image href="' + elImg(el) + '" x="' + f(x - r) + '" y="' + f(y - r) + '" width="' + f(2 * r) + '" height="' + f(2 * r) + '" pointer-events="none"/>' + (nueva() ? glifoSvg(el, x, y, r) : '');
+      '<image href="' + elImg(el) + '" x="' + f(x - r) + '" y="' + f(y - r) + '" width="' + f(2 * r) + '" height="' + f(2 * r) + '" pointer-events="none"/>'; // Felix (25-dic): solo sus iconos, sin símbolo encima
   }
   const chipEl = (el) => nueva() && GLIFO[el]
-    ? '<svg class="el-sim" viewBox="-1 -1 2 2" role="img" aria-label="' + esc(el) + '"><title>' + esc(el) + '</title><image href="' + elImg(el) + '" x="-1" y="-1" width="2" height="2"/>' + glifoSvg(el, 0, 0, 1) + '</svg>'
+    ? '<svg class="el-sim" viewBox="-1 -1 2 2" role="img" aria-label="' + esc(el) + '"><title>' + esc(el) + '</title><image href="' + elImg(el) + '" x="-1" y="-1" width="2" height="2"/></svg>'
     : '<img class="el-sim" src="' + elImg(el) + '" alt="" title="' + esc(el) + '">';
 
   // cuaderno del rival: notas propias sobre las piezas del rival, guardadas solo en este dispositivo
@@ -1267,8 +1278,19 @@
   function ponerHoja(e) { HOJA.estado = e; $('partida').dataset.hoja = e; }
   ponerHoja('media');
   // interfaz nueva: en móviles altos el panel queda fijo; en los bajos solo dos alturas (cerrada y media)
-  function ordenHoja() { return !nueva() ? ['cerrada', 'media', 'completa'] : innerHeight >= 700 || innerWidth > innerHeight ? ['media'] : ['cerrada', 'media']; }
-  function ajustarHoja() { const o = ordenHoja(); if (!o.includes(HOJA.estado)) ponerHoja('media'); $('partida').classList.toggle('hoja-fija', o.length === 1); }
+  // Felix (25-dic noche): en el móvil en vertical el tablero ocupa toda la pantalla y el panel es una hoja que se sube (cerrada por defecto)
+  const inmersivo = () => nueva() && innerWidth <= 980 && innerHeight > innerWidth;
+  function ordenHoja() { return !nueva() ? ['cerrada', 'media', 'completa'] : inmersivo() ? ['cerrada', 'media'] : innerHeight >= 700 || innerWidth > innerHeight ? ['media'] : ['cerrada', 'media']; }
+  function ajustarHoja() {
+    const o = ordenHoja(), imm = inmersivo(), antes = $('partida').classList.contains('inmersivo');
+    $('partida').classList.toggle('inmersivo', imm);
+    if (imm && !antes) ponerHoja('cerrada'); else if (!o.includes(HOJA.estado)) ponerHoja('media');
+    $('partida').classList.toggle('hoja-fija', o.length === 1);
+  }
+  // en modo inmersivo: tocar la línea del turno o el resumen de la pieza sube la hoja; tocar el tablero la baja
+  $('p-estado').addEventListener('click', () => { if (inmersivo()) ponerHoja(HOJA.estado === 'cerrada' ? 'media' : 'cerrada'); });
+  $('p-selmini').addEventListener('click', () => { if (inmersivo()) { pestana('ficha'); ponerHoja('media'); } });
+  document.querySelector('#partida .tablero-caja').addEventListener('pointerdown', (e) => { if (inmersivo() && HOJA.estado !== 'cerrada' && !e.target.closest('.pulgar')) ponerHoja('cerrada'); }, true);
   addEventListener('resize', ajustarHoja); ajustarHoja();
   $('p-asa').onclick = () => { if (HOJA.arrastrada) { HOJA.arrastrada = false; return; } const o = ordenHoja(); ponerHoja(o[(o.indexOf(HOJA.estado) + 1) % o.length]); };
   $('p-asa').addEventListener('pointerdown', (e) => { HOJA.y0 = e.clientY; HOJA.arrastrada = false; try { $('p-asa').setPointerCapture(e.pointerId); } catch (er) { /* nada */ } });
@@ -1510,6 +1532,13 @@
   }
   function renderPartida(oculto) {
     ajustarHoja();
+    { const sp = sel && game ? game.piece(sel) : null; // resumen de la pieza elegida en la hoja cerrada
+      const mini = $('p-selmini');
+      if (sp && inmersivo() && !CO.activo) {
+        const c = sp.owner === viewer() || S.todo || game.s.over ? D.BYID[sp.card] : null;
+        mini.innerHTML = '<span class="bola" style="background:' + colorJ(sp.owner) + '"></span><span>Pieza ' + sp.num + (c ? ' · <b>' + esc(c.name) + '</b>' + (c.hp != null ? ' · HP ' + c.hp + ' · SPD ' + c.spd : '') : '') + '</span><span class="sm-ver">Ver ficha ▴</span>';
+        mini.hidden = false;
+      } else mini.hidden = true; }
     anunciarLog();
     if (!game) return;
     if (CO.activo) { renderColocar(); return; }
