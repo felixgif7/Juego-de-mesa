@@ -901,3 +901,60 @@ body.ui-nueva .co-panel .ayuda{display:none}
 body.ui-nueva .co-panel .ayuda-nueva{display:block;color:var(--dim);font-size:14px;margin:4px 0 8px}
 body.ui-nueva #co-orden, body.ui-nueva #co-vaciar{display:none}
 body.ui-nueva #partida.colocando .pulgar{display:none}
+/* portada en el móvil: todo en una pantalla, sin deslizar (Felix, 25-dic) */
+@media(max-width:760px){
+  #inicio .hero{padding-top:12px;gap:4px;min-height:100dvh;align-content:center}
+  #inicio .hero-cartas{height:min(24dvh,210px)}
+  #inicio .marca{width:min(78%,320px);margin:0 auto .3em}
+  #inicio h1{font-size:clamp(26px,7.5vw,34px);text-align:center;margin:.1em 0 .5em}
+  #inicio .portada-botones{gap:8px}
+}
+@media(max-width:980px){ body.ui-nueva #partida.hoja-fija .hoja-asa{display:none} }
+/* ejército por roles y medidor (tercera tanda, 25-dic) */
+body.ui-nueva #ej-cartas .ej-rol{grid-column:1/-1;margin:10px 0 0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--texto2,inherit);opacity:.7;font-weight:600}
+body.ui-nueva #ej-cartas .ej-rol:first-child{margin-top:0}
+.ej-medidor{font-size:12px;margin-top:8px;display:grid;gap:4px}
+.ej-medidor[hidden]{display:none}
+.ej-medidor .em-fila{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;opacity:.85}
+.ej-medidor .em-fila span{display:inline-flex;align-items:center;gap:3px}
+.ej-medidor .em-fila .cero{opacity:.35}
+.ej-medidor .el-sim{width:15px;height:15px}
+@media(max-width:980px){ .mi-ejercito:not(.abierto) > .ej-medidor:not([hidden]){display:grid} }
+/* un color, un significado (tercera tanda, 25-dic): el dorado queda solo para el líder, las balizas y la victoria */
+body.ui-nueva button:focus-visible,body.ui-nueva input:focus-visible,body.ui-nueva select:focus-visible{outline-color:var(--ink)}
+body.ui-nueva .hueco.sel,body.ui-nueva .fm.sel{border-color:var(--ink)}
+body.ui-nueva .obj-zonas.activa{color:inherit}
+body.ui-nueva .rg-tabs button[aria-selected=true]{box-shadow:inset 0 -3px 0 var(--ink)}
+body.ui-nueva .cr-n,body.ui-nueva .rg-ic,body.ui-nueva .rg-leyenda li::before{background:var(--ink);color:var(--bg)}
+body.ui-nueva .notas-pieza .mini-btn.si{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body.ui-nueva .np-filtros .mini-btn.si{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+body.ui-nueva #nc-lista .carta-mini.elegida{outline-color:var(--ink)}
+body.ui-nueva .fm.con-nota{outline-color:var(--ink)}
+body.ui-nueva .rango input{accent-color:var(--ink)}
+.vic-momentos{margin:14px auto 0;max-width:560px;text-align:left;font-size:13px}
+.vic-momentos h4{margin:0 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+.vic-momentos ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.vic-momentos li{display:grid;grid-template-columns:70px 1fr;gap:8px;line-height:1.35}
+.vic-momentos .vm-t{opacity:.6;font-variant-numeric:tabular-nums}
+/* móvil en horizontal (accesibilidad, 25-dic): tablero a la izquierda a toda altura, panel a la derecha */
+@media(max-width:980px) and (orientation:landscape) and (max-height:560px){
+  #partida .mesa{grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #partida .tablero-caja{padding:4px}
+  #partida #tablero,#partida[data-hoja] #tablero{width:calc(100dvh - 8px);max-width:60vw}
+  #partida #tablero3d,#partida[data-hoja] #tablero3d{height:calc(100dvh - 8px);width:min(60vw,calc(100dvh * 1.15));min-height:0}
+  #partida .hoja-asa{display:none}
+  #partida .panel{height:100dvh;padding-bottom:72px}
+  body.ui-nueva .pulgar{position:fixed;left:auto;right:0;bottom:0;width:auto;min-height:0;background:none;border:0;box-shadow:none;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+}
+/* accesibilidad (25-dic) */
+.solo-lector{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+body.ui-nueva.zurdo .pulgar{right:auto;left:10px;flex-direction:row-reverse;justify-content:flex-start}
+@media(max-width:980px){
+  body.ui-nueva.zurdo .pulgar{left:0;right:0;flex-direction:row-reverse;justify-content:flex-end}
+  body.ui-nueva.zurdo .pulgar .fichas-mov{margin-right:0;margin-left:auto}
+}
+@media(max-width:980px) and (orientation:landscape) and (max-height:560px){
+  body.ui-nueva.zurdo .pulgar{left:0;right:auto}
+}
+body.ui-nueva #petalos .petalo:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion: reduce){ body.ui-nueva *{animation-duration:.01ms!important;transition-duration:.01ms!important} }

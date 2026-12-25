@@ -27,10 +27,10 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true, zurdo: false }, store.get(KEY_AJ) || {});
   // tercer estudio de UX (25-dic): la interfaz nueva se puede apagar en Ajustes para volver a la de la fase A
   const nueva = () => S.ui !== 'anterior';
-  const aplicarUi = () => document.body.classList.toggle('ui-nueva', nueva());
+  const aplicarUi = () => { document.body.classList.toggle('ui-nueva', nueva()); document.body.classList.toggle('zurdo', !!S.zurdo); };
   if (!PIEZAS[S.piezas]) S.piezas = 'metal';
   const colorJ = (i) => PIEZAS[S.piezas].cuerpo[i];
   const tintaJ = (i) => PIEZAS[S.piezas].tinta[i];
@@ -39,7 +39,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -150,6 +150,7 @@
   $('a-ui').onchange = (e) => { S.ui = e.target.checked ? 'nueva' : 'anterior'; guardarAjustes(); aplicarUi(); if (game && !$('partida').hidden) renderPartida(); };
   $('a-vibrar').onchange = (e) => { S.vibrar = e.target.checked; guardarAjustes(); };
   $('a-riesgo').onchange = (e) => { S.riesgo = e.target.checked; guardarAjustes(); };
+  $('a-zurdo').checked = !!S.zurdo; $('a-zurdo').onchange = (e) => { S.zurdo = e.target.checked; guardarAjustes(); aplicarUi(); };
   aplicarUi();
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
   $('b-jugar').onclick = () => { snd('sel'); mostrar('crear'); };
@@ -275,13 +276,31 @@
     const filtros = ['Todos'].concat(D.ELEMS);
     $('ej-filtros').innerHTML = filtros.map((f) => '<button data-f="' + esc(f) + '" class="' + (EJ.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : '<span class="el-chip" style="background:' + elColor(f) + '"></span>') + esc(f) + '</button>').join('');
     const lista = D.CHARS.filter((c) => EJ.filtro === 'Todos' || c.el === EJ.filtro);
+    // interfaz nueva: las cartas se agrupan por rol, con un título por grupo
+    const ROLES = ['Atacante', 'Mixto', 'Tanque', 'Explorador', 'Especial'];
+    const rolDe = (c) => String(c.rol).replace(/\s*\d+$/, '');
+    if (nueva()) lista.sort((x, y) => ROLES.indexOf(rolDe(x)) - ROLES.indexOf(rolDe(y)));
+    let rolAnt = null;
     $('ej-cartas').innerHTML = lista.map((c) => {
+      const tit = nueva() && rolDe(c) !== rolAnt ? '<h4 class="ej-rol">' + esc(rolDe(c)) + '</h4>' : ''; rolAnt = rolDe(c);
+      return tit + cartaEj(c);
+    }).join('');
+    function cartaEj(c) {
       const k = p.army.indexOf(c.id);
       return '<div class="carta-mini' + (k >= 0 ? ' elegida' : '') + '" data-id="' + c.id + '" data-num="' + (k + 1) + '" role="button" tabindex="0" aria-pressed="' + (k >= 0) + '">' +
         '<img src="' + img(c.id, true) + '" alt="" loading="lazy"><div class="pie"><b>' + esc(c.name) + '</b><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.rol) +
         '<br>' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + (c.abTxt ? '<small class="hab-linea" title="' + esc(c.abTxt) + '">' + esc(c.abTxt) + '</small>' : '') + '</div><button class="lupa" data-ver="' + c.id + '" aria-label="Ver la carta">+</button></div>';
-    }).join('');
+    }
     const n = p.army.filter(Boolean).length;
+    // medidor: cuántas cartas de cada rol llevas y cuántas son inmunes a cada tipo de ataque por su elemento
+    if (nueva() && n) {
+      const elegidas = p.army.filter(Boolean).map((id) => D.BYID[id]);
+      const roles = ROLES.map((r) => [r, elegidas.filter((c) => rolDe(c) === r).length]).filter((x) => x[1]);
+      const inm = D.ELEMS.map((e) => [e, elegidas.filter((c) => D.BEATS[c.el] === e).length]);
+      $('ej-medidor').innerHTML = '<div class="em-fila">' + roles.map((x) => '<span>' + esc(x[0]) + ' <b>' + x[1] + '</b></span>').join('') + '</div>' +
+        '<div class="em-fila" title="Cartas inmunes a los ataques de cada tipo por su elemento">Inmunes a ' + inm.map((x) => '<span class="' + (x[1] ? '' : 'cero') + '">' + chipEl(x[0]) + '<b>' + x[1] + '</b></span>').join('') + '</div>';
+      $('ej-medidor').hidden = false;
+    } else $('ej-medidor').hidden = true;
     $('ej-cuenta').textContent = n;
     $('ej-huecos').innerHTML = p.army.map((id, k) => {
       const c = id ? D.BYID[id] : null;
@@ -645,8 +664,8 @@
     h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
     // balizas (Felix, 24-dic): casilla dorada con una estrella
     if (game && game.balizas) game.balizas().forEach((cell) => {
-      const c = T.cells[cell], [x, y] = T.center(c);
-      h += '<path d="' + T.sectorPath(c) + '" fill="#e8b730" fill-opacity=".32" stroke="#e8b730" stroke-width="1.3" pointer-events="none"/>';
+      const c = T.cells[cell], [x, y] = T.center(c), oc = nueva() ? game.pieceAt(cell) : null, cb = oc ? colorJ(oc.owner) : '#e8b730';
+      h += '<path d="' + T.sectorPath(c) + '" fill="' + cb + '" fill-opacity="' + (oc ? '.55' : '.32') + '" stroke="' + cb + '" stroke-width="1.3" pointer-events="none"/>';
       h += '<path d="' + estrella(x, y, 3.4) + '" fill="#e8b730" stroke="#3a2a05" stroke-width=".35" pointer-events="none"/><title>Baliza: gana quien empiece su turno con piezas en las 4 balizas</title>';
     });
     // portales (Felix, 24-dic): cada pareja con su color, borde de la casilla y espiral en el centro
@@ -760,7 +779,7 @@
     });
     const marks = modo && (modo.tipo === 'huida' || modo.tipo === 'res-casilla') ? modo.celdas : [];
     const lm = game.s.lastMove;
-    b3d.update({ caida: CAIDA && CAIDA.t0, pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [] });
+    b3d.update({ caida: CAIDA && CAIDA.t0, pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [], balizasDe: nueva() && game.balizas ? game.balizas().reduce((o, c) => { const q = game.pieceAt(c); if (q) o[c] = q.owner; return o; }, {}) : null });
   }
 
   const notaPosible = () => !!game && !game.s.over && !S.todo && viewer() != null && !(typeof tuto !== 'undefined' && tuto.activo);
@@ -1157,7 +1176,8 @@
     PET.pid = pid;
     let h = '';
     const boton = (m, px, py, cont, extra) => {
-      const nombre = m.enemy ? 'Atacar a la pieza ' + game.piece(m.enemy).num : 'Mover aquí';
+      const base = etiquetaBase(m).replace(/<[^>]*>/g, '').replace(/^[^\wÁÉÍÓÚáéíóúñ»]+/, '').trim();
+      const nombre = m.enemy ? 'Atacar a la pieza ' + game.piece(m.enemy).num : base === 'Mover aquí' ? base : 'Mover aquí: ' + base;
       return '<button class="petalo' + (m.enemy ? ' combate' : '') + '"' + (extra || ' data-cell="' + m.cell + '"') + ' style="left:' + (px - 24).toFixed(0) + 'px;top:' + (py - 24).toFixed(0) + 'px" aria-label="' + esc(nombre) + '">' + cont + '</button>';
     };
     if (gi != null && R.grupos[gi]) {
@@ -1166,7 +1186,7 @@
       const filas = Math.ceil(g.length / porFila), ancho = Math.min(g.length, porFila) * 54;
       const y0 = R.o.y + (R.o.y > innerHeight / 2 ? -60 - (filas - 1) * 54 : 60);
       const x0 = Math.max(8 + 27, Math.min(innerWidth - 8 - ancho + 27, R.o.x - ancho / 2 + 27));
-      g.forEach((it, k) => { h += boton(it.m, x0 + (k % porFila) * 54, y0 + Math.floor(k / porFila) * 54, '<span class="pasos">' + (k + 1) + '</span>'); });
+      g.forEach((it, k) => { h += boton(it.m, x0 + (k % porFila) * 54, y0 + Math.floor(k / porFila) * 54, '<span class="pasos">' + (k + 1) + '</span>').replace(/aria-label="Mover aquí[^"]*"/, 'aria-label="Avanzar ' + (k + 1) + (k ? ' casillas' : ' casilla') + '"'); });
     } else {
       // un pétalo por dirección; los destinos de un mismo pasillo van juntos en uno
       const items = R.grupos.map((g, k) => ({ g: g, k: k, a: g[0].a }));
@@ -1188,7 +1208,7 @@
       items.forEach((x, k) => {
         const px = xs[k] + ddx, py = ys[k] + ddy;
         const m = x.g[0].m, ic = iconoDestino(m);
-        if (x.g.length > 1) h += boton(m, px, py, '<span class="pasos">» ' + x.g.length + '</span>', ' data-grupo="' + x.k + '" title="Pasillo: elige hasta dónde"');
+        if (x.g.length > 1) h += boton(m, px, py, '<span class="pasos">» ' + x.g.length + '</span>', ' data-grupo="' + x.k + '" title="Pasillo: elige hasta dónde"').replace(/aria-label="[^"]*"/, 'aria-label="Pasillo de ' + x.g.length + ' casillas: elige hasta dónde"');
         else h += boton(m, px, py, ic ? '<span>' + ic + '</span>' : '<span class="flecha" style="transform:rotate(' + (x.g[0].a * 180 / Math.PI).toFixed(0) + 'deg)">➜</span>');
       });
     }
@@ -1197,7 +1217,7 @@
   // al pasar el dedo o el ratón por un pétalo, se señala su casilla
   $('petalos').addEventListener('pointerover', (e) => { const b = e.target.closest('[data-cell]'); if (b && PET.pid) notaTablero(etiquetaDestino(game.legalMoves(PET.pid).find((m) => m.cell === +b.dataset.cell) || {}), +b.dataset.cell, 'previa'); });
   $('petalos').addEventListener('click', (e) => {
-    const gr = e.target.closest('[data-grupo]'); if (gr) { abrirPetalos(PET.pid, +gr.dataset.grupo); return; }
+    const gr = e.target.closest('[data-grupo]'); if (gr) { abrirPetalos(PET.pid, +gr.dataset.grupo); if (e.detail === 0) { const f = $('petalos').querySelector('button'); if (f) f.focus(); } return; }
     const b = e.target.closest('[data-cell]'); if (!b) return;
     const pid = PET.pid, cell = +b.dataset.cell; cerrarPetalos(); notaTablero(null);
     if (pid && !turnoAjeno() && game.legalMoves(pid).some((m) => m.cell === cell)) mover(pid, cell);
@@ -1246,14 +1266,18 @@
   const HOJA = { estado: 'media', y0: null, h0: 0 };
   function ponerHoja(e) { HOJA.estado = e; $('partida').dataset.hoja = e; }
   ponerHoja('media');
-  $('p-asa').onclick = () => { if (HOJA.arrastrada) { HOJA.arrastrada = false; return; } ponerHoja(HOJA.estado === 'cerrada' ? 'media' : HOJA.estado === 'media' ? 'completa' : 'cerrada'); };
+  // interfaz nueva: en móviles altos el panel queda fijo; en los bajos solo dos alturas (cerrada y media)
+  function ordenHoja() { return !nueva() ? ['cerrada', 'media', 'completa'] : innerHeight >= 700 || innerWidth > innerHeight ? ['media'] : ['cerrada', 'media']; }
+  function ajustarHoja() { const o = ordenHoja(); if (!o.includes(HOJA.estado)) ponerHoja('media'); $('partida').classList.toggle('hoja-fija', o.length === 1); }
+  addEventListener('resize', ajustarHoja); ajustarHoja();
+  $('p-asa').onclick = () => { if (HOJA.arrastrada) { HOJA.arrastrada = false; return; } const o = ordenHoja(); ponerHoja(o[(o.indexOf(HOJA.estado) + 1) % o.length]); };
   $('p-asa').addEventListener('pointerdown', (e) => { HOJA.y0 = e.clientY; HOJA.arrastrada = false; try { $('p-asa').setPointerCapture(e.pointerId); } catch (er) { /* nada */ } });
   $('p-asa').addEventListener('pointermove', (e) => { if (HOJA.y0 == null) return; if (Math.abs(e.clientY - HOJA.y0) > 30) HOJA.arrastrada = true; });
   $('p-asa').addEventListener('pointerup', (e) => {
     if (HOJA.y0 == null) return; const dy = e.clientY - HOJA.y0; HOJA.y0 = null;
     if (Math.abs(dy) < 30) return;
-    const orden = ['cerrada', 'media', 'completa'], i = orden.indexOf(HOJA.estado);
-    ponerHoja(orden[Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1) * (Math.abs(dy) > 160 ? 2 : 1)))]);
+    const orden = ordenHoja(), i = Math.max(0, orden.indexOf(HOJA.estado));
+    ponerHoja(orden[Math.max(0, Math.min(orden.length - 1, i + (dy < 0 ? 1 : -1) * (Math.abs(dy) > 160 ? 2 : 1)))]);
   });
   // pestañas del panel en móvil: Ficha, Ejércitos, Registro
   function pestana(t) {
@@ -1474,7 +1498,19 @@
     }
   }
 
+  // lector de pantalla (25-dic): se anuncia lo nuevo del registro público
+  function anunciar(t) { const r = $('anuncio'); if (!r) return; r.textContent = ''; setTimeout(() => { r.textContent = t; }, 30); }
+  let logAnunciado = -1;
+  function anunciarLog() {
+    if (!game || !game.s.log) return;
+    const L = game.s.log;
+    if (logAnunciado < 0 || logAnunciado > L.length) { logAnunciado = L.length; return; }
+    const nuevos = L.slice(logAnunciado).map((e) => e.t); logAnunciado = L.length;
+    if (nuevos.length) anunciar(nuevos.slice(-3).join(' '));
+  }
   function renderPartida(oculto) {
+    ajustarHoja();
+    anunciarLog();
     if (!game) return;
     if (CO.activo) { renderColocar(); return; }
     const pl = game.s.players[game.cur];
@@ -1701,16 +1737,45 @@
     };
     const cuerpo = '<div class="victoria' + (empate ? ' empate' : '') + '">' + (empate ? '' : '<div class="confeti">' + Array.from({ length: 28 }, (_, k) => '<i style="--x:' + Math.round(Math.random() * 100) + '%;--d:' + (Math.random() * 1.2).toFixed(2) + 's;--c:' + ['#f0b93a', '#e9e4d8', colorJ(o.winner), '#9fd36b'][k % 4] + '"></i>').join('') + '</div>') +
       '<p class="vic-razon">' + esc(o.reason) + ' · ' + game.s.turnNo + (game.s.turnNo === 1 ? ' turno' : ' turnos') + '</p><div class="vic-lados">' + lado(0) + '<span class="vic-vs">VS</span>' + lado(1) + '</div>' +
+      (nueva() ? momentosClave() : '') +
       '<p class="nota">El tablero muestra ahora todas las cartas.</p></div>';
     SND.musica(null);
     snd(empate || (esIA() && o.winner === IAJ()) || (esOnline() && o.winner !== yoOn()) ? 'derrota' : 'victoria');
     setTimeout(() => { if (game && game.s.over) SND.musica('tablero'); }, 4500);
-    dialogo(t, cuerpo, [
-      { t: 'Ver el tablero', fn: () => { sel = null; renderPartida(); } },
+    const opFin = [{ t: 'Ver el tablero', fn: () => { sel = null; renderPartida(); } }];
+    if (nueva() && !esOnline()) opFin.push({ t: 'Revancha', fn: revancha });
+    dialogo(t, cuerpo, opFin.concat([
       { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('crear'); } },
-    ]);
+    ]));
     renderPartida();
     $('dialogo').classList.add('es-victoria');
+  }
+  // momentos clave del final (tercera tanda, 25-dic): salen del registro público de la partida
+  function momentosClave() {
+    const L = game.s.log || [], m = [];
+    const caidas = L.filter((e) => /^Cae la pieza/.test(e.t));
+    if (caidas[0]) m.push(['Primera caída', caidas[0]]);
+    L.forEach((e) => {
+      if (/queda al descubierto|Alfred revela|resucita la pieza|seguía en su zona/.test(e.t) || /descubre .*líder|entre ellas el líder/.test(e.t)) m.push(['', e]);
+    });
+    const ult = caidas[caidas.length - 1];
+    if (ult && ult !== caidas[0]) m.push(['Última caída', ult]);
+    if (!m.length) return '';
+    m.sort((x, y) => L.indexOf(x[1]) - L.indexOf(y[1]));
+    const vistos = new Set(), lista = m.filter((x) => { const k = x[1].t; if (vistos.has(k)) return false; vistos.add(k); return true; });
+    const corta = lista.length > 6 ? lista.slice(0, 5).concat([lista[lista.length - 1]]) : lista;
+    return '<div class="vic-momentos"><h4>Momentos clave</h4><ol>' + corta.map((x) => '<li><span class="vm-t">Turno ' + x[1].n + '</span>' + '<span>' + (x[0] ? '<b>' + esc(x[0]) + '</b><br>' : '') + '<span>' + esc(x[1].t) + '</span></span></li>').join('') + '</ol></div>';
+  }
+  // revancha: mismos jugadores, mismos ejércitos y mismo líder; se vuelve a sortear quién empieza y a colocar
+  function revancha() {
+    const s = game.s;
+    EJ.online = false; EJ.ia = s.ia ? s.ia.nivel : null; tuto.activo = false;
+    EJ.players = [0, 1].map((i) => {
+      const pz = s.pieces.filter((p) => p.owner === i).sort((a, b) => a.num - b.num), ocult = {};
+      pz.forEach((p) => { if (p.ocult) ocult[p.num] = p.ocult; });
+      return { name: s.players[i].name, army: pz.map((p) => p.card), leaderNum: (pz.find((p) => p.leader) || {}).num, ocult: ocult, sukraX: s.players[i].sukraX };
+    });
+    game = null; refrescarInicio(); irSorteo();
   }
 
   // ------------------------------------------------------------------ combate
@@ -2777,7 +2842,7 @@
       if (dlg) { $('dialogo').hidden = true; return; }
       if (!$('reglas').hidden || !$('ajustes').hidden) { cerrarPaginas(); return; }
       if (mano) { $('mano').hidden = true; return; }
-      if (!cb && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; renderPartida(); }
+      if (!cb && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; cerrarPetalos(); renderPartida(); }
       return;
     }
     if (k === ' ' || k === 'Enter') {
@@ -2797,6 +2862,20 @@
       return;
     }
     if ((k === 'm' || k === 'M') && game && !cb && !dlg && !pase && !$('partida').hidden) { if (mano) $('mano').hidden = true; else $('p-mano').click(); }
+    // accesibilidad (25-dic): jugar con el teclado. N elige tu pieza siguiente y abre sus destinos (Tab para recorrerlos, Intro para mover)
+    const enTablero = game && !cb && !dlg && !pase && !mano && !$('partida').hidden && !CO.activo;
+    if ((k === 'n' || k === 'N') && enTablero && nueva() && !turnoAjeno()) {
+      const mias = game.alivePieces(game.cur).filter((p) => puedeArrastrar(p.id)).sort((a, b) => a.num - b.num);
+      if (!mias.length) return;
+      e.preventDefault();
+      const i = mias.findIndex((p) => p.id === sel), q = mias[((i < 0 ? (e.shiftKey ? 0 : -1) : i) + (e.shiftKey ? -1 : 1) + mias.length) % mias.length];
+      clickTablero(null, q.id);
+      if (sel === q.id) { abrirPetalos(q.id); const b = $('petalos').querySelector('button'); if (b) b.focus(); }
+      anunciar('Pieza ' + q.num + ': ' + D.BYID[q.card].name + '. ' + ($('petalos').querySelectorAll('button').length || 0) + ' destinos.');
+      return;
+    }
+    if ((k === 'z' || k === 'Z') && enTablero && visible($('p-deshacer'))) { e.preventDefault(); $('p-deshacer').click(); return; }
+    if ((k === 't' || k === 'T') && enTablero && visible($('p-terminar'))) { e.preventDefault(); $('p-terminar').click(); return; }
   
 });
   // ------------------------------------------------------------------ sonido: ajustes y botón de silencio

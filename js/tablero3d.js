@@ -136,7 +136,7 @@
         const c = T.cells[cell], r0 = T.R[c.r] + HUECO / 2 + 0.5, r1 = T.R[c.r + 1] - HUECO / 2 - 0.5;
         const sh = formaCasilla(r0, r1, c.a0 + 0.4, c.a1 - 0.4, 0.3);
         sh.holes.push(new THREE.Path(formaCasilla(r0 + 1.1, r1 - 1.1, c.a0 + 1.6, c.a1 - 1.6, 0.3).getPoints()));
-        const m = new THREE.Mesh(extruir(sh, 0.35, 0.08), mb); m.position.y = BISEL + ALTO + 0.02; m.userData.cell = cell; grupoBalizas.add(m);
+        const m = new THREE.Mesh(extruir(sh, 0.35, 0.08), mb.clone()); m.userData.marco = true; m.position.y = BISEL + ALTO + 0.02; m.userData.cell = cell; grupoBalizas.add(m);
         const e = new THREE.Mesh(extruir(est, 0.3, 0.05), mb); const [x, y] = T.center(c); e.position.set(x, SUP + 0.05, y); grupoBalizas.add(e);
       });
       grupoBalizas.visible = !!(datos.balizas && datos.balizas.length); g.add(grupoBalizas);
@@ -238,6 +238,12 @@
       datos = d;
       if (grupoPortales) grupoPortales.visible = !!d.portales;
       if (grupoBalizas) grupoBalizas.visible = !!(d.balizas && d.balizas.length);
+      // un color, un significado: la baliza ocupada toma el color de su dueño
+      if (grupoBalizas) grupoBalizas.children.forEach((m) => {
+        if (!m.userData.marco) return;
+        const o = d.balizasDe ? d.balizasDe[m.userData.cell] : null;
+        m.material.color.copy(col(o == null ? '#e8b730' : COLORES[o])); m.material.emissive.copy(col(o == null ? '#a87a10' : '#000000'));
+      });
       const vivas = new Set();
       d.pieces.forEach((p) => {
         vivas.add(p.id);
