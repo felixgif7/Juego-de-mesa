@@ -491,7 +491,7 @@
       const p = EJ.players[EJ.i];
       $('co-listo').disabled = true;
       OL.guardarAsiento(ON.code, ON.asiento, { nombre: p.name, listo: true, ejercito: { army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX || null } })
-        .then(() => { CO.sigue = null; cerrarColocar(); ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
+        .then(() => { CO.sigue = null; cerrarColocar(); if (!ON) return; ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
         .catch(() => { $('co-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
       return;
     }
@@ -1741,7 +1741,7 @@
     if (e.target.id === 'p-esperar') { if (ON) ON.esperar = true; renderPartida(); }
     if (e.target.id === 'p-salir-sala') salirAlInicio();
   });
-  function salirAlInicio() { if (CO.activo) cerrarColocar(); guardarPartida(); if (esOnline()) salirOnline(); refrescarInicio(); mostrar('inicio'); }
+  function salirAlInicio() { if (CO.activo) cerrarColocar(); guardarPartida(); if (esOnline()) { salirOnline(); game = null; sesion = null; } refrescarInicio(); mostrar('inicio'); }
   $('p-menu').onclick = () => {
     const opc = [
       { t: 'Seguir jugando', primario: true },
@@ -2564,10 +2564,12 @@
   }
   // aplica una jugada del rival con su animación
   async function aplicarVivo(a) {
-    ON.remoto = true;
+    const O = ON, g0 = game; // si se sale de la sala durante la espera, no se aplica nada
+    O.remoto = true;
     try {
       if (a.t === 'mueve') {
-        sel = a.pid; renderPartida(); ON.remoto = false; await espera(450); ON.remoto = true;
+        sel = a.pid; renderPartida(); O.remoto = false; await espera(450); O.remoto = true;
+        if (ON !== O || game !== g0) return;
         mover(a.pid, a.cell);
       } else if (a.t === 'resp') responder(a.v);
       else if (a.t === 'fin') {
@@ -2580,25 +2582,27 @@
       else if (a.t === 'deshace') { sel = null; trasAccion(game.deshacer()); toast(game.name(game.cur) + ' ha deshecho su movimiento.'); }
       else if (a.t === 'tiempo') { modo = null; trasAccion(game.tiempoAgotado()); }
       else if (a.t === 'abandona') { game.resign(a.j); trasAccion({ type: 'over' }); }
-    } finally { ON.remoto = false; }
+    } finally { O.remoto = false; }
   }
   async function procesar() {
     if (!ON || ON.ocupado || !game || !esOnline()) return;
-    ON.ocupado = true;
+    const O = ON, g0 = game;
+    O.ocupado = true;
     try {
       for (;;) {
+        if (ON !== O || game !== g0) break;
         const n = ON.n + 1, a = ON.recibidas[n];
         if (!a) break;
         if (ON.mias[n]) { if (ON.mias[n] !== JSON.stringify(limpiaAcc(a))) desincronizada(); ON.n = n; continue; }
         if (!accionValida(a)) { desincronizada(); break; }
         ON.n = n;
-        try { await aplicarVivo(a); } catch (e) { console.error(e); desincronizada(); break; }
+        try { await aplicarVivo(a); } catch (e) { if (ON !== O || game !== g0) break; console.error(e); desincronizada(); break; }
       }
-    } finally { ON.ocupado = false; }
+    } finally { O.ocupado = false; }
   }
   const limpiaAcc = (a) => { const c = Object.assign({}, a); delete c.n; return c; };
   function desincronizada() {
-    if (ON.avisada) return; ON.avisada = true;
+    if (!ON || ON.avisada) return; ON.avisada = true;
     dialogo('La partida se ha desincronizado', '<p>Las dos pantallas no coinciden (puede pasar si los dos jugáis a la vez o se corta la conexión). Vuelve a cargar la sala para ponerte al día.</p>', [{ t: 'Volver a cargar', primario: true, fn: () => { const so = store.get(KEY_ON); salirOnline(true); if (so) volverSala(so); } }]);
   }
   function salirOnline(mantener) {
@@ -2636,6 +2640,9 @@
     });
   }
   function entrarSala(code, asiento, nombre) {
+    // caza de bugs (26-dic): si quedaba en memoria la partida online de antes (salir de la sala y volver), se descarta;
+    // al entrar se rehace entera desde las jugadas guardadas en la sala
+    if (game && game.s.online) { game = null; sesion = null; sel = null; modo = null; $('combate').hidden = true; }
     store.set(KEY_ON, { code: code, asiento: asiento, cid: OL.cid() });
     ON = { code: code, asiento: asiento, meta: null, asientos: [null, null], n: 0, recibidas: {}, mias: {}, ocupado: false, rival: false, cargado: false, nombre: nombre };
     OL.escuchar(code, {
