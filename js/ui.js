@@ -42,6 +42,7 @@
   function mostrar(id) {
     SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
     if (id !== 'partida' && CO && CO.activo) cerrarColocar();
+    cerrarPaginas();
     ['inicio', 'crear', 'ejercito', 'sorteo', 'partida'].forEach((s) => { $(s).hidden = s !== id; });
     const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
     window.scrollTo(0, 0);
@@ -77,7 +78,7 @@
     $('dl-cuerpo').innerHTML = cuerpoHtml;
     const bb = $('dl-botones'); bb.innerHTML = '';
     (botones || []).forEach((b) => {
-      const el = document.createElement('button'); el.textContent = b.t; if (b.primario) el.className = 'primario';
+      const el = document.createElement('button'); el.textContent = b.t; if (b.primario) el.className = 'primario'; if (b.peligro) el.className = 'peligro';
       el.onclick = () => { if (!b.mantener) $('dialogo').hidden = true; if (b.fn) b.fn(); };
       bb.appendChild(el);
     });
@@ -133,6 +134,50 @@
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
   $('b-jugar').onclick = () => { snd('sel'); mostrar('crear'); };
+  // páginas a pantalla completa: Ajustes y Cómo se juega (se abren encima de la portada o de la partida)
+  function abrirPagina(id) {
+    snd('sel');
+    if (id === 'reglas') pintarReglas();
+    $(id).hidden = false; $(id).scrollTop = 0;
+  }
+  function cerrarPaginas() { $('ajustes').hidden = true; $('reglas').hidden = true; }
+  $('b-ajustes').onclick = () => abrirPagina('ajustes');
+  $('b-reglas').onclick = () => abrirPagina('reglas');
+  $('aj-cerrar').onclick = () => { $('ajustes').hidden = true; if (game && !$('partida').hidden) renderPartida(); };
+  $('rg-cerrar').onclick = () => { $('reglas').hidden = true; };
+  const RG = { tab: 'reglas', filtro: 'Todos' };
+  function pintarReglas() {
+    $('rg-reglas').hidden = RG.tab !== 'reglas'; $('rg-cartas').hidden = RG.tab !== 'cartas';
+    $('reglas').querySelectorAll('[data-rg]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rg === RG.tab)));
+    // las condiciones del modo con balizas solo se marcan como activas si es el modo elegido
+    const conB = game && !$('partida').hidden ? !!(game.balizas && game.balizas().length) : !!S.balizas;
+    $('reglas').classList.toggle('sin-balizas', !conB);
+    $('reglas').querySelectorAll('[data-el]').forEach((e) => { e.className = 'rg-el'; e.style.setProperty('--ec', elColor(e.dataset.el)); });
+    if (RG.tab !== 'cartas') return;
+    $('rg-filtros').innerHTML = ['Todos'].concat(D.ELEMS).map((f) => '<button data-rf="' + esc(f) + '" class="' + (RG.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : '<span class="el-chip" style="background:' + elColor(f) + '"></span>') + esc(f) + '</button>').join('');
+    $('rg-lista').innerHTML = D.CHARS.filter((c) => RG.filtro === 'Todos' || c.el === RG.filtro).map((c) => {
+      const tipo = (m) => m.el === 'T' ? c.el : m.el === 'C' ? 'Común' : 'sin tipo';
+      const movs = (c.moves || []).map((m) => {
+        const d = [];
+        if (m.pw) d.push((m.hits > 1 ? m.hits + ' × ' : '') + m.pw + ' PT');
+        if (m.heal) d.push('cura ' + m.heal);
+        d.push(m.nm ? 'nunca falla' : 'precisión ' + m.acc + '/6');
+        if (m.pw) d.push(tipo(m));
+        if (m.prio) d.push('prioridad');
+        if (m.uses) d.push(m.uses === 1 ? '1 uso' : m.uses + ' usos');
+        return '<li><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
+      }).join('');
+      return '<article class="rg-carta"><img src="' + img(c.id, true) + '" alt="Carta de ' + esc(c.name) + '" loading="lazy" data-ver="' + c.id + '"><div class="rg-txt"><h4>' + esc(c.name) + '</h4>' +
+        '<div class="rol"><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.el) + ' · ' + esc(c.rol) + '</div>' +
+        '<div class="stats">' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + '</div>' +
+        (c.abTxt ? '<p class="cb-hab"><b>Habilidad:</b> ' + esc(c.abTxt) + '</p>' : '') + (movs ? '<ul class="cb-movs">' + movs + '</ul>' : '') + '</div></article>';
+    }).join('');
+  }
+  $('reglas').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-rg]'); if (t) { RG.tab = t.dataset.rg; pintarReglas(); return; }
+    const f = e.target.closest('[data-rf]'); if (f) { RG.filtro = f.dataset.rf; pintarReglas(); return; }
+    const v = e.target.closest('[data-ver]'); if (v) verCarta(v.dataset.ver);
+  });
   $('cr-volver').onclick = () => mostrar('inicio');
   $('b-nueva').onclick = () => empezarEjercitos();
   $('b-rapida').onclick = () => {
@@ -964,6 +1009,10 @@
     $('p-turno-sub').innerHTML = game.s.over ? '' : movsHtml() + '<small>turno ' + game.s.turnNo + '</small>';
     relojTick();
     renderObjetivos();
+    // aviso si el rival online lleva un rato sin la partida abierta (estudio de UX, fase 3)
+    const aus = esOnline() && ON && ON.ausente && !ON.esperar && !game.s.over && Date.now() - ON.ausente >= AUSENCIA;
+    $('p-desconexion').hidden = !aus;
+    if (aus) $('p-desconexion').innerHTML = '<b>' + esc(game.name(1 - yoOn())) + ' se ha desconectado.</b><div>La sala ' + esc(ON.code || '') + ' sigue abierta: si vuelve, la partida sigue donde estaba. Si sales, puedes volver desde la portada.</div><div class="botones"><button id="p-esperar">Esperar</button><button id="p-salir-sala">Salir</button></div>';
     const av = textoEstado();
     $('p-aviso').hidden = !av;
     if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
@@ -1128,7 +1177,23 @@
     }
   };
   $('p-pasar').onclick = () => { if (turnoAjeno()) return; accion({ t: 'pasa' }); trasAccion(game.pass()); };
-  $('p-menu').onclick = () => { guardarPartida(); if (esOnline()) salirOnline(); refrescarInicio(); mostrar('inicio'); };
+  // menú de la partida (estudio de UX, fase 3): Abandonar queda al final, en rojo y con confirmación
+  const AUSENCIA = 20000;
+  $('p-desconexion').addEventListener('click', (e) => {
+    if (e.target.id === 'p-esperar') { if (ON) ON.esperar = true; renderPartida(); }
+    if (e.target.id === 'p-salir-sala') salirAlInicio();
+  });
+  function salirAlInicio() { guardarPartida(); if (esOnline()) salirOnline(); refrescarInicio(); mostrar('inicio'); }
+  $('p-menu').onclick = () => {
+    const opc = [
+      { t: 'Seguir jugando', primario: true },
+      { t: 'Cómo se juega', fn: () => abrirPagina('reglas') },
+      { t: 'Ajustes', fn: () => abrirPagina('ajustes') },
+      { t: esOnline() ? 'Salir de la sala' : 'Salir al inicio', fn: salirAlInicio },
+    ];
+    if (game && !game.s.over) opc.push({ t: 'Abandonar la partida', peligro: true, fn: () => $('p-abandonar').onclick() });
+    dialogo('Menú', '<p class="nota">' + (esOnline() ? 'Si sales, puedes volver a la sala desde la portada.' : 'Si sales, la partida queda guardada y puedes continuarla desde la portada.') + '</p>', opc);
+  };
   $('p-abandonar').onclick = () => {
     if (game.s.over) return;
     const quien = esOnline() ? yoOn() : esIA() ? 1 - IAJ() : game.cur;
@@ -1868,7 +1933,7 @@
         alCambiarSala(); procesar();
       },
       aviso: (n, a) => { if (!ON.recibidas[n]) { ON.recibidas[n] = Object.assign({ n: n }, a); procesar(); } },
-      rival: (si) => { ON.rival = si; if (game && esOnline() && !$('partida').hidden) renderPartida(); else if (!$('sorteo').hidden) renderSala(); },
+      rival: (si) => { ON.rival = si; if (si) { ON.ausente = null; ON.esperar = false; } else if (!ON.ausente) { ON.ausente = Date.now(); setTimeout(() => { if (game && esOnline() && !$('partida').hidden) renderPartida(); }, AUSENCIA + 300); } if (game && esOnline() && !$('partida').hidden) renderPartida(); else if (!$('sorteo').hidden) renderSala(); },
       error: (t) => toast(t),
     });
     ON.fase = 'carga';
@@ -2101,6 +2166,7 @@
     const k = e.key;
     if (k === 'Escape') {
       if (dlg) { $('dialogo').hidden = true; return; }
+      if (!$('reglas').hidden || !$('ajustes').hidden) { cerrarPaginas(); return; }
       if (mano) { $('mano').hidden = true; return; }
       if (!cb && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; renderPartida(); }
       return;

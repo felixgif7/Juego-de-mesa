@@ -686,3 +686,56 @@ body{padding-bottom:56px}
   #partida.colocando .co-cartas{display:flex;overflow-x:auto;gap:6px;padding-bottom:6px;scroll-snap-type:x proximity}
   #partida.colocando .co-cartas > *{flex:0 0 74px;scroll-snap-align:start}
 }
+
+/* ------------------------------------------------------------ estudio de UX, fase 3 (25-dic) */
+#dialogo{z-index:45}
+.portada-sec{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.capa.pagina{display:block;padding:0;overflow:auto}
+.pagina-caja{max-width:1100px;margin:0 auto;padding:16px max(16px,3vw) 60px}
+.pagina-cab{display:flex;align-items:center;gap:12px;justify-content:space-between;position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0;margin-bottom:6px}
+.pagina-cab h2{margin:0}
+.pagina .ajustes{padding:0;max-width:none}
+button.peligro{background:none;border-color:#c0392b;color:#e0533f}
+button.peligro:hover{background:#c0392b;color:#fff}
+#dl-botones:has(button.peligro){flex-direction:column;align-items:stretch}
+#dl-botones:has(button.peligro) button.peligro{margin-top:10px}
+.aviso.desconexion{background:var(--bg3);color:var(--ink);border:2px solid #e0533f;font-weight:600}
+.aviso.desconexion b{display:block;margin-bottom:4px}
+.aviso.desconexion button{background:var(--bg2);color:var(--ink)}
+.rg-tabs{display:flex;gap:6px;border-bottom:1px solid var(--linea);margin-bottom:14px}
+.rg-tabs button{background:none;border:0;border-radius:10px 10px 0 0;font-weight:800;color:var(--dim);min-height:42px;padding:6px 16px}
+.rg-tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--oro)}
+.rg-cuerpo{display:grid;gap:14px}
+.rg-cuerpo[hidden]{display:none}
+.rg-bloque{background:var(--bg2);border-radius:14px;padding:14px 18px;line-height:1.45}
+.rg-bloque h3{margin:0 0 8px}
+.rg-bloque h4{margin:12px 0 4px}
+.rg-gana{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.rg-gana li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:start}
+.rg-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--oro);color:#1a1407;font-size:20px;font-weight:800}
+#reglas.sin-balizas .rg-solo-balizas{opacity:.5}
+.rg-tab-fila{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:18px;align-items:center}
+.rg-tab-fila img{width:100%;height:auto;border-radius:50%}
+.rg-leyenda{margin:0;padding-left:0;list-style:none;counter-reset:rg;display:grid;gap:8px}
+.rg-leyenda li{counter-increment:rg;display:block;position:relative;padding-left:36px;min-height:26px}
+.rg-leyenda li::before{content:counter(rg);position:absolute;left:0;top:0;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--oro);color:#1a1407;font-weight:800;font-size:14px}
+.rg-pasos{margin:0;padding-left:22px;display:grid;gap:4px}
+.rg-lista{margin:0;padding-left:20px;display:grid;gap:5px}
+.rg-ciclos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+.rg-ciclo{background:var(--bg3);border-radius:10px;padding:6px 10px;font-size:14px}
+.rg-el{font-weight:800;white-space:nowrap}
+.rg-el::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ec);margin-right:5px}
+.rg-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.rg-carta{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;background:var(--bg2);border-radius:12px;padding:10px;font-size:14px;line-height:1.35}
+.rg-carta img{width:96px;aspect-ratio:var(--ar);object-fit:contain;cursor:zoom-in;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
+.rg-carta h4{margin:0;font-size:18px}
+.rg-carta .rol{color:var(--dim);font-size:13px}
+.rg-carta .stats{font-weight:800;margin:2px 0}
+@media(max-width:700px){
+  .rg-tab-fila{grid-template-columns:1fr}
+  .rg-tab-fila img{max-width:340px;margin:0 auto}
+  .rg-rejilla{grid-template-columns:1fr}
+  .rg-carta{grid-template-columns:80px minmax(0,1fr)}
+  .rg-carta img{width:80px}
+  .portada-botones{max-width:none}
+}
