@@ -417,6 +417,8 @@
   pat(/^Atacar a la pieza (\d+)$/, 'Attack piece $1');
   pat(/^Pieza (\d+) ·$/, 'Piece $1 ·');
   pat(/^Pieza (\d+)$/, 'Piece $1');
+  pat(/^(\d+) errores apuntados\. Cópialo y envíamelo\.$/, '$1 errors recorded. Copy it and send it.');
+  pat(/^1 error apuntado\. Cópialo y envíamelo\.$/, '1 error recorded. Copy it and send it.');
   pat(/^Avanzar (\d+) casillas?$/, (m, n) => 'Advance ' + n + (n === '1' ? ' cell' : ' cells'));
   pat(/^Mover aquí: ([\s\S]*)$/, (m, r) => 'Move here: ' + I18N.sub(r));
   pat(R('turno (\\d+) · zonas al descubierto en (\\d+)'), 'turn $1 · spawn zones exposed in $2');
@@ -752,7 +754,7 @@
   const ef = (t) => t.replace(/^entre (\d+) y (\d+) de daño/, '$1 to $2 damage').replace(/^(\d+) de daño/, '$1 damage').replace(/le dejaría entre (\d+) y (\d+)$/, 'leaves it with $1 to $2').replace(/le dejaría (\d+) de (\d+)$/, 'leaves it with $1 of $2').replace(/lo derriba$/, 'knocks it out').replace(/puede derribarlo$/, 'may knock it out');
   pat(/^(?:entre \d+ y \d+|\d+) de daño · .+$/, (m) => ef(m));
   pat(/^te dejaría en ([\d–]+) de (\d+)$/, 'would leave you at $1 of $2');
-  ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader', 'Inmunes a': 'Immune to', 'Ver ficha ▴': 'See card ▴', 'Momentos clave': 'Key moments', 'Primera caída': 'First fall', 'Última caída': 'Last fall', 'Revancha': 'Rematch', 'Cartas inmunes a los ataques de cada tipo por su elemento': 'Cards immune to each attack type because of their element',
+  ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader', 'Inmunes a': 'Immune to', 'Informe de errores': 'Error report', 'Si algo falla, el juego lo apunta aquí. Puedes copiarlo y enviármelo.': 'If something fails, the game notes it here. You can copy it and send it.', 'Ver errores': 'See errors', 'No hay ningún error apuntado.': 'No errors recorded.', 'Copiar': 'Copy', 'Copiado': 'Copied', 'Borrar': 'Delete', 'Ver ficha ▴': 'See card ▴', 'Momentos clave': 'Key moments', 'Primera caída': 'First fall', 'Última caída': 'Last fall', 'Revancha': 'Rematch', 'Cartas inmunes a los ataques de cada tipo por su elemento': 'Cards immune to each attack type because of their element',
     'Tus cartas ya están colocadas al azar. Para cambiar dos, toca una pieza y luego otra. Cuando te guste, confirma.': 'Your cards are already placed at random. To swap two, tap one piece and then another. When you are happy, confirm.' });
   pat(/^♛ Tu líder va en la pieza (\d+)$/, '♛ Your leader is on piece $1');
 })(window.I18N);

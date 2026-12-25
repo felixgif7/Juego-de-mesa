@@ -150,6 +150,13 @@
   $('a-ui').onchange = (e) => { S.ui = e.target.checked ? 'nueva' : 'anterior'; guardarAjustes(); aplicarUi(); if (game && !$('partida').hidden) renderPartida(); };
   $('a-vibrar').onchange = (e) => { S.vibrar = e.target.checked; guardarAjustes(); };
   $('a-riesgo').onchange = (e) => { S.riesgo = e.target.checked; guardarAjustes(); };
+  // informe de errores (25-dic): lo apuntado por el registro de index.html, con botón para copiarlo
+  $('a-err-ver').onclick = () => {
+    let l = []; try { l = JSON.parse(localStorage.getItem('jdm-errores') || '[]'); } catch (e) { /* nada */ }
+    const txt = l.length ? l.map((x) => new Date(x.t).toLocaleString() + ' · v' + x.v + ' · ' + x.p + ' · ' + x.w + '\n' + x.m).join('\n\n') : '';
+    dialogo('Informe de errores', l.length ? '<p class="nota">' + l.length + (l.length === 1 ? ' error apuntado' : ' errores apuntados') + '. Cópialo y envíamelo.</p><textarea id="err-txt" readonly rows="10" style="width:100%;font:12px monospace">' + esc(txt) + '</textarea>' : '<p>No hay ningún error apuntado.</p>',
+      l.length ? [{ t: 'Borrar', fn: () => { localStorage.removeItem('jdm-errores'); } }, { t: 'Copiar', primario: true, fn: () => { const t = $('err-txt'); try { navigator.clipboard.writeText(txt).then(() => toast('Copiado'), () => {}); } catch (e) { if (t) { t.select(); document.execCommand('copy'); } } } }] : [{ t: 'Cerrar', primario: true }]);
+  };
   $('a-zurdo').checked = !!S.zurdo; $('a-zurdo').onchange = (e) => { S.zurdo = e.target.checked; guardarAjustes(); aplicarUi(); };
   aplicarUi();
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
@@ -591,7 +598,7 @@
   }
 
   // ------------------------------------------------------------------ partida
-  function guardarPartida() { if (game && !esOnline()) store.set(KEY_PART, game.s); }
+  function guardarPartida() { if (game && !esOnline() && !CO.activo && game !== CO.game) store.set(KEY_PART, game.s); }
   // partida contra la máquina: game.s.ia = { jugador, nivel }
   const IAJ = () => (game && game.s.ia ? game.s.ia.jugador : null);
   const esIA = () => IAJ() !== null;
@@ -696,8 +703,10 @@
     $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
     $('p-vista').hidden = !HAY3D;
     if (usa3d()) {
+      // si el móvil quitó el contexto 3D, se rehace el tablero en lugar de dejar la pantalla vacía
+      if (b3d && b3d.perdido && b3d.perdido()) { b3d.destruir(); b3d = null; }
       if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid, e) => { pistaPieza(null); if (nueva() && e && e.pointerType !== 'mouse' && game && !CO.activo) { const c = cercanoPant(e.clientX, e.clientY); if (c) { cell = c.cell; pid = c.pid; } } clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y),
-        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok) });
+        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok), onPerdido: () => setTimeout(() => { if (b3d && b3d.perdido() && !$('partida').hidden) dibujarTablero(); }, 1500) });
       b3d.setTema(th); b3d.seguir();
       vistaCam = null;
     } else if (b3d) b3d.parar();
@@ -1520,6 +1529,8 @@
     }
   }
 
+  // al volver a la app (Android), si el 3D se perdió mientras tanto, se rehace
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && b3d && b3d.perdido && b3d.perdido() && !$('partida').hidden && usa3d()) dibujarTablero(); });
   // lector de pantalla (25-dic): se anuncia lo nuevo del registro público
   function anunciar(t) { const r = $('anuncio'); if (!r) return; r.textContent = ''; setTimeout(() => { r.textContent = t; }, 30); }
   let logAnunciado = -1;
@@ -1730,7 +1741,7 @@
     if (e.target.id === 'p-esperar') { if (ON) ON.esperar = true; renderPartida(); }
     if (e.target.id === 'p-salir-sala') salirAlInicio();
   });
-  function salirAlInicio() { guardarPartida(); if (esOnline()) salirOnline(); refrescarInicio(); mostrar('inicio'); }
+  function salirAlInicio() { if (CO.activo) cerrarColocar(); guardarPartida(); if (esOnline()) salirOnline(); refrescarInicio(); mostrar('inicio'); }
   $('p-menu').onclick = () => {
     const opc = [
       { t: 'Seguir jugando', primario: true },
@@ -1996,7 +2007,7 @@
     if (usaReal && real.transformed) { const src = D.CHARS.find((x) => x.name === real.copiedFrom); ab = src && src.abTxt ? src.abTxt : ''; nota = 'copiada de ' + real.copiedFrom; }
     else if (usaReal && !real.ab && card.ab) nota = 'anulada';
     const tipo = (m) => m.el === 'T' ? elT : m.el === 'C' ? 'Común' : 'sin tipo';
-    let h = '<details class="cb-info"' + ((infoCbAbierta === null ? window.innerWidth > 820 : infoCbAbierta) ? ' open' : '') + '><summary>Habilidad y ataques</summary>';
+    let h = '<details class="cb-info"' + ((infoCbAbierta === null ? window.innerWidth > 820 && window.innerHeight > 560 : infoCbAbierta) ? ' open' : '') + '><summary>Habilidad y ataques</summary>';
     if (ab) h += '<p class="cb-hab"><b>Habilidad' + (nota ? ' (' + esc(nota) + ')' : '') + ':</b> ' + esc(ab) + '</p>';
     if (moves && moves.length) {
       h += '<ul class="cb-movs">' + moves.map((m) => {
@@ -2609,15 +2620,16 @@
       '<div class="on-opciones"><div class="on-op"><h4>Crear una sala</h4><p class="nota">Te doy un código para que se lo pases a tu rival.</p><button class="primario" id="on-crear">Crear sala</button></div>' +
       '<div class="on-op"><h4>Unirme a una sala</h4><input id="on-codigo" maxlength="8" placeholder="Código" autocomplete="off" spellcheck="false"><button id="on-unir">Unirme</button></div></div><p class="aviso-mov" id="on-error" hidden></p>',
     [{ t: 'Cancelar' }], (el) => {
-      const nombre = () => { const v = ($('on-nombre').value || '').trim().slice(0, 20) || 'Jugador'; store.set('jdm-nombre', v); return v; };
-      const fallo = (e) => { const x = $('on-error'); x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
+      let nomFijo = null; // si se cierra la ventana mientras se conecta, el nombre ya está leído
+      const nombre = () => { if (nomFijo) return nomFijo; const i = $('on-nombre'); const v = ((i && i.value) || '').trim().slice(0, 20) || 'Jugador'; store.set('jdm-nombre', v); nomFijo = v; return v; };
+      const fallo = (e) => { const x = $('on-error'); if (!x) { toast(e && e.message ? e.message : 'No se pudo conectar.'); return; } x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
       $('on-crear').onclick = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        try { const r = await OL.crear(nombre(), { balizas: !!S.balizas }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
       };
       const unir = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        try { const r = await OL.unirse($('on-codigo').value, nombre()); $('dialogo').hidden = true; entrarSala(r.code, r.asiento, nombre()); } catch (e) { fallo(e); }
+        const cod = $('on-codigo').value; nombre(); try { const r = await OL.unirse(cod, nombre()); $('dialogo').hidden = true; entrarSala(r.code, r.asiento, nombre()); } catch (e) { fallo(e); }
       };
       $('on-unir').onclick = unir;
       $('on-codigo').onkeydown = (e) => { if (e.key === 'Enter') unir(); };

@@ -23,6 +23,10 @@
     const lienzo = renderer.domElement;
     lienzo.className = 'lienzo3d';
     host.appendChild(lienzo);
+    // en Android el navegador puede quitar el contexto WebGL (app en segundo plano, poca memoria): se avisa para rehacer el tablero
+    let perdido = false;
+    lienzo.addEventListener('webglcontextlost', (e) => { e.preventDefault(); perdido = true; if (opts.onPerdido) opts.onPerdido(); });
+    lienzo.addEventListener('webglcontextrestored', () => { perdido = false; if (temaActual) construirTablero(temaActual); pedir(); });
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(44, 1, 5, 1200);
@@ -483,6 +487,8 @@
       proyectar(cell) { const v = puntoCasilla(cell).project(camera), r = lienzo.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
       fantasma(pid, cell) { for (const [id, g] of piezas) g.userData.fantasma = id === pid ? cell : null; pedir(); },
       parar() { vivo = false; },
+      perdido: () => perdido || (renderer.getContext() && renderer.getContext().isContextLost && renderer.getContext().isContextLost()),
+      destruir() { vivo = false; try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* nada */ } if (lienzo.parentNode) lienzo.parentNode.removeChild(lienzo); },
       seguir() { if (!vivo) { vivo = true; pedir(); } },
     };
   }

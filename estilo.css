@@ -991,3 +991,21 @@ body.ui-nueva #petalos .petalo:focus-visible{outline:3px solid var(--ink);outlin
   .sel-mini .sm-ver{margin-left:auto;opacity:.6;font-size:12px;white-space:nowrap}
   body.ui-nueva #partida.inmersivo .panel{padding-bottom:10px}
 }
+/* caza de bugs (25-dic): móvil en horizontal en el ejército; tira de 16 en una fila y baja */
+@media(max-width:980px) and (orientation:landscape) and (max-height:560px){
+  body.ui-nueva .ej-tira,.ej-tira{grid-template-columns:repeat(16,minmax(0,1fr))}
+  .et{aspect-ratio:auto;height:40px}
+  .mi-ejercito.abierto{max-height:86dvh}
+  .ej-cuerpo{padding-bottom:110px}
+  #ejercito .barra{position:static}
+}
+/* los botones de cualquier ventana quedan siempre a la vista, aunque el contenido sea largo */
+.dl-caja{max-height:calc(100dvh - 24px)}
+.dl-caja > #dl-botones{position:sticky;bottom:-18px;background:var(--bg2);padding:10px 0 4px;margin-bottom:-4px;z-index:2}
+@media(max-width:980px) and (orientation:landscape) and (max-height:560px){ body.ui-nueva #ej-cartas,#ej-cartas{grid-template-columns:repeat(7,minmax(0,1fr))} }
+body.ui-nueva .ej-listo2,.ej-listo2{display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:980px) and (orientation:landscape) and (max-height:560px){
+  #combate .cb-caja{padding:4px 8px 8px}
+  #combate .carta-cb,.cb-lado:has(.cb-info[open]) .carta-cb{width:min(100%,calc((100dvh - 96px) * .716))}
+  #combate h2,#combate .cb-titulo{font-size:18px;margin:0 0 2px}
+}
