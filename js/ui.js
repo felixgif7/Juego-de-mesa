@@ -27,7 +27,10 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa' }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true }, store.get(KEY_AJ) || {});
+  // tercer estudio de UX (25-dic): la interfaz nueva se puede apagar en Ajustes para volver a la de la fase A
+  const nueva = () => S.ui !== 'anterior';
+  const aplicarUi = () => document.body.classList.toggle('ui-nueva', nueva());
   if (!PIEZAS[S.piezas]) S.piezas = 'metal';
   const colorJ = (i) => PIEZAS[S.piezas].cuerpo[i];
   const tintaJ = (i) => PIEZAS[S.piezas].tinta[i];
@@ -36,7 +39,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -136,6 +139,11 @@
   $('a-memoria').checked = S.memoria === 'ayuda';
   $('a-memoria').onchange = (e) => { S.memoria = e.target.checked ? 'ayuda' : 'mesa'; guardarAjustes(); };
   $('a-amenazas').onchange = (e) => { S.amenazas = e.target.checked; guardarAjustes(); };
+  $('a-ui').checked = nueva(); $('a-vibrar').checked = S.vibrar !== false; $('a-riesgo').checked = S.riesgo !== false;
+  $('a-ui').onchange = (e) => { S.ui = e.target.checked ? 'nueva' : 'anterior'; guardarAjustes(); aplicarUi(); if (game && !$('partida').hidden) renderPartida(); };
+  $('a-vibrar').onchange = (e) => { S.vibrar = e.target.checked; guardarAjustes(); };
+  $('a-riesgo').onchange = (e) => { S.riesgo = e.target.checked; guardarAjustes(); };
+  aplicarUi();
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
   $('b-jugar').onclick = () => { snd('sel'); mostrar('crear'); };
   // páginas a pantalla completa: Ajustes y Cómo se juega (se abren encima de la portada o de la partida)
@@ -645,8 +653,8 @@
     $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
     $('p-vista').hidden = !HAY3D;
     if (usa3d()) {
-      if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid) => { pistaPieza(null); clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y),
-        onDragStart: (pid, e) => empezarArrastre(pid, e), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok) });
+      if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid, e) => { pistaPieza(null); if (nueva() && e && e.pointerType !== 'mouse' && game && !CO.activo) { const c = cercanoPant(e.clientX, e.clientY); if (c) { cell = c.cell; pid = c.pid; } } clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y),
+        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok) });
       b3d.setTema(th); b3d.seguir();
       vistaCam = null;
     } else if (b3d) b3d.parar();
@@ -763,6 +771,7 @@
       sel = sel === pid ? null : pid;
       if (sel) { snd('sel'); pestana('ficha'); }
       renderPartida();
+      if (sel && nueva() && ultimoPuntero !== 'mouse' && puedeArrastrar(sel)) abrirPetalos(sel);
       const ps = sel && game.piece(sel);
       if (ps && ps.owner === game.cur && game.s.turno && game.s.turno.movs.includes(sel)) notaTablero(esc(razonNo(sel, null)), ps.cell, 'error');
       if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel');
@@ -801,6 +810,7 @@
     ZM.x = Math.min(lim, Math.max(-lim, ZM.x)); ZM.y = Math.min(lim, Math.max(-lim, ZM.y));
     $('tablero').setAttribute('viewBox', (ZM.x - w / 2).toFixed(2) + ' ' + (ZM.y - w / 2).toFixed(2) + ' ' + w.toFixed(2) + ' ' + w.toFixed(2));
     if (!usa3d()) $('p-centrar').hidden = ZM.s <= 1.01;
+    if (PET.pid) cerrarPetalos();
   }
   function zoomEn(f, cx, cy) {
     const q = cx != null ? puntoSvg(cx, cy) : { x: ZM.x, y: ZM.y };
@@ -816,7 +826,8 @@
     else {
       ZM.ini = { x: e.clientX, y: e.clientY, zx: ZM.x, zy: ZM.y }; ZM.movido = false;
       if (game && !CO.activo && e.button === 0) {
-        const pid = piezaCerca(e.clientX, e.clientY, e);
+        let pid = piezaCerca(e.clientX, e.clientY, e);
+        if (nueva() && e.pointerType !== 'mouse' && !(pid && puedeArrastrar(pid))) pid = piezaCercaPant(e.clientX, e.clientY) || pid;
         if (pid && empezarArrastre(pid, e)) { try { $('tablero').setPointerCapture(e.pointerId); } catch (er) { /* nada */ } }
         // mantener pulsada una pieza rival abre tus notas sobre ella
         else if (pid && game.piece(pid).owner !== viewer() && notaPosible()) largoT = setTimeout(() => { if (ZM.ptrs.size === 1 && !ZM.movido) { ZM.movido = true; snd('sel'); abrirNotas(pid); } }, 550);
@@ -855,12 +866,26 @@
   // símbolo de cada elemento: la esfera del círculo superior derecho de las cartas de Felix
   const EL_IMG = { 'Oscuro': 'oscuro', 'Luz': 'luz', 'Astral': 'astral', 'Térmico': 'termico', 'Naturaleza': 'naturaleza', 'Acuático': 'acuatico' };
   const elImg = (el) => 'img/elem/' + (EL_IMG[el] || 'oscuro') + '.webp';
+  // tercer estudio de UX: un signo por elemento que no depende del color (provisional, Felix puede rediseñarlo)
+  // en una caja de -1 a 1: Oscuro luna, Luz sol, Astral estrella de cuatro puntas, Térmico llama, Naturaleza hoja, Acuático gota
+  const GLIFO = {
+    'Oscuro': 'M.3 -.78A.82 .82 0 1 0 .3 .78A.62 .62 0 1 1 .3 -.78Z',
+    'Luz': 'M0 -.42A.42 .42 0 1 1 0 .42A.42 .42 0 1 1 0 -.42ZM0 -.92L.13 -.6H-.13ZM0 .92L.13 .6H-.13ZM-.92 0L-.6 .13V-.13ZM.92 0L.6 .13V-.13ZM.65 -.65L.55 -.36L.36 -.55ZM-.65 .65L-.55 .36L-.36 .55ZM.65 .65L.36 .55L.55 .36ZM-.65 -.65L-.36 -.55L-.55 -.36Z',
+    'Astral': 'M0 -.9L.2 -.2L.9 0L.2 .2L0 .9L-.2 .2L-.9 0L-.2 -.2Z',
+    'Térmico': 'M0 -.9C.2 -.45 .62 -.2 .62 .25A.62 .62 0 0 1 -.62 .25C-.62 -.05 -.4 -.25 -.3 -.45C-.22 -.2 -.12 -.1 0 -.05C.08 -.35 0 -.6 0 -.9Z',
+    'Naturaleza': 'M-.72 .72C-.8 -.1 -.2 -.75 .78 -.78C.75 .2 .1 .8 -.72 .72ZM-.72 .72L.3 -.3',
+    'Acuático': 'M0 -.9C.3 -.45 .66 -.1 .66 .28A.66 .62 0 0 1 -.66 .28C-.66 -.1 -.3 -.45 0 -.9Z',
+  };
+  const glifoSvg = (el, x, y, r) => GLIFO[el] ? '<path d="' + GLIFO[el] + '" transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ') scale(' + (r * .72).toFixed(3) + ')" fill="#fff" stroke="#111" stroke-width="' + (0.16).toFixed(2) + '" stroke-linejoin="round" paint-order="stroke" pointer-events="none"/>' : '';
   function simboloEl(el, x, y, r, nota) {
     const f = (v) => v.toFixed(2);
+    if (nueva()) r = r * 1.3;
     return '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r + .25) + '" fill="' + elColor(el) + '" stroke="' + (nota ? '#f0b93a' : '#fff') + '" stroke-width="' + (nota ? '.45' : '.3') + '"' + (nota ? ' stroke-dasharray=".7 .45"' : '') + '/>' +
-      '<image href="' + elImg(el) + '" x="' + f(x - r) + '" y="' + f(y - r) + '" width="' + f(2 * r) + '" height="' + f(2 * r) + '" pointer-events="none"/>';
+      '<image href="' + elImg(el) + '" x="' + f(x - r) + '" y="' + f(y - r) + '" width="' + f(2 * r) + '" height="' + f(2 * r) + '" pointer-events="none"/>' + (nueva() ? glifoSvg(el, x, y, r) : '');
   }
-  const chipEl = (el) => '<img class="el-sim" src="' + elImg(el) + '" alt="" title="' + esc(el) + '">';
+  const chipEl = (el) => nueva() && GLIFO[el]
+    ? '<svg class="el-sim" viewBox="-1 -1 2 2" role="img" aria-label="' + esc(el) + '"><title>' + esc(el) + '</title><image href="' + elImg(el) + '" x="-1" y="-1" width="2" height="2"/>' + glifoSvg(el, 0, 0, 1) + '</svg>'
+    : '<img class="el-sim" src="' + elImg(el) + '" alt="" title="' + esc(el) + '">';
 
   // cuaderno del rival: notas propias sobre las piezas del rival, guardadas solo en este dispositivo
   const KEY_NOTAS = 'subvex-notas';
@@ -986,13 +1011,63 @@
     game.legalMoves(DR.pid).forEach((m) => { const q = posPantalla(m.cell); if (!q) return; const d = Math.hypot(q.x - cx, q.y - cy); if (d < dm) { dm = d; mejor = m; } });
     return mejor;
   }
+  // tercer estudio de UX: el destino se elige por la dirección del dedo, no por su distancia (rosa de destinos)
+  // ángulo de cada destino visto desde la pieza; los que van casi en la misma dirección (pasillos) forman un grupo
+  function rosa(pid) {
+    const p = game.piece(pid), o = posPantalla(p.cell); if (!o) return null;
+    const lista = game.legalMoves(pid).map((m) => { const q = posPantalla(m.cell); return q ? { m: m, x: q.x, y: q.y, a: Math.atan2(q.y - o.y, q.x - o.x), d: Math.hypot(q.x - o.x, q.y - o.y) } : null; }).filter(Boolean);
+    const dif = (a, b) => { let d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
+    const grupos = [];
+    lista.sort((a, b) => a.d - b.d).forEach((it) => { const g = grupos.find((gr) => dif(gr[0].a, it.a) < 12 * Math.PI / 180); if (g) g.push(it); else grupos.push([it]); });
+    return { o: o, grupos: grupos, dif: dif };
+  }
+  function imanDir(cx, cy) {
+    const R = rosa(DR.pid); if (!R) return null;
+    const dx = cx - R.o.x, dy = cy - R.o.y, d = Math.hypot(dx, dy);
+    if (d < 18) return null; // soltar sobre la propia pieza cancela
+    const a = Math.atan2(dy, dx);
+    let mejor = null, dm = 75 * Math.PI / 180;
+    R.grupos.forEach((g) => { const e = R.dif(g[0].a, a); if (e < dm) { dm = e; mejor = g; } });
+    if (!mejor) return null;
+    // dentro de un pasillo, la distancia del dedo elige hasta dónde se llega
+    let it = mejor[0], de = Infinity;
+    if (mejor.length > 1) mejor.forEach((x) => { const e = Math.abs(x.d - d); if (e < de) { de = e; it = x; } });
+    return it.m;
+  }
+  // piezas rivales que podrían atacar la casilla de destino en su próximo movimiento (solo lo que se ve en el tablero)
+  function riesgoEn(pid, cell) {
+    const p = game.piece(pid), antes = p.cell; let n = 0;
+    p.cell = cell; // se prueba la pieza en el destino (la casilla de origen queda libre) y se devuelve enseguida
+    try { game.alivePieces(1 - p.owner).forEach((e) => { if (e.cell !== null && e.cell !== cell && alcance(e).has(cell)) n++; }); } finally { p.cell = antes; }
+    return n;
+  }
   function etiquetaDestino(m) {
+    let t = etiquetaBase(m);
+    if (nueva() && S.riesgo !== false && !m.enemy && DR.pid) { const n = riesgoEn(DR.pid, m.cell); t += ' <span class="riesgo' + (n ? ' si' : '') + '">· ' + (n === 0 ? 'ningún rival llega' : n === 1 ? '1 rival llega' : n + ' rivales llegan') + '</span>'; }
+    return t;
+  }
+  function etiquetaBase(m) {
     if (m.enemy) return '<b>⚔ Combate</b> con la pieza ' + game.piece(m.enemy).num;
     if (m.portal) return '<b>◎ Portal</b>';
     if (m.carril) return '<b>» Pasillo</b> hasta aquí';
     if (game.balizas && game.balizas().includes(m.cell)) return '<b>★ Baliza</b>';
     if (m.cell === T.CENTER) return '<b>✦ Centro</b>';
     return '<b>Mover aquí</b>';
+  }
+  // pieza propia que se puede mover más cercana al dedo, en pantalla (vale para 2D y 3D)
+  function piezaCercaPant(cx, cy) {
+    let mejor = null, dm = 24;
+    game.alivePieces(game.cur).forEach((p) => { if (p.cell === null || !puedeArrastrar(p.id)) return; const q = posPantalla(p.cell); if (!q) return; const d = Math.hypot(q.x - cx, q.y - cy); if (d < dm) { dm = d; mejor = p.id; } });
+    return mejor;
+  }
+  // con el dedo en 3D: destino o pieza más cercana a la pulsación, en pantalla
+  function cercanoPant(cx, cy) {
+    let mejor = null, dm = 24;
+    destinos().forEach((m) => { const q = posPantalla(m.cell); if (!q) return; const d = Math.hypot(q.x - cx, q.y - cy); if (d < dm) { dm = d; mejor = { cell: m.cell, pid: null }; } });
+    if (mejor) return mejor;
+    dm = 24;
+    game.s.pieces.forEach((p) => { if (!p.alive || p.cell === null) return; const q = posPantalla(p.cell); if (!q) return; const d = Math.hypot(q.x - cx, q.y - cy); if (d < dm) { dm = d; mejor = { cell: null, pid: p.id }; } });
+    return mejor;
   }
   function piezaCerca(cx, cy, e) {
     const pe = e && e.target.closest && e.target.closest('[data-pid]');
@@ -1007,6 +1082,7 @@
   function empezarArrastre(pid, e) {
     if (!puedeArrastrar(pid)) return false;
     DR.pid = pid; DR.x0 = e.clientX; DR.y0 = e.clientY; DR.activo = false; DR.dest = null; DR.tipo = e.pointerType;
+    cerrarPetalos();
     return true;
   }
   function moverArrastre(cx, cy, e) {
@@ -1016,7 +1092,9 @@
       if (sel !== DR.pid) { sel = DR.pid; snd('sel'); }
       pistaPieza(null); renderPartida();
     }
-    DR.dest = iman(cx, cy);
+    const antes = DR.dest;
+    DR.dest = nueva() ? imanDir(cx, cy) : iman(cx, cy);
+    if (nueva() && DR.dest !== antes && (DR.dest || antes) && S.vibrar !== false && navigator.vibrate && DR.tipo !== 'mouse') { try { navigator.vibrate(10); } catch (er) { /* nada */ } }
     if (usa3d() && b3d) b3d.fantasma(DR.pid, DR.dest ? DR.dest.cell : null);
     else {
       const g = $('tablero').querySelector('[data-pid="' + DR.pid + '"]'), p = game.piece(DR.pid);
@@ -1026,7 +1104,8 @@
         g.setAttribute('transform', 'translate(' + (q.x - x0).toFixed(2) + ' ' + (q.y - y0).toFixed(2) + ')');
         g.classList.add('arrastrada');
       }
-      if (DR.tipo !== 'mouse') lupa(cx, cy);
+      if (DR.tipo !== 'mouse' && !nueva()) lupa(cx, cy);
+      lineaArrastre(DR.dest ? DR.dest.cell : null);
     }
     if (DR.dest) notaTablero(etiquetaDestino(DR.dest), DR.dest.cell, 'previa' + (DR.dest.enemy ? ' combate' : ''));
     else notaTablero('Suelta aquí para no mover', null, 'cancelar');
@@ -1036,12 +1115,83 @@
     if (!DR.pid) return;
     const pid = DR.pid, d = ok !== false && DR.activo ? DR.dest : null, activo = DR.activo;
     DR.pid = null; DR.activo = false; DR.dest = null;
-    lupa(null); notaTablero(null);
+    lupa(null); notaTablero(null); lineaArrastre(null);
     if (b3d && b3d.fantasma) b3d.fantasma(null, null);
     if (!activo) return;
     if (d && !turnoAjeno() && game.legalMoves(pid).some((m) => m.cell === d.cell)) mover(pid, d.cell);
     else renderPartida();
   }
+  // línea de la pieza al destino elegido mientras se arrastra (2D)
+  function lineaArrastre(cell) {
+    const g = $('t-dinamico'); if (!g) return;
+    let l = $('arr-linea');
+    if (cell == null || !DR.pid || !nueva()) { if (l) l.remove(); return; }
+    const p = game.piece(DR.pid); const [x0, y0] = T.center(T.cells[p.cell]), [x1, y1] = T.center(T.cells[cell]);
+    if (!l) { l = document.createElementNS('http://www.w3.org/2000/svg', 'g'); l.id = 'arr-linea'; l.setAttribute('pointer-events', 'none'); g.insertBefore(l, g.firstChild); }
+    l.innerHTML = '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y1 + '" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity=".85"/><circle cx="' + x1 + '" cy="' + y1 + '" r="' + (radioFicha(cell) + 1.6) + '" fill="none" stroke="#fff" stroke-width="1"/>';
+  }
+
+  // pétalos: al tocar una pieza propia con el dedo, un botón grande por destino alrededor de la pieza
+  const PET = { pid: null };
+  document.body.appendChild($('petalos'));
+  function iconoDestino(m) {
+    if (m.enemy) return '⚔'; if (m.portal) return '◎'; if (m.carril) return '»';
+    if (game.balizas && game.balizas().includes(m.cell)) return '★'; if (m.cell === T.CENTER) return '✦'; return '';
+  }
+  function cerrarPetalos() { PET.pid = null; $('petalos').hidden = true; $('petalos').innerHTML = ''; }
+  function abrirPetalos(pid, gi) {
+    const R = rosa(pid); if (!R || !R.grupos.length) { cerrarPetalos(); return; }
+    PET.pid = pid;
+    let h = '';
+    const boton = (m, px, py, cont, extra) => {
+      const nombre = m.enemy ? 'Atacar a la pieza ' + game.piece(m.enemy).num : 'Mover aquí';
+      return '<button class="petalo' + (m.enemy ? ' combate' : '') + '"' + (extra || ' data-cell="' + m.cell + '"') + ' style="left:' + (px - 24).toFixed(0) + 'px;top:' + (py - 24).toFixed(0) + 'px" aria-label="' + esc(nombre) + '">' + cont + '</button>';
+    };
+    if (gi != null && R.grupos[gi]) {
+      // un pasillo: una fila de botones numerados por casillas recorridas, junto a la pieza
+      const g = R.grupos[gi], porFila = Math.max(1, Math.floor((innerWidth - 16) / 54));
+      const filas = Math.ceil(g.length / porFila), ancho = Math.min(g.length, porFila) * 54;
+      const y0 = R.o.y + (R.o.y > innerHeight / 2 ? -60 - (filas - 1) * 54 : 60);
+      const x0 = Math.max(8 + 27, Math.min(innerWidth - 8 - ancho + 27, R.o.x - ancho / 2 + 27));
+      g.forEach((it, k) => { h += boton(it.m, x0 + (k % porFila) * 54, y0 + Math.floor(k / porFila) * 54, '<span class="pasos">' + (k + 1) + '</span>'); });
+    } else {
+      // un pétalo por dirección; los destinos de un mismo pasillo van juntos en uno
+      const items = R.grupos.map((g, k) => ({ g: g, k: k, a: g[0].a }));
+      const n = items.length, rad = Math.max(64, n * 54 / (2 * Math.PI)), sep = 2 * Math.asin(Math.min(1, 27 / rad));
+      items.sort((a, b) => a.a - b.a);
+      for (let v = 0; v < 80 && n > 1; v++) {
+        let cambio = false;
+        for (let k = 0; k < n; k++) {
+          const A = items[k], B = items[(k + 1) % n];
+          let gap = B.a - A.a; if (k === n - 1) gap += 2 * Math.PI;
+          if (gap < sep - 1e-4) { const d = (sep - gap) / 2; A.a -= d; B.a += d; cambio = true; }
+        }
+        if (!cambio) break;
+      }
+      // si el anillo se sale de la pantalla, se mueve entero hacia dentro (así los pétalos no se montan)
+      const xs = items.map((x) => R.o.x + Math.cos(x.a) * rad), ys = items.map((x) => R.o.y + Math.sin(x.a) * rad);
+      const ddx = Math.max(0, 28 - Math.min(...xs)) - Math.max(0, Math.max(...xs) - (innerWidth - 28));
+      const ddy = Math.max(0, 28 - Math.min(...ys)) - Math.max(0, Math.max(...ys) - (innerHeight - 28));
+      items.forEach((x, k) => {
+        const px = xs[k] + ddx, py = ys[k] + ddy;
+        const m = x.g[0].m, ic = iconoDestino(m);
+        if (x.g.length > 1) h += boton(m, px, py, '<span class="pasos">» ' + x.g.length + '</span>', ' data-grupo="' + x.k + '" title="Pasillo: elige hasta dónde"');
+        else h += boton(m, px, py, ic ? '<span>' + ic + '</span>' : '<span class="flecha" style="transform:rotate(' + (x.g[0].a * 180 / Math.PI).toFixed(0) + 'deg)">➜</span>');
+      });
+    }
+    $('petalos').innerHTML = h; $('petalos').hidden = false;
+  }
+  // al pasar el dedo o el ratón por un pétalo, se señala su casilla
+  $('petalos').addEventListener('pointerover', (e) => { const b = e.target.closest('[data-cell]'); if (b && PET.pid) notaTablero(etiquetaDestino(game.legalMoves(PET.pid).find((m) => m.cell === +b.dataset.cell) || {}), +b.dataset.cell, 'previa'); });
+  $('petalos').addEventListener('click', (e) => {
+    const gr = e.target.closest('[data-grupo]'); if (gr) { abrirPetalos(PET.pid, +gr.dataset.grupo); return; }
+    const b = e.target.closest('[data-cell]'); if (!b) return;
+    const pid = PET.pid, cell = +b.dataset.cell; cerrarPetalos(); notaTablero(null);
+    if (pid && !turnoAjeno() && game.legalMoves(pid).some((m) => m.cell === cell)) mover(pid, cell);
+  });
+  let ultimoPuntero = 'mouse';
+  document.addEventListener('pointerdown', (e) => { ultimoPuntero = e.pointerType || 'mouse'; if (!$('petalos').hidden && !e.target.closest('#petalos')) cerrarPetalos(); }, true);
+  addEventListener('resize', cerrarPetalos);
   function lupa(cx, cy) {
     let L = $('lupa');
     if (!L) { L = document.createElement('div'); L.id = 'lupa'; L.className = 'lupa'; L.hidden = true; L.innerHTML = '<svg viewBox="0 0 10 10"><use href="#t-raiz"/></svg>'; document.body.appendChild(L); }
@@ -1069,8 +1219,14 @@
       f.classList.toggle('ajeno', !mio);
     }
     t.hidden = !(mio && game.puedeTerminar && game.puedeTerminar());
+    $('p-deshacer').hidden = !(nueva() && mio && game.puedeDeshacer && game.puedeDeshacer() && controlador(game.cur) === 'local');
   }
   $('p-terminar').onclick = () => $('p-pasar').onclick();
+  $('p-deshacer').onclick = () => {
+    if (!game || turnoAjeno() || !game.puedeDeshacer()) return;
+    accion({ t: 'deshace' }); sel = null; cerrarPetalos();
+    trasAccion(game.deshacer()); snd('sel');
+  };
 
   // hoja deslizante del panel en móvil: cerrada, media o completa
   const HOJA = { estado: 'media', y0: null, h0: 0 };
@@ -1224,7 +1380,9 @@
     const an = $('t-anillo'), bt = $('p-barra-tiempo');
     const anillo = (frac, urg) => {
       if (an) { if (frac == null) an.style.display = 'none'; else { an.style.display = ''; an.setAttribute('stroke', urg ? '#ff4a3d' : '#f0b93a'); an.setAttribute('stroke-dasharray', (frac * 100).toFixed(2) + ' 100'); an.setAttribute('opacity', urg ? '1' : '.8'); } }
-      if (bt) { bt.hidden = frac == null || !usa3d(); if (!bt.hidden) { bt.firstChild.style.width = (frac * 100).toFixed(1) + '%'; bt.firstChild.style.background = urg ? '#ff4a3d' : '#f0b93a'; } }
+      if (an && nueva()) an.style.display = 'none';
+      const r2 = $('p-reloj2'); if (r2) { const vis = nueva() && frac != null && frac * lim <= 20; r2.hidden = !vis; if (vis) { const sg = Math.ceil(frac * lim); r2.textContent = '⏱ ' + sg + ' s'; r2.classList.toggle('urgente', sg <= 10); } }
+      if (bt) { bt.hidden = frac == null || !usa3d() || nueva(); if (!bt.hidden) { bt.firstChild.style.width = (frac * 100).toFixed(1) + '%'; bt.firstChild.style.background = urg ? '#ff4a3d' : '#f0b93a'; } }
     };
     if (!game || CO.activo || game.s.over || !lim || (typeof tuto !== 'undefined' && tuto.activo)) { if (el) el.hidden = true; RELOJ.clave = null; if (game) anillo(null); return; }
     const pausa = !!sesion || !$('combate').hidden || game.s.pending.length > 0 || !$('pase').hidden;
@@ -1301,7 +1459,8 @@
     $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span><span class="quien-turno">' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) + '</span>' +
       (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<span id="p-reloj" class="reloj" hidden></span>';
     // estado del turno (estudio de UX, 25-dic): movimientos que quedan y número de turno, siempre a la vista
-    $('p-turno-sub').innerHTML = game.s.over ? '' : movsHtml() + '<small>turno ' + game.s.turnNo + '</small>';
+    $('p-turno-sub').innerHTML = game.s.over ? '' : (nueva() ? '' : movsHtml()) + '<small>turno ' + game.s.turnNo + '</small>';
+    if (PET.pid && PET.pid !== sel) cerrarPetalos();
     relojTick();
     renderObjetivos();
     // aviso si el rival online lleva un rato sin la partida abierta (estudio de UX, fase 3)
@@ -1331,7 +1490,7 @@
     }).join('');
     const lg = $('p-log'); lg.scrollTop = lg.scrollHeight;
     const terminar = game.puedeTerminar && game.puedeTerminar();
-    $('p-pasar').hidden = game.s.over || turnoAjeno() || !!modo || game.s.pending.length > 0 || (!terminar && game.anyLegalMove(game.cur));
+    $('p-pasar').hidden = game.s.over || turnoAjeno() || !!modo || game.s.pending.length > 0 || (!terminar && game.anyLegalMove(game.cur)) || (nueva() && !$('p-terminar').hidden);
     $('p-pasar').textContent = terminar ? 'Terminar turno' : 'Pasar turno';
     $('p-pasar').classList.toggle('primario', !!terminar);
   }
@@ -1827,26 +1986,27 @@
     ladoHtml(0, true); ladoHtml(1, true);
     $('cb-ronda').textContent = cabecera(s);
     $('cb-pregunta').innerHTML = '<button id="cb-saltar" class="saltar">Saltar animación ›</button>';
-    $('cb-saltar').onclick = () => { cbA.n = lg.length; renderCombate(); };
+    $('cb-saltar').onclick = (e) => { e.stopPropagation(); cbA.anim = false; cbA.n = lg.length; renderCombate(); };
     $('cb-log').innerHTML = lg.slice(0, cbA.n).map(lineaLog).join('');
     let ultimo = -1;
     const paso = () => {
       if (sesion !== s || cbA.c !== s.c) return;
-      if (cbA.n >= lg.length) { renderCombate(); return; }
+      if (cbA.n >= lg.length) { cbA.anim = false; renderCombate(); return; }
       const e = lg[cbA.n++];
       $('cb-log').insertAdjacentHTML('beforeend', lineaLog(e));
       $('cb-log').scrollTop = $('cb-log').scrollHeight;
-      let espera = 260;
+      const R = nueva() ? { base: 200, ronda: 450, mv: 320, aviso: 500, hp: 650, ko: 800 } : { base: 260, ronda: 700, mv: 420, aviso: 650, hp: 900, ko: 1000 };
+      let espera = R.base;
       const w = quienEs(e.t);
-      if (e.c === 'round') { sello(null, e.t.toUpperCase(), 'ronda'); snd('ronda'); espera = 700; }
+      if (e.c === 'round') { sello(null, e.t.toUpperCase(), 'ronda'); snd('ronda'); espera = R.ronda; }
       else if (e.c === 'mv' && w >= 0) {
         ultimo = w;
         const carta = $('cb-carta' + w);
         if (carta) { carta.classList.remove('embiste'); void carta.offsetWidth; carta.classList.add('embiste'); }
         snd('ataque');
-        espera = 420;
-      } else if (e.c === 'imm') { const d = w >= 0 ? w : 1 - ultimo; if (d >= 0 && d <= 1) { sello($('cb-carta' + d), 'INMUNE', 'inmune'); snd('inmune'); } espera = 650; }
-      else if (e.c === 'miss') { const d = ultimo; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); snd('falla'); espera = 650; }
+        espera = R.mv;
+      } else if (e.c === 'imm') { const d = w >= 0 ? w : 1 - ultimo; if (d >= 0 && d <= 1) { sello($('cb-carta' + d), 'INMUNE', 'inmune'); snd('inmune'); } espera = R.aviso; }
+      else if (e.c === 'miss') { const d = ultimo; sello(d >= 0 ? $('cb-carta' + d) : null, '¡FALLA!', 'falla'); snd('falla'); espera = R.aviso; }
       if (e.hp && cbA.hp) {
         [0, 1].forEach((i) => {
           const d = e.hp[i] - cbA.hp[i];
@@ -1859,18 +2019,19 @@
             snd(d > 0 ? 'cura' : 'golpe', { dano: -d });
             if (d < 0) { carta.classList.remove('golpeada'); void carta.offsetWidth; carta.classList.add('golpeada'); }
           }
-          espera = 900;
+          espera = R.hp;
         });
-        if (espera === 900 && [0, 1].some((i) => e.hp[i] <= 0 && cbA.hp[i] <= 0)) { /* el KO llega en su propia línea */ }
+        if (espera === R.hp && [0, 1].some((i) => e.hp[i] <= 0 && cbA.hp[i] <= 0)) { /* el KO llega en su propia línea */ }
       }
       if (e.c === 'ko') {
         const d = w >= 0 ? w : -1;
         if (d >= 0) { const carta = $('cb-carta' + d); if (carta) { carta.classList.add('derribada'); sello(carta, 'K.O.', 'ko'); snd('ko'); } }
-        espera = 1000;
+        espera = R.ko;
       }
       cbA.t = setTimeout(paso, espera);
     };
-    cbA.t = setTimeout(paso, cbA.n === 0 ? 1150 : 150);
+    cbA.anim = true; cbA.paso = paso;
+    cbA.t = setTimeout(paso, cbA.n === 0 ? (nueva() ? 800 : 1150) : 150);
   }
 
   // ---------------------------------------------------------------- resumen del combate
@@ -1910,6 +2071,96 @@
     dialogo('Combate del turno ' + r.turno + ': ' + r.titulo, htmlResumen(r, true), [{ t: 'Cerrar', primario: true }]);
   }
 
+  // ------------------------------------------------ tercer estudio de UX: botones de ataque con su efecto previsto
+  // Se simula con el mismo motor, recorriendo todas las tiradas posibles de esa acción, sin tocar el combate real.
+  // No se calcula si el rival lleva una carta falsa (Ocultismo), para no delatarla.
+  function prever(i, opt, ses) {
+    const s = ses || sesion, c = s.c; if (!c.ok || !s.st) return null;
+    if (s.hidden[1 - i] || s.shown(1 - i).fake) return null;
+    const q = s.prompt();
+    const base = q && q.mode === 'second' && s.mid ? s.mid : null;
+    const st = base ? [base[0], base[1], base[2], base[3]] : [s.st[0], s.st[1], s.st[2]];
+    const n = base ? 1 : 0;
+    const logLen = c.log.length, sd = c._sides, onAct = c.onAct, pu = s.pendingUses;
+    const copiaS = c.S.map((x) => Object.assign({}, x));
+    const pila = [[]], res = []; let vueltas = 0, decision = false;
+    c.onAct = null; s.pendingUses = [];
+    try {
+      while (pila.length && vueltas < 400) {
+        vueltas++;
+        const pref = pila.pop();
+        const dado = { k: 0, rec: [], p: 1, ch(dist) {
+          let idx;
+          if (this.k < pref.length) idx = pref[this.k];
+          else { idx = 0; for (let k = 1; k < dist.length; k++) pila.push(this.rec.concat([k])); }
+          this.k++; this.rec.push(idx); this.p *= dist[idx][0]; return dist[idx][1];
+        } };
+        try {
+          const out = c.step1(st, i, opt, n, dado);
+          const sides = out[0] === 'T' ? out[3] : [out[1][1], out[1][2]];
+          if (sides) res.push({ p: dado.p, yo: sides[i][IDX.HP], el: sides[1 - i][IDX.HP] });
+        } catch (e) { if (e instanceof window.MOTOR.NeedInput) { decision = true; break; } throw e; }
+        finally {
+          c.log.length = logLen;
+          c.S.forEach((x, k) => { Object.keys(x).forEach((kk) => { if (!(kk in copiaS[k])) delete x[kk]; }); Object.assign(x, copiaS[k]); });
+        }
+      }
+    } catch (e) { console.warn('prever', e); return null; }
+    finally { c.onAct = onAct; c._sides = sd; s.pendingUses = pu; }
+    if (decision || !res.length || pila.length) return null;
+    return { res: res, el0: st[2 - i][IDX.HP], yo0: st[1 + i][IDX.HP], max: c.S[1 - i].maxhp, maxYo: c.S[i].maxhp };
+  }
+  function textoPrevision(i, mi, opt) {
+    const s = sesion, X = s.c.S[i], m = X.moves[mi];
+    const se = sinEfecto(i, mi); if (se) return { t: se, mal: true };
+    const pr = prever(i, opt); if (!pr) return null;
+    const golpes = pr.res.filter((r) => r.el < pr.el0);
+    if (golpes.length) {
+      const hp = golpes.map((r) => Math.max(0, r.el));
+      const lo = Math.min(...hp), hi = Math.max(...hp);
+      const dlo = pr.el0 - hi, dhi = pr.el0 - lo;
+      const dano = dlo === dhi ? dlo + ' de daño' : 'entre ' + dlo + ' y ' + dhi + ' de daño';
+      const deja = hi <= 0 ? 'lo derriba' : lo <= 0 ? 'puede derribarlo' : lo === hi ? 'le dejaría ' + lo + ' de ' + pr.max : 'le dejaría entre ' + lo + ' y ' + hi;
+      return { t: dano + ' · ' + deja };
+    }
+    const cura = pr.res.filter((r) => r.yo > pr.yo0);
+    if (cura.length) { const hp = cura.map((r) => r.yo); return { t: 'te dejaría en ' + Math.min(...hp) + (Math.min(...hp) !== Math.max(...hp) ? '–' + Math.max(...hp) : '') + ' de ' + pr.maxYo }; }
+    if (m.kind === 'atk' || m.kind === 'charge') return { t: m.kind === 'charge' ? 'carga el ataque para la próxima ronda' : 'no le hará daño ahora', mal: m.kind !== 'charge' };
+    return null;
+  }
+  function textoPrecision(i, m) {
+    if (!(m.kind === 'atk' || m.kind === 'charge' || m.kind === 'status')) return '';
+    const s = sesion, c = s.c, st = s.st; if (!st) return '';
+    if (m.nm) return '<span class="prec">nunca falla</span>';
+    const sides = [st[1], st[2]];
+    const cap = c.immune(sides, 1 - i, c.elemOf(i, m)) && c.S[i].ab === 'break_imm' ? 4 : 6;
+    const p = c.accOf(sides, i, m, cap), caras = p * 6;
+    if (Math.abs(caras - Math.round(caras)) > 1e-6) return '<span class="prec">acierta un ' + Math.round(p * 100) + ' %</span>';
+    const k = Math.round(caras);
+    return '<span class="prec"><span class="caras">' + '■'.repeat(k) + '□'.repeat(6 - k) + '</span> ' + (k === 6 ? 'acierta siempre' : 'acierta ' + k + ' de 6') + '</span>';
+  }
+  let PRE = null; // ataque sin prioridad elegido en la pregunta de la prioridad: se aplica en cuanto toque elegirlo
+  function botonesAtaque(q, who) {
+    const s = sesion, c = s.c, X = c.S[who], sides = [s.st[1], s.st[2]];
+    const normales = q.mode === 'fprio' ? c.options(s.st, who) : null;
+    let h = '<div class="atqs">';
+    X.moves.forEach((m, mi) => {
+      if (!m) return;
+      const ops = opsDeMov(q, mi);
+      // «¿usas prioridad?»: los ataques sin prioridad también se pueden elegir ya (equivale a «No usar prioridad» y después ese ataque)
+      const pre = !ops.length && q.mode === 'fprio' && normales.some((o) => o[0] === mi);
+      const ok = ops.length > 0 || pre;
+      const prio = c.hasPrio(sides, who, [mi]);
+      const opt = ops.length ? ops[0].o.o : [mi];
+      const pv = ok ? textoPrevision(who, mi, opt) : null;
+      h += '<button class="atq' + (ok ? '' : ' no') + (pv && pv.mal ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
+        '<span class="atq-nom">' + esc(m.name) + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (() => { const tg = (s.optInfo(who, opt, s.st).tags || []).filter((t) => t !== 'prioridad' && !/\/6$/.test(t)); return tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : ''; })() + '</span>' +
+        (ok ? (pv ? '<span class="atq-ef">' + esc(pv.t) + '</span>' : (m.txt ? '<span class="atq-ef tenue">' + esc(m.txt) + '</span>' : '')) + textoPrecision(who, m) : '<span class="atq-ef tenue">' + esc(motivoNo(who, mi, q.mode === 'fprio' ? Object.assign({}, q, { mode: 'free' }) : q)) + '</span>') +
+        '</button>';
+    });
+    return h + '</div>';
+  }
+
   function pintarCombate() {
     const s = sesion;
     ladoHtml(0); ladoHtml(1);
@@ -1945,6 +2196,16 @@
         return;
       }
       const zonas = zonasActivas(who, q, false);
+      let notaPre = '';
+      if (PRE && (PRE.s !== s || PRE.c !== s.c)) PRE = null;
+      if (PRE && q.type === 'choose' && q.who === PRE.who) {
+        const mi = PRE.mi; PRE = null;
+        if (q.mode === 'free') {
+          const o2 = opsDeMov(q, mi);
+          if (o2.length === 1) { pq.innerHTML = ''; setTimeout(() => { if (sesion === s && s.prompt() === q) responder(o2[0].k); }, 0); return; }
+          if (o2.length > 1) filtroMov = mi;
+        } else notaPre = 'Tu rival se ha adelantado con un ataque con prioridad: vuelve a elegir.';
+      }
       let ops;
       if (q.type === 'target') {
         ops = q.candidates.map((pid) => {
@@ -1963,12 +2224,26 @@
           texto += (texto ? ' ' : '') + 'Pulsa el nombre del ataque en la carta.';
         }
       }
-      pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto">' + esc(texto) + '</div><div class="aviso-mov" id="cb-aviso" hidden></div>' +
+      const conBotones = nueva() && zonas && filtroMov === null && q.type === 'choose';
+      if (conBotones) {
+        // una sola decisión: el ataque se elige en su botón; «No usar prioridad» sobra porque los otros ataques también están
+        if (q.mode === 'fprio') lista = lista.filter((x) => x.o.o);
+        texto = q.mode === 'fprio' ? 'Eres más rápido. Elige tu ataque: los de prioridad golpean antes pase lo que pase.' : q.mode === 'jump' ? 'El rival no usa prioridad. ¿Te adelantas con un ataque con prioridad o esperas?' : q.mode === 'second' ? 'Te toca responder. Elige tu ataque.' : (q.text || 'Elige tu ataque.');
+      }
+      pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto">' + esc(texto) + '</div>' + (notaPre ? '<div class="aviso-mov salta">' + esc(notaPre) + '</div>' : '') + '<div class="aviso-mov" id="cb-aviso" hidden></div>' +
+        (conBotones ? botonesAtaque(q, who) : '') +
         lista.map(({ o, k }) => '<button class="op' + (o.o === null ? ' no' : '') + '" data-op="' + k + '"><span>' + esc(o.label) + (o.forced ? ' (obligado por Rebobinar)' : '') + '</span>' +
           ((o.tags && o.tags.length) ? '<span class="tags">' + o.tags.map((t) => '<span>' + esc(t) + '</span>').join('') + '</span>' : '') + (o.txt ? '<small>' + esc(o.txt) + '</small>' : '') + '</button>').join('') +
         (zonas && filtroMov !== null ? '<button class="op no" id="cb-volver"><span>Volver</span></button>' : '');
       const vb = $('cb-volver'); if (vb) vb.onclick = (e) => { e.stopPropagation(); filtroMov = null; pintarCombate(); };
       pq.onclick = (e) => {
+        const ba = e.target.closest('[data-atq]');
+        if (ba) {
+          const mi = +ba.dataset.atq;
+          if (ba.dataset.pre) { const k = q.options.findIndex((o) => o.o === null); if (k >= 0) { pq.onclick = null; PRE = { s: s, c: s.c, who: who, mi: mi }; responder(k); } return; }
+          elegirMov(mi, false, true);
+          return;
+        }
         const b = e.target.closest('[data-op]'); if (!b) return;
         const k = +b.dataset.op;
         pq.onclick = null;
@@ -2013,7 +2288,7 @@
     if (a) { a.textContent = txt; a.hidden = false; a.classList.remove('salta'); void a.offsetWidth; a.classList.add('salta'); }
   }
   // pulsar un ataque en la carta
-  function elegirMov(mi, enDialogo) {
+  function elegirMov(mi, enDialogo, sinPreguntar) {
     const q = sesion && sesion.prompt(); if (!q || q.type !== 'choose') return;
     const who = q.who;
     const ops = opsDeMov(q, mi);
@@ -2025,7 +2300,7 @@
       return;
     }
     const seguir = () => { cerrar(); if (ops.length === 1) responder(ops[0].k); else { filtroMov = mi; pintarCombate(); } };
-    const aviso = ops[0].o.forced ? null : sinEfecto(who, mi);
+    const aviso = ops[0].o.forced || sinPreguntar ? null : sinEfecto(who, mi);
     if (aviso) {
       const otro = sesion.c.S[who].moves[1 - mi];
       const hayOtro = otro && opsDeMov(q, 1 - mi).length;
@@ -2051,6 +2326,8 @@
     document.querySelectorAll('#combate .cb-info').forEach((d) => { if (d.open !== infoCbAbierta) d.open = infoCbAbierta; });
   }, true);
   $('combate').addEventListener('click', (e) => {
+    // tocar en cualquier sitio durante la animación pasa al paso siguiente
+    if (nueva() && cbA.anim && cbA.paso && !e.target.closest('#cb-saltar')) { clearTimeout(cbA.t); cbA.paso(); return; }
     const vr = e.target.closest('[data-ver-real]');
     if (vr) { const i = +vr.dataset.verReal; cbA.real = cbA.real || [false, false]; cbA.real[i] = !cbA.real[i]; snd('carta'); ladoHtml(i); return; }
     const zm = e.target.closest('[data-mi]');
@@ -2111,7 +2388,7 @@
   })();
 
   // acceso para pruebas automáticas
-  window.__jdm = { get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), pos: (c) => posPantalla(c), ritmo: RITMO, get on() { return ON; } };
+  window.__jdm = { get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), pos: (c) => posPantalla(c), prever: (i, o) => prever(i, o), preverEn: (ses, i, o) => prever(i, o, ses), get sesion() { return sesion; }, ritmo: RITMO, get on() { return ON; } };
 
 
   // ------------------------------------------------------------------ partidas online (salas con código)
@@ -2137,6 +2414,7 @@
     if (a.t === 'fin') { const q = sesion && sesion.prompt(); return !!q && q.type === 'end' && game.cur === rival; }
     if (sesion) return false;
     if (a.t === 'pend') return game.s.pending.length > 0 && quienDecide() === rival;
+    if (a.t === 'deshace') return game.cur === rival && game.puedeDeshacer();
     if (a.t === 'mueve' || a.t === 'pasa' || a.t === 'tiempo') return !game.s.pending.length && game.cur === rival;
     return false;
   }
@@ -2147,6 +2425,7 @@
     else if (a.t === 'fin') { const q = sesion.prompt(); const res = q.swap ? null : resumenCombate(sesion, tituloFin(sesion, q), sesion.lastCode); cerrarCombate(sesion, res); }
     else if (a.t === 'pend') game.resolvePending(a.v);
     else if (a.t === 'pasa') game.pass();
+    else if (a.t === 'deshace') game.deshacer();
     else if (a.t === 'tiempo') game.tiempoAgotado();
     else if (a.t === 'abandona') game.resign(a.j);
   }
@@ -2165,6 +2444,7 @@
         if (r && res && !game.s.over) dialogo('Combate terminado: ' + res.titulo, htmlResumen(res, true), [{ t: 'Seguir', primario: true }]);
       } else if (a.t === 'pend') { modo = null; trasAccion(game.resolvePending(a.v)); }
       else if (a.t === 'pasa') trasAccion(game.pass());
+      else if (a.t === 'deshace') { sel = null; trasAccion(game.deshacer()); toast(game.name(game.cur) + ' ha deshecho su movimiento.'); }
       else if (a.t === 'tiempo') { modo = null; trasAccion(game.tiempoAgotado()); }
       else if (a.t === 'abandona') { game.resign(a.j); trasAccion({ type: 'over' }); }
     } finally { ON.remoto = false; }

@@ -99,6 +99,11 @@
       const mv = this.legalMoves(pid).find((m) => m.cell === cell);
       if (!mv) throw new Error('Movimiento no permitido');
       const p = this.piece(pid);
+      // Felix (25-dic): se puede deshacer el primer movimiento del turno mientras no se haya hecho el segundo
+      // (no si provoca un combate ni si descubre algo). La copia va fuera de this.s, que se compara online.
+      const tu0 = this.s.turno;
+      const copia = !mv.enemy && this.movsPorTurno() > 1 && (!tu0 || !tu0.movs.length) ? JSON.stringify(this.s) : null;
+      this.deshacible = null;
       if (this.movsPorTurno() > 1) { const tu = this.s.turno || (this.s.turno = { movs: [], combate: false }); tu.movs.push(pid); if (mv.enemy) tu.combate = true; }
       if (mv.enemy) {
         const e = this.piece(mv.enemy);
@@ -110,12 +115,22 @@
       p.cell = cell;
       this.s.lastMove = { from: from, to: cell, owner: p.owner };
       this.addLog(this.name(p.owner) + ' mueve la pieza ' + p.num + (mv.portal ? ' por un portal.' : '.'), undefined, cell);
+      const saber = copia ? JSON.stringify(this.s.know) : null;
       this.arrived(p);
-      return this.afterAction();
+      const r = this.afterAction();
+      if (copia && r.type === 'again' && JSON.stringify(this.s.know) === saber && JSON.stringify(JSON.parse(copia).know) === saber) this.deshacible = copia;
+      return r;
+    }
+    puedeDeshacer() { const tu = this.s.turno; return !!this.deshacible && !!tu && tu.movs.length === 1 && !tu.fin && !this.combat && !this.s.pending.length && !this.s.over; }
+    deshacer() {
+      if (!this.puedeDeshacer()) throw new Error('No se puede deshacer');
+      this.s = JSON.parse(this.deshacible); this.deshacible = null;
+      return { type: 'again' };
     }
 
     // el jugador no tiene ningún movimiento posible
     pass() {
+      this.deshacible = null;
       const tu = this.s.turno;
       if (tu && tu.movs.length > 0) {
         tu.fin = true;
@@ -236,6 +251,7 @@
       return Object.assign({ type: 'turn' }, extra || {});
     }
     endTurn() {
+      this.deshacible = null;
       const next = this.s.nextPlayer !== undefined && this.s.nextPlayer !== null ? this.s.nextPlayer : 1 - this.s.cur;
       this.s.nextPlayer = null;
       this.s.cur = next;

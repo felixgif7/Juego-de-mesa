@@ -104,7 +104,7 @@
   });
 
   // etiquetas de ataque: «(75 PT, de tipo, prioridad): texto»
-  const TAG = { 'de tipo': 'type', 'común': 'common', 'prioridad': 'priority', 'uso único': 'single use', 'dado × 20': 'die × 20', 'par 80 / impar 0': 'even 80 / odd 0', '×2 lo recibido': '×2 damage taken' };
+  const TAG = { 'de tipo': 'type', 'común': 'common', 'prioridad': 'priority', 'hasta aquí': 'up to here', 'uso único': 'single use', 'dado × 20': 'die × 20', 'par 80 / impar 0': 'even 80 / odd 0', '×2 lo recibido': '×2 damage taken' };
   const tag = (t) => TAG[t] || t.replace(/^(\d+) uso\(s\)$/, (m, n) => n + (n === '1' ? ' use' : ' uses'));
   pat(/^\(([^()]*)\)(?::\s*([\s\S]*))?$/, (m, tags, txt) => '(' + tags.split(', ').map(tag).join(', ') + ')' + (txt ? ': ' + sub(txt) : ''));
   pat(/^:\s*([\s\S]+)$/, (m, txt) => ': ' + sub(txt));
@@ -713,4 +713,27 @@
   pat(/^Tus notas sobre la pieza (\d+) del rival$/, "Your notes on the rival's piece $1");
   pat(/^(.+)\. Ya ha movido este turno$/, (m, a) => I.t(a) + '. Already moved this turn');
   pat(/^(.+)\. El rival puede atacarla$/, (m, a) => I.t(a) + '. The rival can attack it');
+  // tercer estudio de UX (25-dic)
+  ex({ 'Interfaz': 'Interface',
+    'Interfaz nueva: mover deslizando hacia el destino, botones de ataque con su efecto y combates más ágiles. Desmárcala para volver a la anterior': 'New interface: move by sliding towards the destination, attack buttons that show their effect and faster combats. Untick it to go back to the previous one',
+    'Al mover, decir cuántas piezas rivales podrían atacar la casilla de destino': 'When moving, say how many rival pieces could attack the destination',
+    'Vibración al elegir destino (en los móviles que la tienen)': 'Vibrate when choosing a destination (on phones that support it)',
+    '↶ Deshacer': '↶ Undo', 'Deshacer el primer movimiento (solo antes de mover la segunda pieza)': 'Undo the first move (only before moving the second piece)',
+    '· ningún rival llega': '· no rival can reach it', '· 1 rival llega': '· 1 rival can reach it',
+    'Pasillo: elige hasta dónde': 'Corridor: choose how far',
+    'Eres más rápido. Elige tu ataque: los de prioridad golpean antes pase lo que pase.': 'You are faster. Choose your attack: priority attacks strike first no matter what.',
+    'El rival no usa prioridad. ¿Te adelantas con un ataque con prioridad o esperas?': 'The rival is not using priority. Do you strike first with a priority attack or wait?',
+    'Te toca responder. Elige tu ataque.': 'Your turn to answer. Choose your attack.', 'Elige tu ataque.': 'Choose your attack.',
+    'Tu rival se ha adelantado con un ataque con prioridad: vuelve a elegir.': 'Your rival struck first with a priority attack: choose again.',
+    'prioridad': 'priority', 'nunca falla': 'never misses', 'acierta siempre': 'always hits',
+    'lo derriba': 'knocks it out', 'puede derribarlo': 'may knock it out',
+    'carga el ataque para la próxima ronda': 'charges the attack for next round', 'no le hará daño ahora': 'will not damage it now' });
+  pat(/^· (\d+) rivales llegan$/, '· $1 rivals can reach it');
+  pat(/^(.+) ha deshecho su movimiento\.$/, (m, a) => I.t(a) + ' has undone their move.');
+  pat(/^Atacar a la pieza (\d+)$/, 'Attack piece $1');
+  pat(/^acierta (\d) de 6$/, 'hits $1 out of 6');
+  pat(/^acierta un (\d+) %$/, 'hits $1% of the time');
+  const ef = (t) => t.replace(/^entre (\d+) y (\d+) de daño/, '$1 to $2 damage').replace(/^(\d+) de daño/, '$1 damage').replace(/le dejaría entre (\d+) y (\d+)$/, 'leaves it with $1 to $2').replace(/le dejaría (\d+) de (\d+)$/, 'leaves it with $1 of $2').replace(/lo derriba$/, 'knocks it out').replace(/puede derribarlo$/, 'may knock it out');
+  pat(/^(?:entre \d+ y \d+|\d+) de daño · .+$/, (m) => ef(m));
+  pat(/^te dejaría en ([\d–]+) de (\d+)$/, 'would leave you at $1 of $2');
 })(window.I18N);

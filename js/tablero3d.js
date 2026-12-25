@@ -362,6 +362,7 @@
       // arrastrar una pieza propia para moverla (segundo estudio de UX, fase A): el arrastre ya no gira la cámara
       const t0 = opts.onDragStart ? tocar(e) : null;
       if (t0 && t0.pid !== undefined && opts.onDragStart(t0.pid, e)) arrastre.pieza = t0.pid;
+      else if (opts.piezaCerca && opts.onDragStart) { const pc = opts.piezaCerca(e.clientX, e.clientY, e); if (pc && opts.onDragStart(pc, e)) arrastre.pieza = pc; }
       cam.anim = null;
     });
     lienzo.addEventListener('pointermove', (e) => {
@@ -393,7 +394,7 @@
       punteros.delete(e.pointerId);
       if (punteros.size < 2) pellizco = null;
       if (arrastre && arrastre.pieza !== undefined && arrastre.movido) { if (opts.onDrop) opts.onDrop(e.clientX, e.clientY, e.type === 'pointerup'); arrastre = null; return; }
-      if (arrastre && !arrastre.movido && e.type === 'pointerup') { const t = tocar(e); opts.onClick(t ? t.cell : null, t ? t.pid : null); }
+      if (arrastre && !arrastre.movido && e.type === 'pointerup') { const t = tocar(e); opts.onClick(t ? t.cell : null, t ? t.pid : null, e); }
       arrastre = null;
     }
     lienzo.addEventListener('pointerleave', () => { if (opts.onHover) opts.onHover(null); });

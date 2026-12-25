@@ -796,3 +796,57 @@ button.peligro:hover{background:#c0392b;color:#fff}
 }
 .fm.con-nota{outline:2px dashed var(--oro);outline-offset:-2px}
 .fm.con-nota img{opacity:.7}
+
+/* ---------------- Tercer estudio de UX (25-dic) ---------------- */
+.check input{flex-shrink:0}
+/* botones de sonido y modo: en móvil solo en la portada (arriba a la derecha) y en la partida; en el resto, Ajustes ya los tiene */
+@media(max-width:760px){
+  body:has(#crear:not([hidden])) .b-sonido, body:has(#reglas:not([hidden])) .b-sonido, body:has(#ajustes:not([hidden])) .b-sonido, body:has(#sorteo:not([hidden])) .b-sonido{display:none}
+  body:has(#inicio:not([hidden])) .b-sonido{top:8px;bottom:auto;left:auto;right:46px}
+  body:has(#inicio:not([hidden])) .b-modo{right:8px}
+}
+/* grupo del pulgar: fichas, tiempo, deshacer y terminar, juntos abajo a la derecha */
+.pulgar{display:contents}
+body.ui-nueva .pulgar{display:flex;position:absolute;right:10px;bottom:10px;z-index:3;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px);pointer-events:none}
+body.ui-nueva .pulgar > *{position:static;pointer-events:auto}
+body.ui-nueva .fichas-mov{background:rgba(20,22,26,.55);padding:8px 10px;border-radius:22px}
+body.ui-nueva .fichas-mov i{width:18px;height:18px}
+.reloj-pulgar{font-weight:800;font-variant-numeric:tabular-nums;background:rgba(20,22,26,.75);color:#fff;padding:8px 12px;border-radius:22px}
+.reloj-pulgar[hidden],.deshacer-pulgar[hidden]{display:none}
+.reloj-pulgar.urgente{background:#c2271b;animation:latido 1s infinite}
+.deshacer-pulgar{min-height:48px;padding:0 16px;border-radius:24px;font-weight:700;background:var(--bg2);border:1px solid var(--linea);color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+body.ui-nueva .tablero-caja:has(.pulgar button:not([hidden])) .zoom-ctl{bottom:72px}
+@media(min-width:981px){ body.ui-nueva .fichas-mov{left:auto;top:auto} }
+/* pétalos de destino */
+.petalos{position:fixed;inset:0;z-index:40;pointer-events:none}
+.petalos[hidden]{display:none}
+.petalo{position:absolute;width:48px;height:48px;border-radius:50%;padding:0;display:grid;place-items:center;pointer-events:auto;background:rgba(24,26,30,.88);color:#fff;border:2px solid #36c26b;font-size:20px;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.45);animation:petalo .16s ease-out both}
+.petalo.combate{border-color:#ff4a3d}
+.petalo .flecha{display:inline-block;font-size:18px;line-height:1}
+@keyframes petalo{from{transform:scale(.4);opacity:0}}
+.arr-et .riesgo{font-weight:600;opacity:.85}
+.arr-et .riesgo.si{color:#ffb0a8;opacity:1}
+/* botones de ataque */
+.atqs{display:grid;gap:8px}
+.atq{display:grid;gap:3px;text-align:left;min-height:56px;padding:10px 14px;border-radius:12px;width:100%}
+.atq-nom{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;font-size:16px}
+.atq-pt{font-weight:700;font-size:13px;opacity:.75}
+.tag-prio{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;background:#f0b93a;color:#23262c;border-radius:8px;padding:1px 7px}
+.atq-ef{font-size:14px;font-weight:600}
+.atq-ef.tenue{font-weight:400;opacity:.75;font-size:13px}
+.atq.sin .atq-ef{color:#e0533f}
+.prec{font-size:13px;opacity:.85}
+.prec .caras{letter-spacing:1px}
+.atq.no{opacity:.5}
+body.ui-nueva .vs{animation-duration:.9s}
+/* en móvil, la barra del pulgar va fija abajo, fuera del tablero (no tapa las piezas) */
+@media(max-width:980px){
+  body.ui-nueva .pulgar{position:fixed;left:0;right:0;bottom:0;max-width:none;min-height:64px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg2) 94%,transparent);border-top:1px solid var(--linea);box-shadow:0 -6px 18px rgba(0,0,0,.18);z-index:9;justify-content:flex-end;pointer-events:auto}
+  body.ui-nueva .pulgar .fichas-mov{margin-right:auto}
+  body.ui-nueva #partida .panel{padding-bottom:76px}
+  body.ui-nueva .tablero-caja:has(.pulgar button:not([hidden])) .zoom-ctl{bottom:10px}
+  body.ui-nueva:has(#combate:not([hidden])) .pulgar, body.ui-nueva:has(#partida[hidden]) .pulgar{display:none}
+}
+.petalo .pasos{font-size:16px;font-weight:800;white-space:nowrap}
+/* en 3D, arrastrar una pieza en vertical no debe desplazar la página (antes se cortaba el gesto) */
+body.ui-nueva .lienzo3d{touch-action:none}
