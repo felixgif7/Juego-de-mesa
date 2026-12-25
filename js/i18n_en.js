@@ -664,4 +664,22 @@
   pat(R('Carta de ' + N), '$1 card');
   pat(R('¡Era ' + N + '! Al actuar se revela su carta real\\.'), 'It was $1! Acting reveals its real card.');
   ex({ 'Mi ejército de prueba': 'My test army' });
+  // estudio de UX, fase 1 (25-dic)
+  ex({ 'Objetivos': 'Objectives', 'Derrota al líder rival': "Defeat the rival's leader", 'Centro libre': 'Centre empty', 'Ficha': 'Piece', 'Ejércitos': 'Armies',
+    'Habilidad y ataques': 'Ability and attacks', 'Sin movimientos': 'No moves left', 'Queda 1 movimiento': '1 move left', 'Acercar': 'Zoom in', 'Alejar': 'Zoom out',
+    'Zonas al descubierto: el líder en su zona de aparición se revela': 'Zones exposed: a leader in its spawn zone is revealed',
+    'Habilidad:': 'Ability:', 'Habilidad (anulada):': 'Ability (cancelled):' });
+  pat(/^Quedan (\d+) movimientos$/, '$1 moves left');
+  pat(/^Cada turno puedes mover (\d+) piezas distintas\. Si una entra en combate, el turno acaba\.$/, 'Each turn you can move $1 different pieces. If one enters combat, the turn ends.');
+  pat(/^Cada turno puedes mover 1 pieza\. Si una entra en combate, el turno acaba\.$/, 'Each turn you can move 1 piece. If it enters combat, the turn ends.');
+  pat(/^Zonas al descubierto desde el turno (\d+) \(faltan (\d+)\)$/, 'Zones exposed from turn $1 ($2 to go)');
+  pat(R('Habilidad \\(copiada de ' + N + '\\):'), 'Ability (copied from $1):');
+  // detalle de un ataque: «2 × 30 PT · precisión 5/6 · Térmico · prioridad · 2 usos»
+  pat(/^(?:(?:\d+ × )?\d+ PT|cura \d+|nunca falla|precisión \d\/6)(?: · [^·]+)*$/, (m) => m.split(' · ').map((t) => {
+    let r;
+    if ((r = t.match(/^cura (\d+)$/))) return 'heals ' + r[1];
+    if ((r = t.match(/^precisión (\d)\/6$/))) return 'accuracy ' + r[1] + '/6';
+    if ((r = t.match(/^(\d+) usos$/))) return r[1] + ' uses';
+    return { 'nunca falla': 'never misses', 'Común': 'Common', 'sin tipo': 'no type', 'prioridad': 'priority', '1 uso': '1 use' }[t] || (EL[t] || t);
+  }).join(' · '));
 })(window.I18N);

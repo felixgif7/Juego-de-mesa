@@ -1,6 +1,8 @@
 // Interfaz: pantallas, tablero en SVG, combate y cambio de turno.
 {
   const D = window.DATOS, T = window.TABLERO, J = window.JUEGO, IDX = window.MOTOR.IDX;
+  // zoom y desplazamiento del tablero 2D: pellizco o rueda para acercar, arrastrar con un dedo para mover
+  const ZM = { s: 1, x: 0, y: 0, ptrs: new Map(), d0: 0, s0: 1, ini: null, movido: false };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // en inglés se usan las cartas con los textos traducidos (img/cartas/en/)
@@ -572,7 +574,7 @@
     $('tablero').innerHTML = h;
     $('tablero').style.display = usa3d() ? 'none' : '';
     $('tablero3d').hidden = !usa3d();
-    $('p-centrar').hidden = !usa3d();
+    $('p-centrar').hidden = !usa3d(); $('p-zoom').hidden = usa3d(); if (!usa3d()) aplicarZoom();
     $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
     $('p-vista').hidden = !HAY3D;
     if (usa3d()) {
@@ -669,14 +671,79 @@
       const m = game.legalMoves(sel).find((x) => x.cell === cell);
       if (m) { mover(sel, cell); return; }
     }
-    if (pid) { sel = sel === pid ? null : pid; if (sel) snd('sel'); renderPartida(); if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel'); }
+    if (pid) { sel = sel === pid ? null : pid; if (sel) { snd('sel'); pestana('ficha'); } renderPartida(); if (sel && game.piece(sel).owner === viewer()) tutoEvento('sel'); }
     else { sel = null; renderPartida(); }
   }
   $('tablero').addEventListener('click', (e) => {
+    if (ZM.movido) { ZM.movido = false; return; } // fue un arrastre o un pellizco, no una pulsación
     const pe = e.target.closest('[data-pid]'), ce = e.target.closest('[data-cell]');
-    const pid = pe ? pe.dataset.pid : null;
-    clickTablero(pid ? null : (ce ? +ce.dataset.cell : null), pid);
+    let pid = pe ? pe.dataset.pid : null, cell = pid ? null : (ce ? +ce.dataset.cell : null);
+    // con el dedo, una pulsación algo desviada va a la pieza o al destino más cercano (estudio de UX, 25-dic)
+    if (e.pointerType !== 'mouse' && game && !CO.activo) { const c = cercano(e.clientX, e.clientY); if (c) { pid = c.pid; cell = c.cell; } }
+    clickTablero(cell, pid);
   });
+  function puntoSvg(cx, cy) {
+    const sv = $('tablero'), m = sv.getScreenCTM(); if (!m) return null;
+    const pt = sv.createSVGPoint(); pt.x = cx; pt.y = cy; return pt.matrixTransform(m.inverse());
+  }
+  // destino legal o pieza más cercana a la pulsación, dentro de un radio que equivale a unos 22 px de pantalla
+  function cercano(cx, cy) {
+    const sv = $('tablero'), q = puntoSvg(cx, cy); if (!q) return null;
+    const r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal, upx = vb.width / r.width;
+    let mejor = null, dm = Math.max(3, 22 * upx);
+    const ver = (x, y, o) => { const d = Math.hypot(x - q.x, y - q.y); if (d < dm) { dm = d; mejor = o; } };
+    const dest = destinos();
+    dest.forEach((m) => { const [x, y] = T.center(T.cells[m.cell]); ver(x, y, { cell: m.cell, pid: null, pri: 1 }); });
+    const mejorDest = mejor; mejor = null; const dmDest = dm; dm = Math.max(3, 22 * upx);
+    game.s.pieces.forEach((p) => { if (!p.alive || p.cell === null) return; const [x, y] = T.center(T.cells[p.cell]); ver(x, y, { cell: null, pid: p.id }); });
+    // un destino gana a una pieza propia que esté casi igual de cerca (pulsar al lado de la pieza elegida para moverla)
+    if (mejorDest && (!mejor || dmDest <= dm + 1.2)) return mejorDest;
+    return mejor;
+  }
+  function aplicarZoom() {
+    ZM.s = Math.min(4, Math.max(1, ZM.s));
+    const w = 208 / ZM.s, lim = (208 - w) / 2;
+    ZM.x = Math.min(lim, Math.max(-lim, ZM.x)); ZM.y = Math.min(lim, Math.max(-lim, ZM.y));
+    $('tablero').setAttribute('viewBox', (ZM.x - w / 2).toFixed(2) + ' ' + (ZM.y - w / 2).toFixed(2) + ' ' + w.toFixed(2) + ' ' + w.toFixed(2));
+    if (!usa3d()) $('p-centrar').hidden = ZM.s <= 1.01;
+  }
+  function zoomEn(f, cx, cy) {
+    const q = cx != null ? puntoSvg(cx, cy) : { x: ZM.x, y: ZM.y };
+    const s1 = Math.min(4, Math.max(1, ZM.s * f)), k = ZM.s / s1;
+    ZM.x = q.x - (q.x - ZM.x) * k; ZM.y = q.y - (q.y - ZM.y) * k; ZM.s = s1; aplicarZoom();
+  }
+  function resetZoom() { ZM.s = 1; ZM.x = 0; ZM.y = 0; aplicarZoom(); }
+  $('tablero').addEventListener('wheel', (e) => { if (usa3d()) return; e.preventDefault(); zoomEn(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+  $('tablero').addEventListener('pointerdown', (e) => {
+    ZM.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ZM.ptrs.size === 2) { const [a, b] = [...ZM.ptrs.values()]; ZM.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; ZM.s0 = ZM.s; ZM.movido = true; }
+    else { ZM.ini = { x: e.clientX, y: e.clientY, zx: ZM.x, zy: ZM.y }; ZM.movido = false; }
+  });
+  $('tablero').addEventListener('pointermove', (e) => {
+    if (!ZM.ptrs.has(e.pointerId)) return;
+    ZM.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ZM.ptrs.size === 2) {
+      const [a, b] = [...ZM.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      zoomEn((ZM.s0 * d / ZM.d0) / ZM.s, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else if (ZM.ini && ZM.s > 1 && e.pointerType !== 'mouse' || ZM.ini && ZM.s > 1 && e.buttons === 1) {
+      const dx = e.clientX - ZM.ini.x, dy = e.clientY - ZM.ini.y;
+      if (!ZM.movido && Math.hypot(dx, dy) < 8) return;
+      ZM.movido = true;
+      const upx = (208 / ZM.s) / $('tablero').getBoundingClientRect().width;
+      ZM.x = ZM.ini.zx - dx * upx; ZM.y = ZM.ini.zy - dy * upx; aplicarZoom();
+    }
+  });
+  const finPtr = (e) => { ZM.ptrs.delete(e.pointerId); if (ZM.ptrs.size < 2) ZM.ini = ZM.ptrs.size === 1 ? Object.assign({ zx: ZM.x, zy: ZM.y }, [...ZM.ptrs.values()][0]) : null; if (ZM.movido) setTimeout(() => { ZM.movido = false; }, 350); };
+  $('tablero').addEventListener('pointerup', finPtr);
+  $('tablero').addEventListener('pointercancel', finPtr);
+  $('p-zmas').onclick = () => zoomEn(1.5);
+  $('p-zmenos').onclick = () => zoomEn(1 / 1.5);
+  // pestañas del panel en móvil: Ficha, Ejércitos, Registro
+  function pestana(t) {
+    $('p-panel').dataset.tab = t;
+    $('p-tabs').querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  }
+  $('p-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) pestana(b.dataset.tab); });
   // registro: icono según lo que pasó, y pulsar una línea señala la casilla
   function iconoLog(t) {
     if (/^Empieza/.test(t)) return ['⚑', 'inicio'];
@@ -732,7 +799,7 @@
   });
   $('tablero').addEventListener('pointerleave', () => pistaPieza(null));
   $('p-vista').onclick = () => { S.vista3d = !S.vista3d; guardarAjustes(); dibujarTablero(); };
-  $('p-centrar').onclick = () => { if (b3d) { b3d.setVista(viewer()); } };
+  $('p-centrar').onclick = () => { if (usa3d()) { if (b3d) b3d.setVista(viewer()); } else resetZoom(); };
 
   function mover(pid, cell) {
     const humano = !turnoAjeno();
@@ -835,29 +902,55 @@
     return null;
   }
 
-  function renderPartida(oculto) {
-    if (!game) return;
-    if (CO.activo) { renderColocar(); return; }
-    const pl = game.s.players[game.cur];
-    $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span>' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) +
-      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<small' + zonaTitulo() + '>turno ' + game.s.turnNo + zonaAviso() + '</small><span id="p-reloj" class="reloj" hidden></span>';
-    relojTick();
+  // pastillas de movimientos del turno: llenas las que quedan; un combate termina el turno
+  function movsHtml() {
+    const n = game.movsPorTurno ? game.movsPorTurno() : 1, tu = game.s.turno || { movs: [] };
+    const usados = Math.min(n, tu.movs.length), quedan = tu.fin || tu.combate ? 0 : n - usados;
+    let h = '<span class="movs" title="Cada turno puedes mover ' + n + (n === 1 ? ' pieza' : ' piezas distintas') + '. Si una entra en combate, el turno acaba.">';
+    for (let k = 0; k < n; k++) h += '<i class="' + (k < quedan ? 'lleno' : '') + '"></i>';
+    return h + '<span>' + (quedan === 0 ? 'Sin movimientos' : quedan === 1 ? 'Queda 1 movimiento' : 'Quedan ' + quedan + ' movimientos') + '</span></span>';
+  }
+  // bloque único de objetivos: líder, balizas (si el modo las tiene), centro y zonas
+  function renderObjetivos() {
+    const fin = !!game.s.over;
+    $('p-objetivos').hidden = fin;
+    if (fin) return;
     // contador público de la casilla central (Felix, 23-dic: el líder que aguanta 10 turnos allí gana)
-    const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro();
-    $('p-centro').hidden = !pcen || !!game.s.over;
-    if (pcen && !game.s.over) {
-      const max = J.CENTRO_TURNOS || 10;
-      $('p-centro').innerHTML = '<span class="bola" style="background:' + colorJ(pcen.owner) + '"></span><span>Centro: pieza ' + pcen.num + ' de ' + esc(game.name(pcen.owner)) + '</span><b>' + ncen + ' / ' + max + '</b>';
-      $('p-centro').title = 'Si es el líder y empieza ' + max + ' turnos seguidos de su jugador en el centro, gana la partida.';
-    }
+    const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro(), max = J.CENTRO_TURNOS || 10;
+    $('p-centro').hidden = false;
+    $('p-centro').classList.toggle('libre', !pcen);
+    $('p-centro').innerHTML = pcen
+      ? '<span class="bola" style="background:' + colorJ(pcen.owner) + '"></span><span>Centro: pieza ' + pcen.num + ' de ' + esc(game.name(pcen.owner)) + '</span><b>' + ncen + ' / ' + max + '</b>'
+      : '<span class="bola vacia"></span><span>Centro libre</span><b>0 / ' + max + '</b>';
+    $('p-centro').title = 'Si es el líder y empieza ' + max + ' turnos seguidos de su jugador en el centro, gana la partida.';
     // contador público de balizas (Felix, 24-dic)
     const nb = game.balizas ? game.balizas().length : 0;
-    $('p-balizas').hidden = !nb || !!game.s.over;
-    if (nb && !game.s.over) {
+    $('p-balizas').hidden = !nb;
+    if (nb) {
       const b0 = game.balizasDe(0), b1 = game.balizasDe(1);
       $('p-balizas').innerHTML = '<span class="estrella">★</span><span>Balizas</span><span class="bola" style="background:' + colorJ(0) + '"></span><b>' + b0 + '</b><span class="bola" style="background:' + colorJ(1) + '"></span><b>' + b1 + '</b><span class="nota">/ ' + nb + '</span>';
       $('p-balizas').title = 'Gana quien empiece su turno con piezas en las ' + nb + ' balizas.';
     }
+    const d = zonaDesde();
+    $('p-zonas').hidden = !d;
+    if (d) {
+      const f = d - game.s.turnNo;
+      $('p-zonas').textContent = f > 0 ? 'Zonas al descubierto desde el turno ' + d + ' (faltan ' + f + ')' : 'Zonas al descubierto: el líder en su zona de aparición se revela';
+      $('p-zonas').classList.toggle('activa', f <= 0);
+      $('p-zonas').title = 'Desde el turno ' + d + ', el líder que está o entra en su zona de aparición queda al descubierto.';
+    }
+  }
+
+  function renderPartida(oculto) {
+    if (!game) return;
+    if (CO.activo) { renderColocar(); return; }
+    const pl = game.s.players[game.cur];
+    $('p-turno').innerHTML = '<span class="bola" style="background:' + colorJ(game.cur) + '"></span><span class="quien-turno">' + (game.s.over ? 'Partida terminada' : esIA() ? (game.cur === IAJ() ? 'Turno de ' + esc(nombreIA()) : 'Tu turno') : esOnline() && game.cur === yoOn() ? 'Tu turno' : 'Turno de ' + esc(pl.name)) + '</span>' +
+      (esOnline() ? '<span class="conexion' + (ON && ON.rival ? ' si' : '') + '" title="' + (ON && ON.rival ? 'Tu rival está conectado' : 'Tu rival no tiene la partida abierta ahora') + '">' + (ON && ON.rival ? 'rival conectado' : 'rival ausente') + '</span>' : '') + '<span id="p-reloj" class="reloj" hidden></span>';
+    // estado del turno (estudio de UX, 25-dic): movimientos que quedan y número de turno, siempre a la vista
+    $('p-turno-sub').innerHTML = game.s.over ? '' : movsHtml() + '<small>turno ' + game.s.turnNo + '</small>';
+    relojTick();
+    renderObjetivos();
     const av = textoEstado();
     $('p-aviso').hidden = !av;
     if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
@@ -1230,6 +1323,34 @@
     return h + '</div>';
   }
 
+  // habilidad y ataques en texto legible bajo la carta (estudio de UX, 25-dic); con Ocultismo, los de la carta que se ve
+  let infoCbAbierta = null;
+  function infoCb(i, real, sh) {
+    const card = D.BYID[sh.card];
+    const usaReal = real && !sh.fake && !sh.real;
+    const moves = usaReal ? real.moves : card.moves;
+    const elT = usaReal ? real.move_el : card.el;
+    let ab = card.abTxt || '', nota = '';
+    if (usaReal && real.transformed) { const src = D.CHARS.find((x) => x.name === real.copiedFrom); ab = src && src.abTxt ? src.abTxt : ''; nota = 'copiada de ' + real.copiedFrom; }
+    else if (usaReal && !real.ab && card.ab) nota = 'anulada';
+    const tipo = (m) => m.el === 'T' ? elT : m.el === 'C' ? 'Común' : 'sin tipo';
+    let h = '<details class="cb-info"' + ((infoCbAbierta === null ? window.innerWidth > 820 : infoCbAbierta) ? ' open' : '') + '><summary>Habilidad y ataques</summary>';
+    if (ab) h += '<p class="cb-hab"><b>Habilidad' + (nota ? ' (' + esc(nota) + ')' : '') + ':</b> ' + esc(ab) + '</p>';
+    if (moves && moves.length) {
+      h += '<ul class="cb-movs">' + moves.map((m) => {
+        const d = [];
+        if (m.pw) d.push((m.hits > 1 ? m.hits + ' × ' : '') + m.pw + ' PT');
+        if (m.heal) d.push('cura ' + m.heal);
+        d.push(m.nm ? 'nunca falla' : 'precisión ' + m.acc + '/6');
+        if (m.pw) d.push(tipo(m));
+        if (m.prio) d.push('prioridad');
+        if (m.uses) d.push(m.uses === 1 ? '1 uso' : m.uses + ' usos');
+        return '<li><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    return h + '</details>';
+  }
+
   function ladoHtml(i, animando) {
     const s = sesion, p = s.pieces[i], c = s.c;
     const sh = vistaCb(i);
@@ -1261,6 +1382,7 @@
       else if (real.ab && real.ab !== base.ab) { const src = D.CHARS.find((x) => x.ab === real.ab); chips.push('<span class="chip">Copia: ' + esc(src ? src.abTxt : real.ab) + '</span>'); }
     }
     h += '<div class="chips">' + chips.join('') + '</div>';
+    h += infoCb(i, real, sh);
     const el = $('cb-l' + i);
     const volteo = cbA.visto[i] !== null && cbA.visto[i] !== sh.card; // Ocultismo: se revela la carta real
     cbA.visto[i] = sh.card;
@@ -1537,6 +1659,12 @@
       el.querySelector('.carta-cb').onclick = (e) => { const z = e.target.closest('[data-mi]'); if (z) elegirMov(+z.dataset.mi, true); };
     });
   }
+  // abrir o cerrar «Habilidad y ataques» vale para las dos cartas y para los combates siguientes
+  $('combate').addEventListener('toggle', (e) => {
+    if (!e.target.classList || !e.target.classList.contains('cb-info')) return;
+    infoCbAbierta = e.target.open;
+    document.querySelectorAll('#combate .cb-info').forEach((d) => { if (d.open !== infoCbAbierta) d.open = infoCbAbierta; });
+  }, true);
   $('combate').addEventListener('click', (e) => {
     const vr = e.target.closest('[data-ver-real]');
     if (vr) { const i = +vr.dataset.verReal; cbA.real = cbA.real || [false, false]; cbA.real[i] = !cbA.real[i]; snd('carta'); ladoHtml(i); return; }

@@ -550,3 +550,90 @@ body{padding-bottom:56px}
 .modo-juego button.activo{background:var(--acento);color:var(--sobre-acento,#111);box-shadow:0 0 0 2px var(--acento)}
 .modo-juego .nota{flex-basis:100%;margin:0}
 .sala-modo{margin:4px 0}
+
+/* ------------------------------------------------------------ estudio de UX, fase 1 (25-dic) */
+.estado-turno{display:grid;gap:4px}
+.turno .quien-turno{min-width:0}
+.turno .reloj{margin-left:auto}
+.turno-sub{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);min-height:18px}
+.turno-sub small{margin-left:auto;font-size:13px}
+.movs{display:inline-flex;align-items:center;gap:5px;font-weight:800;color:var(--ink)}
+.movs i{width:12px;height:12px;border-radius:50%;border:2px solid var(--oro);box-sizing:border-box}
+.movs i.lleno{background:var(--oro)}
+.movs span{margin-left:3px}
+.objetivos{display:grid;gap:5px;border:1px solid var(--linea);border-radius:12px;padding:8px 10px}
+.objetivos[hidden]{display:none}
+.objetivos h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+.objetivos .centro-info{padding:4px 8px}
+.objetivos .centro-info.libre{color:var(--dim)}
+.centro-info .bola.vacia{border:2px dashed var(--linea);box-sizing:border-box;background:none}
+.obj-lider{font-size:14px;font-weight:700;padding:0 2px}
+.obj-lider::before{content:'♛ ';color:var(--oro)}
+.obj-zonas{font-size:13px;color:var(--dim);padding:0 2px}
+.obj-zonas.activa{color:var(--oro);font-weight:700}
+.p-tabs{display:none}
+.zoom-ctl{position:absolute;right:14px;bottom:14px;display:grid;gap:6px;z-index:2}
+.zoom-ctl[hidden]{display:none}
+.zoom-ctl button{width:40px;height:40px;padding:0;border-radius:50%;font-size:22px;line-height:1;opacity:.85}
+/* combate: habilidad y ataques en texto */
+.cb-info{width:min(540px,100%);text-align:left;background:var(--bg3,rgba(127,127,127,.12));border:1px solid var(--linea);border-radius:12px;padding:6px 12px;font-size:14px;line-height:1.35}
+.cb-info summary{cursor:pointer;font-weight:800;color:var(--dim);font-size:13px;padding:2px 0}
+.cb-hab{margin:6px 0}
+.cb-movs{list-style:none;margin:4px 0 4px;padding:0;display:grid;gap:6px}
+.cb-movs li b{color:var(--ink)}
+.cb-movs li span{color:var(--dim);font-size:13px}
+.cb-movs li small{display:block;color:var(--dim);font-size:12.5px;margin-top:1px}
+.cb-lado:has(.cb-info[open]) .carta-cb{width:min(540px,100%,calc((100vh - 330px) * .716))}
+.cb-lado:has(.cb-info[open]) .cb-info{width:min(540px,100%,max(300px,calc((100vh - 330px) * .716)))}
+
+@media(max-width:980px){
+  body:has(#partida:not([hidden])){overflow:hidden}
+  #partida .mesa{height:100vh;height:100dvh;min-height:0;grid-template-rows:auto minmax(0,1fr)}
+  #partida .tablero-caja{padding:4px}
+  #tablero{width:min(100%,calc(100dvh - 330px));touch-action:none}
+  #tablero3d{height:min(calc(100dvh - 330px),100vw);min-height:260px}
+  #partida .panel{max-height:none;min-height:0;overflow:auto;padding:8px 10px 10px;gap:6px}
+  #partida .turno{font-size:22px}
+  #partida .turno .bola{width:16px;height:16px}
+  .objetivos{grid-template-columns:1fr 1fr;padding:6px 8px;gap:4px 6px}
+  .objetivos h4,.obj-zonas{grid-column:1/-1}
+  .obj-lider{align-self:center;font-size:13px}
+  .objetivos .centro-info{font-size:13px}
+  .p-tabs{display:flex;gap:4px;border-bottom:1px solid var(--linea)}
+  .p-tabs button{flex:1;min-height:40px;border-radius:10px 10px 0 0;background:none;border:0;color:var(--dim);font-weight:800}
+  .p-tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--oro)}
+  .panel[data-tab=ficha] [data-panel]:not([data-panel=ficha]),
+  .panel[data-tab=ejercitos] [data-panel]:not([data-panel=ejercitos]),
+  .panel[data-tab=registro] [data-panel]:not([data-panel=registro]){display:none}
+  .registro summary{display:none}
+  .registro ol{max-height:none}
+  #partida .panel > .botones{margin-top:auto}
+  .zoom-ctl{right:8px;bottom:8px}
+}
+@media(max-width:820px){
+  #combate{padding:0;place-items:start stretch}
+  #combate .cb-caja{min-height:100vh;min-height:100dvh;padding:8px 8px 16px;width:100%}
+  .cb-info{font-size:13px;padding:5px 8px}
+  .cb-lado:has(.cb-info[open]) .carta-cb{width:100%}
+  body:has(#combate:not([hidden])) .b-sonido{display:none}
+}
+@media(max-width:980px){
+  #partida .panel > *{flex-shrink:0}
+  body:has(#partida:not([hidden])){padding-bottom:0}
+  body:has(#partida:not([hidden])) .b-sonido{top:8px;bottom:auto}
+  .objetivos{grid-template-columns:auto 1fr 1fr;align-items:center}
+  .objetivos h4{grid-column:1/2}
+  .obj-lider{grid-column:2/4;justify-self:start}
+  .objetivos .balizas-info{grid-column:1/3}
+  .objetivos .balizas-info[hidden] + .centro-info{grid-column:1/-1}
+  .balizas-info > span:nth-child(2){display:none}
+  .centro-info .nota{white-space:nowrap}
+  .zoom-ctl button{width:36px;height:36px;font-size:20px}
+}
+@media(max-width:980px){ #partida .flotante{left:auto;right:8px;top:8px} }
+@media(max-width:980px){
+  .objetivos{display:flex;flex-wrap:wrap;align-items:center}
+  .objetivos .obj-lider{flex:1 1 auto}
+  .objetivos .centro-info{flex:1 1 40%;white-space:nowrap}
+  .objetivos .obj-zonas{flex:1 1 100%}
+}
