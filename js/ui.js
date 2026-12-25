@@ -25,7 +25,7 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120 }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true }, store.get(KEY_AJ) || {});
   if (!PIEZAS[S.piezas]) S.piezas = 'metal';
   const colorJ = (i) => PIEZAS[S.piezas].cuerpo[i];
   const tintaJ = (i) => PIEZAS[S.piezas].tinta[i];
@@ -34,7 +34,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -119,6 +119,15 @@
   pintarPiezasAjuste();
   $('a-pase').checked = S.pase; $('a-todo').checked = S.todo;
   $('a-pase').onchange = (e) => { S.pase = e.target.checked; guardarAjustes(); };
+  // Felix (25-dic): dos modos de juego, con balizas y sin balizas
+  function pintarModo() {
+    $('m-balizas').classList.toggle('activo', !!S.balizas); $('m-balizas').setAttribute('aria-checked', String(!!S.balizas));
+    $('m-clasico').classList.toggle('activo', !S.balizas); $('m-clasico').setAttribute('aria-checked', String(!S.balizas));
+    $('m-nota').textContent = S.balizas ? 'También gana quien empiece su turno con piezas en las 4 balizas doradas.' : 'Solo se gana derrotando al líder rival o aguantando 10 turnos en el centro.';
+  }
+  $('m-balizas').onclick = () => { S.balizas = true; guardarAjustes(); pintarModo(); snd('sel'); };
+  $('m-clasico').onclick = () => { S.balizas = false; guardarAjustes(); pintarModo(); snd('sel'); };
+  pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
   $('b-nueva').onclick = () => empezarEjercitos();
@@ -448,7 +457,7 @@
         $('so-botones').innerHTML = '<button class="primario" id="so-ir">Empezar la partida</button>';
         $('so-ir').onclick = () => {
           game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: first, theme: S.tema });
-          game.s.reglas.tiempo = S.tiempo;
+          game.s.reglas.tiempo = S.tiempo; game.s.reglas.balizas = !!S.balizas;
           if (EJ.ia) game.s.ia = { jugador: 1, nivel: EJ.ia };
           sel = null; modo = null;
           guardarPartida();
@@ -1689,7 +1698,7 @@
       const fallo = (e) => { const x = $('on-error'); x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
       $('on-crear').onclick = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        try { const r = await OL.crear(nombre()); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+        try { const r = await OL.crear(nombre(), { balizas: !!S.balizas }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
       };
       const unir = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -1754,6 +1763,7 @@
     };
     let h = '<div class="sala-cod"><small>Código de la sala</small><b>' + esc(ON.code) + '</b><button class="mini-btn" id="sala-copiar">Copiar</button></div>' +
       '<p class="nota">Pásale este código a tu rival: abre esta misma web, entra en «Jugar online» › «Unirme a una sala» y lo escribe.</p>' +
+      (m ? '<p class="sala-modo">Modo: <b>' + (m.balizas === false ? 'sin balizas' : 'con balizas') + '</b></p>' : '') +
       '<ul class="sala-jug"><li><span class="bola" style="background:' + colorJ(0) + '"></span>' + estado(0) + '</li><li><span class="bola" style="background:' + colorJ(1) + '"></span>' + estado(1) + '</li></ul>';
     let bot = '';
     if (!m) h = '<p>Conectando con la sala…</p>';
@@ -1806,6 +1816,7 @@
     if (jug[0].name === jug[1].name) jug[1].name += ' (2)';
     game = J.Game.create({ players: jug, first: primeroSala(), theme: S.tema, semilla: ON.meta.semilla });
     game.s.online = { code: ON.code, asiento: ON.asiento };
+    game.s.reglas.balizas = ON.meta.balizas !== false; // lo elige quien crea la sala
     sel = null; modo = null; sesion = null;
     // ponerse al día con lo que ya se jugó
     const hechas = [];

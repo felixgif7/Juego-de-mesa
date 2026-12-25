@@ -44,13 +44,13 @@
   const codigoNuevo = () => Array.from({ length: 5 }, () => LETRAS[Math.floor(Math.random() * LETRAS.length)]).join('');
   const limpiar = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
-  async function crear(nombre) {
+  async function crear(nombre, reglas) {
     for (let k = 0; k < 6; k++) {
       const code = codigoNuevo();
       const ref = db.doc('salas/' + code);
       const snap = await ref.get();
       if (snap.exists) continue;
-      await ref.set({ v: 1, creada: Date.now(), semilla: Math.floor(Math.random() * 4294967296), apuesta: null });
+      await ref.set({ v: 1, creada: Date.now(), semilla: Math.floor(Math.random() * 4294967296), apuesta: null, balizas: !(reglas && reglas.balizas === false) });
       await db.doc('salas/' + code + '/asientos/0').set({ cid: cid(), nombre: nombre, listo: false, ejercito: null, t: Date.now(), visto: Date.now() });
       return { code: code, asiento: 0 };
     }
