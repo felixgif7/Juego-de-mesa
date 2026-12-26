@@ -1053,7 +1053,7 @@ body{--mano-h:180px}
 .md-cartas{position:absolute;inset:0;pointer-events:auto;touch-action:none;overflow:visible;-webkit-user-select:none;user-select:none}
 .md-naipe{position:absolute;bottom:calc(var(--cw) * -0.18);width:var(--cw);aspect-ratio:var(--ar,.716);transform-origin:50% 100%;transition:transform .18s cubic-bezier(.2,.9,.3,1.15),filter .18s;will-change:transform;animation:md-entra .32s cubic-bezier(.2,1,.3,1) both;animation-delay:calc(var(--i) * 18ms)}
 .md-naipe img{width:100%;height:100%;object-fit:cover;border-radius:var(--rc,8px);box-shadow:0 4px 14px rgba(0,0,0,.45);display:block;pointer-events:none;-webkit-user-drag:none}
-.md-naipe.alza{transform:translateY(-30%) scale(1.2);z-index:60!important}
+.md-naipe.alza{transform:translateY(-14%) scale(1.06);z-index:60!important}
 .md-naipe.muerta img{filter:grayscale(1) brightness(.5)}
 .md-naipe .n{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.75);color:#fff;font-weight:800;font-size:12px;border-radius:10px;padding:0 6px;pointer-events:none}
 .md-naipe .cor{position:absolute;right:6px;top:2px;color:var(--oro);font-size:18px;text-shadow:0 2px 4px #000;pointer-events:none}
@@ -1081,3 +1081,13 @@ body{--mano-h:180px}
   body.ui-nueva.con-mano #partida #tablero3d{height:calc(100dvh - 8px - var(--mano-h))}
   body.ui-nueva.con-mano #partida #tablero{width:calc(100dvh - 8px - var(--mano-h))}
 }
+
+.md-grande{position:fixed;z-index:65;aspect-ratio:var(--ar,.716);pointer-events:auto;animation:md-sube .14s ease-out both}
+.md-grande[hidden]{display:none}
+.md-grande img{width:100%;height:100%;object-fit:cover;border-radius:var(--rc,8px);box-shadow:0 14px 40px rgba(0,0,0,.55);display:block;-webkit-user-drag:none;user-select:none}
+.md-grande.muerta img{filter:grayscale(1) brightness(.55)}
+.md-grande .n{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.78);color:#fff;font-weight:800;font-size:16px;border-radius:12px;padding:1px 9px}
+.md-grande .cor{position:absolute;right:12px;top:6px;color:var(--oro);font-size:30px;text-shadow:0 2px 6px #000}
+.md-grande .cor[hidden]{display:none}
+@keyframes md-sube{from{transform:translateY(14px) scale(.96);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.md-grande{animation:none}}

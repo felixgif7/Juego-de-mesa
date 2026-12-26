@@ -1740,6 +1740,7 @@
   }
   function cerrarDock() {
     if (!DOCK || !DOCK.abierta) return;
+    $('md-grande').hidden = true;
     DOCK.abierta = false; $('mano-dock').hidden = true; document.body.classList.remove('con-mano');
   }
   function pintarDock(nuevo) {
@@ -1772,7 +1773,22 @@
     if (k === DOCK.alza) return;
     DOCK.alza = k;
     [...$('md-cartas').children].forEach((el, i) => el.classList.toggle('alza', i === k));
+    if (k >= 0) dockGrande(k); else dockGrande(-1);
     if (k >= 0 && S.vibrar && navigator.vibrate) try { navigator.vibrate(4); } catch (e) { /* nada */ }
+  }
+  // Felix (26-dic): la carta bajo el dedo se ve en grande encima del tablero, para ir consultando las cartas rápido
+  function dockGrande(k) {
+    const g = $('md-grande');
+    if (k < 0 || !DOCK.cartas[k]) { g.hidden = true; return; }
+    const r = $('md-cartas').getBoundingClientRect(), c = DOCK.cartas[k];
+    const h = Math.max(160, Math.min(r.top - 14, (innerWidth * 0.94) / 0.716, 900)), w = h * 0.716;
+    const cx = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, r.left + r.width / 2));
+    Object.assign(g.style, { width: w.toFixed(0) + 'px', left: (cx - w / 2).toFixed(0) + 'px', top: Math.max(6, r.top - 8 - h).toFixed(0) + 'px' });
+    const im = g.querySelector('img'), u = imgG(c.card);
+    if (im.dataset.id !== c.card) { im.dataset.id = c.card; im.src = img(c.card, true); const gi = new Image(); gi.onload = () => { if (im.dataset.id === c.card) im.src = u; }; gi.src = u; }
+    g.classList.toggle('muerta', !!c.muerta);
+    g.querySelector('.n').textContent = c.num; g.querySelector('.cor').hidden = !c.lider;
+    g.hidden = false;
   }
   $('md-cartas').addEventListener('pointerdown', (e) => {
     if (!DOCK.abierta) return;
@@ -1788,10 +1804,12 @@
   $('md-cartas').addEventListener('pointerup', (e) => {
     if (!DOCK.abierta || !DOCK.abajo) return;
     DOCK.abajo = false;
-    const k = dockIndice(e.clientX);
-    // tocar sin deslizar la carta que ya estaba levantada la amplía; con el ratón basta un clic
-    if (!DOCK.movido && k >= 0 && (e.pointerType === 'mouse' || k === DOCK.previa)) verCarta(DOCK.cartas[k].card);
+    // tocar sin deslizar la carta que ya estaba levantada la baja
+    if (!DOCK.movido && e.pointerType !== 'mouse' && dockIndice(e.clientX) === DOCK.previa) dockAlzar(-1);
+    else if (!DOCK.movido && e.pointerType === 'mouse' && DOCK.alza >= 0) verCarta(DOCK.cartas[DOCK.alza].card); // en el PC, el clic abre la lupa
   });
+  $('md-grande').addEventListener('click', () => dockAlzar(-1));
+  document.querySelector('#partida .tablero-caja').addEventListener('pointerdown', () => { if (DOCK && DOCK.abierta && DOCK.alza >= 0) dockAlzar(-1); }, true);
   $('md-cartas').addEventListener('pointercancel', () => { DOCK.abajo = false; });
   $('md-cartas').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !DOCK.abajo) dockAlzar(-1); });
   $('md-cerrar').onclick = () => { cerrarDock(); snd('clic'); };
