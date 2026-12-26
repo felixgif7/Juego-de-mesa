@@ -28,6 +28,8 @@
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
   const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true, zurdo: false, camElev: null, camCerca: true }, store.get(KEY_AJ) || {});
+  // los botones de claro/oscuro e idioma también tienen la clase .tema y dejaban el tema del tablero vacío (Felix, 26-dic)
+  if (!TEMAS[S.tema]) S.tema = 'grafito';
   // tercer estudio de UX (25-dic): la interfaz nueva se puede apagar en Ajustes para volver a la de la fase A
   const nueva = () => S.ui !== 'anterior';
   const aplicarUi = () => { document.body.classList.toggle('ui-nueva', nueva()); document.body.classList.toggle('zurdo', !!S.zurdo); };
@@ -70,7 +72,7 @@
   })();
   function aplicarTema() {
     document.body.dataset.tema = S.tema;
-    document.querySelectorAll('.tema').forEach((b) => b.classList.toggle('activo', b.dataset.tema === S.tema));
+    document.querySelectorAll('.tema[data-tema]').forEach((b) => b.classList.toggle('activo', b.dataset.tema === S.tema));
     if (game) dibujarTablero();
   }
 
@@ -119,7 +121,7 @@
   }
 
   // ------------------------------------------------------------------ inicio
-  document.querySelectorAll('.tema').forEach((b) => { b.onclick = () => { S.tema = b.dataset.tema; guardarAjustes(); aplicarTema(); }; });
+  document.querySelectorAll('.tema[data-tema]').forEach((b) => { b.onclick = () => { S.tema = b.dataset.tema; guardarAjustes(); aplicarTema(); }; });
   function pintarPiezasAjuste() {
     $('a-piezas').innerHTML = Object.keys(PIEZAS).map((k) => '<button class="tema' + (S.piezas === k ? ' activo' : '') + '" data-piezas="' + k + '"><span class="muestra-p" style="background:' + PIEZAS[k].cuerpo[0] + '"></span><span class="muestra-p" style="background:' + PIEZAS[k].cuerpo[1] + '"></span>' + PIEZAS[k].nombre + '</button>').join('');
   }
