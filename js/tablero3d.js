@@ -304,26 +304,32 @@
 
     // ------------------------------------------------------------ cámara
     const cam = { yaw: 0, elev: 0.74, zoom: 1, objYaw: 0, anim: null };
-    const elevBase = () => (camera.aspect < 0.7 ? 0.98 : 0.74);
+    // Felix (26-dic): cámara más baja, con más perspectiva; ángulo a gusto (opts.elev) y cámara cercana a tu lado (opts.cerca)
+    const PREF = { elev: opts.elev == null ? null : opts.elev, cerca: opts.cerca !== false };
+    const ELEV_MIN = 0.34, ELEV_MAX = 1.35;
+    const elevBase = () => (PREF.elev != null ? PREF.elev : camera.aspect < 0.7 ? 0.62 : 0.56);
+    const zoomBase = () => (PREF.cerca ? (camera.aspect < 0.7 ? 0.8 : 0.86) : 1);
     const OBJETIVO = new THREE.Vector3(0, 0, 6);
+    const objZ = () => (PREF.cerca ? (camera.aspect < 0.7 ? 34 : 26) : 6);
     let ancho = 1, alto = 1, distBase = 230;
     function colocarCamara() {
       const d = distBase * cam.zoom;
       const z = new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.elev), Math.sin(cam.elev), Math.cos(cam.yaw) * Math.cos(cam.elev));
+      OBJETIVO.z = objZ();
       const t = OBJETIVO.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cam.yaw);
       camera.position.copy(t).addScaledVector(z, d);
       camera.lookAt(t);
     }
     function ajustarDistancia() {
       // la menor distancia con la que todo el canto del tablero cabe en pantalla
-      const zoom = cam.zoom; cam.zoom = 1;
+      const zoom = cam.zoom; cam.zoom = 1; const cercaAntes = PREF.cerca; PREF.cerca = false;
       const borde = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; borde.push(new THREE.Vector3(Math.cos(a) * 107, 0, Math.sin(a) * 107)); }
       const limX = camera.aspect < 1 ? 1.06 : 0.97; // en vertical se recortan un poco los lados para ganar tamaño
       for (distBase = 120; distBase < 900; distBase += 4) {
         colocarCamara(); camera.updateMatrixWorld();
         if (borde.every((p) => { const q = p.clone().project(camera); return Math.abs(q.x) < limX && q.y < 0.95 && q.y > -0.97; })) break;
       }
-      cam.zoom = zoom; colocarCamara();
+      PREF.cerca = cercaAntes; cam.zoom = zoom; colocarCamara();
     }
     function redimensionar() {
       const w = host.clientWidth, h = host.clientHeight;
@@ -332,7 +338,10 @@
       ancho = w; alto = h;
       renderer.setSize(w, h, false);
       const eraBase = Math.abs(cam.elev - elevBase()) < 1e-3;
-      camera.aspect = w / h; camera.updateProjectionMatrix();
+      camera.aspect = w / h;
+      // pantallas verticales: campo de visión más abierto para que la perspectiva aproveche el alto (más inmersivo)
+      camera.fov = camera.aspect < 0.7 ? 64 : camera.aspect < 1 ? 54 : 44;
+      camera.updateProjectionMatrix();
       if (eraBase && !cam.anim) cam.elev = elevBase();
       ajustarDistancia(); pedir();
     }
@@ -345,8 +354,8 @@
       while (objetivo - cam.yaw > Math.PI) objetivo -= 2 * Math.PI;
       while (cam.yaw - objetivo > Math.PI) objetivo += 2 * Math.PI;
       const reduce = G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (inmediato || reduce) { cam.yaw = objetivo; cam.elev = elevBase(); cam.zoom = 1; cam.anim = null; colocarCamara(); pedir(); return; }
-      cam.anim = { y0: cam.yaw, y1: objetivo, e0: cam.elev, e1: elevBase(), z0: cam.zoom, z1: 1, t0: performance.now(), dur: 1100 };
+      if (inmediato || reduce) { cam.yaw = objetivo; cam.elev = elevBase(); cam.zoom = zoomBase(); cam.anim = null; colocarCamara(); pedir(); return; }
+      cam.anim = { y0: cam.yaw, y1: objetivo, e0: cam.elev, e1: elevBase(), z0: cam.zoom, z1: zoomBase(), t0: performance.now(), dur: 1100 };
       pedir();
     }
 
@@ -370,7 +379,7 @@
     const punteros = new Map(); let arrastre = null, pellizco = null;
     lienzo.addEventListener('pointerdown', (e) => {
       punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (punteros.size === 2) { const [a, b] = [...punteros.values()]; pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; arrastre = null; return; }
+      if (punteros.size === 2) { const [a, b] = [...punteros.values()]; pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom, my: (a.y + b.y) / 2, e: cam.elev }; arrastre = null; return; }
       arrastre = { x: e.clientX, y: e.clientY, yaw: cam.yaw, elev: cam.elev, movido: false };
       // arrastrar una pieza propia para moverla (segundo estudio de UX, fase A): el arrastre ya no gira la cámara
       const t0 = opts.onDragStart ? tocar(e) : null;
@@ -382,7 +391,9 @@
       if (punteros.has(e.pointerId)) punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pellizco && punteros.size === 2) {
         const [a, b] = [...punteros.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-        cam.zoom = Math.min(1.5, Math.max(0.55, pellizco.z * (pellizco.d / Math.max(d, 1)))); colocarCamara(); pedir(); return;
+        cam.zoom = Math.min(1.5, Math.max(0.45, pellizco.z * (pellizco.d / Math.max(d, 1))));
+        const my = (a.y + b.y) / 2; cam.elev = Math.min(ELEV_MAX, Math.max(ELEV_MIN, pellizco.e + (my - pellizco.my) * 0.005)); pellizco.cambioElev = true;
+        colocarCamara(); pedir(); return;
       }
       if (arrastre && arrastre.pieza !== undefined) {
         if (opts.onHover) opts.onHover(null);
@@ -396,7 +407,7 @@
         if (!arrastre.movido && Math.hypot(dx, dy) > 7) { arrastre.movido = true; try { lienzo.setPointerCapture(e.pointerId); } catch (er) { /* nada */ } }
         if (arrastre.movido) {
           cam.yaw = arrastre.yaw - dx * 0.006;
-          if (e.pointerType === 'mouse') cam.elev = Math.min(1.45, Math.max(0.42, arrastre.elev + dy * 0.004));
+          if (e.pointerType === 'mouse') { cam.elev = Math.min(ELEV_MAX, Math.max(ELEV_MIN, arrastre.elev + dy * 0.004)); arrastre.cambioElev = true; }
           colocarCamara(); pedir();
         }
         return;
@@ -405,15 +416,16 @@
     });
     function soltar(e) {
       punteros.delete(e.pointerId);
-      if (punteros.size < 2) pellizco = null;
+      if (punteros.size < 2) { if (pellizco && pellizco.cambioElev && opts.onElev) opts.onElev(cam.elev); pellizco = null; }
       if (arrastre && arrastre.pieza !== undefined && arrastre.movido) { if (opts.onDrop) opts.onDrop(e.clientX, e.clientY, e.type === 'pointerup'); arrastre = null; return; }
+      if (arrastre && arrastre.cambioElev && opts.onElev) opts.onElev(cam.elev);
       if (arrastre && !arrastre.movido && e.type === 'pointerup') { const t = tocar(e); opts.onClick(t ? t.cell : null, t ? t.pid : null, e); }
       arrastre = null;
     }
     lienzo.addEventListener('pointerleave', () => { if (opts.onHover) opts.onHover(null); });
     lienzo.addEventListener('pointerup', soltar);
     lienzo.addEventListener('pointercancel', soltar);
-    lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.min(1.5, Math.max(0.55, cam.zoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); colocarCamara(); pedir(); }, { passive: false });
+    lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.min(1.5, Math.max(0.45, cam.zoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); colocarCamara(); pedir(); }, { passive: false });
 
     // ------------------------------------------------------------ bucle
     let pedido = false, vivo = true;
@@ -487,6 +499,9 @@
       proyectar(cell) { const v = puntoCasilla(cell).project(camera), r = lienzo.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
       fantasma(pid, cell) { for (const [id, g] of piezas) g.userData.fantasma = id === pid ? cell : null; pedir(); },
       parar() { vivo = false; },
+      // preferencias de cámara: elev (radianes, null = la de serie) y cerca (acercarse a tu lado)
+      setCamara(p) { if ('elev' in p) PREF.elev = p.elev == null ? null : Math.min(ELEV_MAX, Math.max(ELEV_MIN, p.elev)); if ('cerca' in p) PREF.cerca = !!p.cerca; cam.anim = { y0: cam.yaw, y1: cam.yaw, e0: cam.elev, e1: elevBase(), z0: cam.zoom, z1: zoomBase(), t0: performance.now(), dur: 500 }; pedir(); },
+      ELEV: { min: ELEV_MIN, max: ELEV_MAX },
       perdido: () => perdido || (renderer.getContext() && renderer.getContext().isContextLost && renderer.getContext().isContextLost()),
       destruir() { vivo = false; try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* nada */ } if (lienzo.parentNode) lienzo.parentNode.removeChild(lienzo); },
       seguir() { if (!vivo) { vivo = true; pedir(); } },

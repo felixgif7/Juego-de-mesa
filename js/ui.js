@@ -27,7 +27,7 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true, zurdo: false }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true, zurdo: false, camElev: null, camCerca: true }, store.get(KEY_AJ) || {});
   // tercer estudio de UX (25-dic): la interfaz nueva se puede apagar en Ajustes para volver a la de la fase A
   const nueva = () => S.ui !== 'anterior';
   const aplicarUi = () => { document.body.classList.toggle('ui-nueva', nueva()); document.body.classList.toggle('zurdo', !!S.zurdo); };
@@ -39,7 +39,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo, camElev: S.camElev, camCerca: S.camCerca }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -157,6 +157,13 @@
     dialogo('Informe de errores', l.length ? '<p class="nota">' + l.length + (l.length === 1 ? ' error apuntado' : ' errores apuntados') + '. Cópialo y envíamelo.</p><textarea id="err-txt" readonly rows="10" style="width:100%;font:12px monospace">' + esc(txt) + '</textarea>' : '<p>No hay ningún error apuntado.</p>',
       l.length ? [{ t: 'Borrar', fn: () => { localStorage.removeItem('jdm-errores'); } }, { t: 'Copiar', primario: true, fn: () => { const t = $('err-txt'); try { navigator.clipboard.writeText(txt).then(() => toast('Copiado'), () => {}); } catch (e) { if (t) { t.select(); document.execCommand('copy'); } } } }] : [{ t: 'Cerrar', primario: true }]);
   };
+  // cámara 3D (Felix, 26-dic): ángulo a gusto y cámara cercana a tu lado; también se cambia con dos dedos (arriba y abajo) o con el ratón
+  const ELEV_DEF = 0.56, ELEV_R = [0.34, 1.35];
+  function pintarCamAjuste() { const v = S.camElev == null ? ELEV_DEF : S.camElev; $('a-cam-elev').value = Math.round((v - ELEV_R[0]) / (ELEV_R[1] - ELEV_R[0]) * 100); $('a-cam-cerca').checked = S.camCerca !== false; }
+  pintarCamAjuste();
+  $('a-cam-elev').oninput = (e) => { S.camElev = Math.round((ELEV_R[0] + (ELEV_R[1] - ELEV_R[0]) * e.target.value / 100) * 100) / 100; guardarAjustes(); if (b3d) b3d.setCamara({ elev: S.camElev }); };
+  $('a-cam-cerca').onchange = (e) => { S.camCerca = e.target.checked; guardarAjustes(); if (b3d) b3d.setCamara({ cerca: S.camCerca }); };
+  $('a-cam-def').onclick = () => { S.camElev = null; S.camCerca = true; guardarAjustes(); pintarCamAjuste(); if (b3d) b3d.setCamara({ elev: null, cerca: true }); };
   $('a-zurdo').checked = !!S.zurdo; $('a-zurdo').onchange = (e) => { S.zurdo = e.target.checked; guardarAjustes(); aplicarUi(); };
   aplicarUi();
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
@@ -706,7 +713,7 @@
       // si el móvil quitó el contexto 3D, se rehace el tablero en lugar de dejar la pantalla vacía
       if (b3d && b3d.perdido && b3d.perdido()) { b3d.destruir(); b3d = null; }
       if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid, e) => { pistaPieza(null); if (nueva() && e && e.pointerType !== 'mouse' && game && !CO.activo) { const c = cercanoPant(e.clientX, e.clientY); if (c) { cell = c.cell; pid = c.pid; } } clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y),
-        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok), onPerdido: () => setTimeout(() => { if (b3d && b3d.perdido() && !$('partida').hidden) dibujarTablero(); }, 1500) });
+        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok), elev: S.camElev, cerca: S.camCerca !== false, onElev: (v) => { S.camElev = Math.round(v * 100) / 100; guardarAjustes(); pintarCamAjuste(); }, onPerdido: () => setTimeout(() => { if (b3d && b3d.perdido() && !$('partida').hidden) dibujarTablero(); }, 1500) });
       b3d.setTema(th); b3d.seguir();
       vistaCam = null;
     } else if (b3d) b3d.parar();
@@ -1297,8 +1304,8 @@
     $('partida').classList.toggle('hoja-fija', o.length === 1);
   }
   // en modo inmersivo: tocar la línea del turno o el resumen de la pieza sube la hoja; tocar el tablero la baja
-  $('p-estado').addEventListener('click', () => { if (inmersivo()) ponerHoja(HOJA.estado === 'cerrada' ? 'media' : 'cerrada'); });
-  $('p-selmini').addEventListener('click', () => { if (inmersivo()) { pestana('ficha'); ponerHoja('media'); } });
+  $('p-estado').addEventListener('click', () => { if (inmersivo()) { cerrarPetalos(); } if (inmersivo()) ponerHoja(HOJA.estado === 'cerrada' ? 'media' : 'cerrada'); });
+  $('p-selmini').addEventListener('click', () => { if (inmersivo()) { cerrarPetalos(); pestana('ficha'); ponerHoja('media'); } });
   document.querySelector('#partida .tablero-caja').addEventListener('pointerdown', (e) => { if (inmersivo() && HOJA.estado !== 'cerrada' && !e.target.closest('.pulgar')) ponerHoja('cerrada'); }, true);
   addEventListener('resize', ajustarHoja); ajustarHoja();
   $('p-asa').onclick = () => { if (HOJA.arrastrada) { HOJA.arrastrada = false; return; } const o = ordenHoja(); ponerHoja(o[(o.indexOf(HOJA.estado) + 1) % o.length]); };
