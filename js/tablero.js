@@ -1,4 +1,4 @@
-// Geometría del tablero: 6 anillos (1, 4, 8, 16, 32, 64 casillas), conexiones como la torre y muros laterales.
+// Geometría del tablero: 6 anillos (1, 4, 8, 16, 32, 64 casillas), conexiones como la torre y hueco en los lados del anillo exterior.
 (function (G) {
   const N = [1, 4, 8, 16, 32, 64];
   const R = [0, 8.5, 27, 45, 63, 81, 100]; // radios de los bordes de cada anillo (sobre 100)
@@ -75,19 +75,28 @@
 
   // dibujo
   function polar(rad, deg) { const a = ((deg - 90) * Math.PI) / 180; return [rad * Math.cos(a), rad * Math.sin(a)]; }
+  // Felix (26-dic): como en el tablero físico, en los lados la mitad interior del anillo exterior es un hueco;
+  // las casillas con hueco ocupan solo la mitad exterior
+  const R_HUECO = (R[5] + R[6]) / 2;
+  const rIn = (c) => (c.r === 5 && c.wall ? R_HUECO : R[c.r]);
+  // tramos del hueco, en casillas del anillo exterior [k0, k1)
+  const HUECOS = [[8, 15], [17, 24], [40, 47], [49, 56]];
   function sectorPath(c) {
     if (c.r === 0) return null;
-    const r0 = R[c.r], r1 = R[c.r + 1];
+    return anilloPath(rIn(c), R[c.r + 1], c.a0, c.a1);
+  }
+  function anilloPath(r0, r1, a0, a1) {
+    const c = { a0, a1 };
     const [x0, y0] = polar(r1, c.a0), [x1, y1] = polar(r1, c.a1), [x2, y2] = polar(r0, c.a1), [x3, y3] = polar(r0, c.a0);
     const f = (v) => v.toFixed(3);
     return 'M' + f(x0) + ' ' + f(y0) + 'A' + r1 + ' ' + r1 + ' 0 0 1 ' + f(x1) + ' ' + f(y1) + 'L' + f(x2) + ' ' + f(y2) + 'A' + r0 + ' ' + r0 + ' 0 0 0 ' + f(x3) + ' ' + f(y3) + 'Z';
   }
   function center(c) {
     if (c.r === 0) return [0, 0];
-    return polar((R[c.r] + R[c.r + 1]) / 2, c.am);
+    return polar((rIn(c) + R[c.r + 1]) / 2, c.am);
   }
 
-  const API = { N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, BALIZAS, at, SPAWNS, spawnCell, sectorPath, center, polar, CENTER: 0 };
+  const API = { N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, BALIZAS, at, SPAWNS, spawnCell, sectorPath, anilloPath, center, polar, rIn, R_HUECO, HUECOS, CENTER: 0 };
   G.TABLERO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

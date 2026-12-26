@@ -94,8 +94,13 @@
       const base = new THREE.Mesh(new THREE.CylinderGeometry(105, 107, 7, 160), mat(tema.borde, { roughness: 0.45, metalness: 0.25 }));
       base.position.y = -3.5; base.receiveShadow = true; base.castShadow = true; g.add(base);
       // relleno blanco entre casillas: las líneas de separación quedan macizas, casi a ras
-      const fondo = new THREE.Mesh(new THREE.CylinderGeometry(100 + HUECO / 2, 100 + HUECO / 2, SUP - 0.08, 192), mat('#f7f6f2', { roughness: 0.7 }));
-      fondo.position.y = (SUP - 0.08) / 2; fondo.receiveShadow = true; g.add(fondo);
+      // (con el hueco de los lados recortado: Felix, 26-dic, como en el tablero físico)
+      const formaHueco = ([k0, k1]) => formaCasilla(T.R[5] + HUECO / 2, T.R_HUECO - HUECO / 2, k0 * 5.625, k1 * 5.625, HUECO / 2);
+      const disco = new THREE.Shape();
+      for (let i = 0; i <= 192; i++) { const p = pf(100 + HUECO / 2, (360 * i) / 192); i ? disco.lineTo(p.x, p.y) : disco.moveTo(p.x, p.y); }
+      T.HUECOS.forEach((h) => disco.holes.push(new THREE.Path(formaHueco(h).getPoints())));
+      const fondo = new THREE.Mesh(extruir(disco, SUP - 0.08, 0), mat('#f7f6f2', { roughness: 0.7 }));
+      fondo.receiveShadow = true; g.add(fondo);
       const mats = {};
       T.cells.forEach((c) => {
         const hex = c.r < 5 ? tema.anillos[c.r] : (c.spawn !== null ? tema.spawn : tema.lateral);
@@ -103,7 +108,7 @@
         let forma;
         if (c.r === 0) { forma = new THREE.Shape(); forma.absarc(0, 0, T.R[1] - HUECO / 2, 0, Math.PI * 2, false); }
         else {
-          const r0 = T.R[c.r] + HUECO / 2, r1 = T.R[c.r + 1] - HUECO / 2;
+          const r0 = T.rIn(c) + HUECO / 2, r1 = T.R[c.r + 1] - HUECO / 2;
           forma = formaCasilla(r0, r1, c.a0, c.a1, HUECO / 2);
         }
         const m = new THREE.Mesh(extruir(forma, ALTO, BISEL), mats[hex]);
@@ -111,11 +116,11 @@
         m.userData.cell = c.idx;
         g.add(m); mallaCasilla[c.idx] = m;
       });
-      // muros entre el quinto y el sexto anillo
-      const matMuro = mat(tema.muro, { roughness: 0.35, metalness: 0.3 });
-      [[8, 15], [17, 24], [40, 47], [49, 56]].forEach(([k0, k1]) => {
-        const m = new THREE.Mesh(extruir(formaSector(T.R[5] - 1.1, T.R[5] + 1.1, k0 * 5.625, k1 * 5.625), 5.2, 0.25), matMuro);
-        m.position.y = 0.25; m.castShadow = true; m.receiveShadow = true; g.add(m);
+      // hueco (Felix, 26-dic, como en el tablero físico): fondo oscuro hundido en la mitad interior del anillo exterior
+      const matHueco = mat(tema.muro, { roughness: 0.9, metalness: 0 });
+      T.HUECOS.forEach(([k0, k1]) => {
+        const m = new THREE.Mesh(extruir(formaHueco([k0, k1]), 0.04, 0), matHueco);
+        m.position.y = 0.01; m.receiveShadow = true; g.add(m);
       });
       // portales (Felix, 24-dic): anillo luminoso en el borde de las dos casillas de cada pareja
       grupoPortales = new THREE.Group();

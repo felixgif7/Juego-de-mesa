@@ -418,6 +418,8 @@
     const jug = [0, 1].map((k) => (k === CO.yo ? { name: p.name, army: p.army.slice(), leaderNum: p.leaderNum, ocult: {}, sukraX: p.sukraX } : { name: otro.name, army: otro.army, leaderNum: otro.leaderNum, ocult: otro.ocult, sukraX: otro.sukraX }));
     game = J.Game.create({ players: jug, first: CO.yo, theme: S.tema });
     game.s.reglas.tiempo = 0; CO.game = game;
+    // el tablero de colocar muestra el modo elegido (Felix, 26-dic: salían balizas en el modo sin balizas)
+    game.s.reglas.balizas = EJ.online && ON ? !(ON.meta && ON.meta.balizas === false) : !!S.balizas;
     sel = null; modo = null; CAIDA = null;
     CO.activo = true;
     mostrar('partida'); $('partida').classList.add('colocando'); $('p-colocar').hidden = false;
@@ -684,9 +686,8 @@
       if (c.r === 0) h += '<circle class="casilla" data-cell="0" r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
       else h += '<path class="casilla" data-cell="' + c.idx + '" d="' + T.sectorPath(c) + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
     });
-    // muros
-    const arco = (k0, k1) => { const [x0, y0] = T.polar(T.R[5], k0 * 5.625), [x1, y1] = T.polar(T.R[5], k1 * 5.625); return '<path d="M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + T.R[5] + ' ' + T.R[5] + ' 0 0 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + '" fill="none" stroke="' + th.muro + '" stroke-width="2.4" stroke-linecap="butt"/>'; };
-    h += arco(8, 15) + arco(17, 24) + arco(40, 47) + arco(49, 56);
+    // hueco (Felix, 26-dic): fondo oscuro en la mitad interior del anillo exterior, en los lados
+    T.HUECOS.forEach(([k0, k1]) => { h += '<path d="' + T.anilloPath(T.R[5], T.R_HUECO, k0 * 5.625, k1 * 5.625) + '" fill="' + th.muro + '" stroke="' + th.linea + '" stroke-width=".4" pointer-events="none"/>'; });
     // balizas (Felix, 24-dic): casilla dorada con una estrella
     if (game && game.balizas) game.balizas().forEach((cell) => {
       const c = T.cells[cell], [x, y] = T.center(c), oc = nueva() ? game.pieceAt(cell) : null, cb = oc ? colorJ(oc.owner) : '#e8b730';
@@ -1028,7 +1029,7 @@
     if (cell == null || cell === p.cell) return null;
     const a = T.cells[p.cell], b = T.cells[cell];
     const muro = (x, y) => x.r === 5 && x.wall && y.r === 4 && T.at(4, Math.floor(x.k / 2)) === y.idx;
-    if (muro(a, b) || muro(b, a)) return 'Hay un muro entre estas dos casillas.';
+    if (muro(a, b) || muro(b, a)) return 'Hay un hueco entre estas dos casillas.';
     if (T.portalDe(p.cell) === cell && !hayPortales()) return 'En este modo no hay portales.';
     if (T.MOVES[p.cell].includes(cell)) return 'Hay una pieza en medio del pasillo.';
     const cerca = T.MOVES[p.cell].some((c) => T.MOVES[c].includes(cell));
@@ -2778,7 +2779,7 @@
   // el jugador haga lo que se le pide. Se puede saltar en cualquier momento.
   const TUTO_PASOS = [
     { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, quien mantenga a su líder 10 turnos seguidos en la casilla central o quien empiece su turno con piezas en las cuatro balizas doradas. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
-    { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. Las líneas negras de los lados son muros. Tus piezas salen de tu zona de aparición.' },
+    { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. El hueco negro de los lados no se puede cruzar. Tus piezas salen de tu zona de aparición.' },
     { el: '#p-propio', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
     { el: '#p-rival', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'Elige una pieza', texto: 'Pulsa una de tus piezas en el tablero (o en la lista de tu ejército).', espera: 'sel' },
@@ -2789,7 +2790,7 @@
     { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
     { espera: 'fin-combate', oculto: true },
     { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
-    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores con barrera las piezas avanzan de golpe hasta el siguiente hueco. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Las cuatro casillas doradas son balizas: si empiezas tu turno con piezas en las cuatro, ganas. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores junto al hueco las piezas avanzan de golpe hasta la siguiente entrada al medio. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Las cuatro casillas doradas son balizas: si empiezas tu turno con piezas en las cuatro, ganas. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
   ];
   const tuto = { activo: false, k: 0 };
   function tutoCapa() {
