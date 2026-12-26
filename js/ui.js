@@ -45,6 +45,7 @@
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
+    if (id !== 'partida' && typeof cerrarDock === 'function') cerrarDock();
     SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
     if (id !== 'partida' && CO && CO.activo) cerrarColocar();
     cerrarPaginas();
@@ -427,7 +428,8 @@
     CO.activo = true;
     mostrar('partida'); $('partida').classList.add('colocando'); $('p-colocar').hidden = false;
     // tercer estudio: se empieza con todo colocado al azar; el jugador solo cambia lo que quiera y confirma
-    if (nueva()) { const l = p.army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; }
+    // Felix (26-dic): en el mismo orden en que las elegiste; con «Vaciar» se colocan a mano
+    if (nueva()) CO.asig = p.army.slice();
     dibujarTablero(); renderPartida();
   }
   function cerrarColocar() {
@@ -1593,6 +1595,7 @@
   }
   function renderPartida(oculto) {
     ajustarHoja();
+    if (DOCK && DOCK.abierta) { if (oculto || CO.activo) cerrarDock(); else requestAnimationFrame(() => pintarDock()); }
     { const sp = sel && game ? game.piece(sel) : null; // resumen de la pieza elegida en la hoja cerrada
       const mini = $('p-selmini');
       if (sp && inmersivo() && !CO.activo) {
@@ -1723,7 +1726,78 @@
   };
   $('mano-cerrar').onclick = () => { $('mano').hidden = true; };
   $('mano').addEventListener('click', (e) => { if (e.target.id === 'mano') $('mano').hidden = true; });
+  // Felix (26-dic): en la partida (interfaz nueva), la mano se queda debajo del tablero y se sigue jugando.
+  // Al deslizar el dedo (o pasar el ratón) se levanta la carta que hay debajo; tocar la carta levantada la amplía.
+  var DOCK = { abierta: false, cartas: [], alza: -1, x0: 0, x0p: 0, y0: 0, abajo: false, previa: -1, movido: false, paso: 0, cw: 0, quien: null };
+  const usaDock = () => nueva() && game && !$('partida').hidden && !CO.activo;
+  function cartasMano(yo) { return game.s.pieces.filter((p) => p.owner === yo).sort((a, b) => a.num - b.num).map((p) => ({ card: p.card, num: p.num, muerta: !p.alive, lider: p.leader })); }
+  function abrirDock() {
+    DOCK.quien = S.todo ? game.cur : viewer(); DOCK.abierta = true; DOCK.alza = -1;
+    document.body.classList.add('con-mano');
+    if (inmersivo()) ponerHoja('cerrada');
+    $('mano-dock').hidden = false;
+    requestAnimationFrame(() => pintarDock(true));
+  }
+  function cerrarDock() {
+    if (!DOCK || !DOCK.abierta) return;
+    DOCK.abierta = false; $('mano-dock').hidden = true; document.body.classList.remove('con-mano');
+  }
+  function pintarDock(nuevo) {
+    if (!DOCK.abierta || !game) return;
+    const quien = S.todo ? game.cur : viewer();
+    if (quien !== DOCK.quien) { DOCK.quien = quien; nuevo = true; }
+    DOCK.cartas = cartasMano(DOCK.quien);
+    const cont = $('md-cartas');
+    const n = DOCK.cartas.length, W = cont.clientWidth || innerWidth, H = cont.clientHeight || 150;
+    const cw = Math.min((H / 1.397) * 0.9, W / 3.2); DOCK.cw = cw;
+    DOCK.paso = n > 1 ? Math.min(cw * 0.72, (W - cw - 16) / (n - 1)) : 0;
+    const x0 = (W - (DOCK.paso * (n - 1) + cw)) / 2;
+    cont.style.setProperty('--cw', cw.toFixed(1) + 'px');
+    if (nuevo || cont.children.length !== n) {
+      cont.innerHTML = DOCK.cartas.map((c, k) => '<div class="md-naipe" style="left:' + (x0 + k * DOCK.paso).toFixed(1) + 'px;z-index:' + (k + 1) + ';--i:' + k + '">' +
+        '<img src="' + img(c.card, true) + '" alt="' + esc(D.BYID[c.card].name) + '" draggable="false" decoding="async">' +
+        '<span class="n">' + c.num + '</span>' + (c.lider ? '<span class="cor">♛</span>' : '') + '</div>').join('');
+      DOCK.x0 = x0;
+    }
+    [...cont.children].forEach((el, k) => { el.classList.toggle('muerta', !!DOCK.cartas[k].muerta); el.classList.toggle('alza', k === DOCK.alza); });
+  }
+  function dockIndice(x) {
+    const r = $('md-cartas').getBoundingClientRect(), n = DOCK.cartas.length;
+    if (!n) return -1;
+    // la carta cuyo borde izquierdo visible queda bajo el dedo (cada carta tapa a la anterior)
+    const k = Math.floor((x - r.left - DOCK.x0) / (DOCK.paso || DOCK.cw));
+    return Math.max(0, Math.min(n - 1, k));
+  }
+  function dockAlzar(k) {
+    if (k === DOCK.alza) return;
+    DOCK.alza = k;
+    [...$('md-cartas').children].forEach((el, i) => el.classList.toggle('alza', i === k));
+    if (k >= 0 && S.vibrar && navigator.vibrate) try { navigator.vibrate(4); } catch (e) { /* nada */ }
+  }
+  $('md-cartas').addEventListener('pointerdown', (e) => {
+    if (!DOCK.abierta) return;
+    DOCK.abajo = true; DOCK.movido = false; DOCK.x0p = e.clientX; DOCK.y0 = e.clientY; DOCK.previa = DOCK.alza;
+    try { $('md-cartas').setPointerCapture(e.pointerId); } catch (er) { /* nada */ }
+    if (e.pointerType !== 'mouse') dockAlzar(dockIndice(e.clientX));
+  });
+  $('md-cartas').addEventListener('pointermove', (e) => {
+    if (!DOCK.abierta) return;
+    if (DOCK.abajo && Math.abs(e.clientX - DOCK.x0p) + Math.abs(e.clientY - DOCK.y0) > 8) DOCK.movido = true;
+    if (DOCK.abajo || e.pointerType === 'mouse') dockAlzar(dockIndice(e.clientX));
+  });
+  $('md-cartas').addEventListener('pointerup', (e) => {
+    if (!DOCK.abierta || !DOCK.abajo) return;
+    DOCK.abajo = false;
+    const k = dockIndice(e.clientX);
+    // tocar sin deslizar la carta que ya estaba levantada la amplía; con el ratón basta un clic
+    if (!DOCK.movido && k >= 0 && (e.pointerType === 'mouse' || k === DOCK.previa)) verCarta(DOCK.cartas[k].card);
+  });
+  $('md-cartas').addEventListener('pointercancel', () => { DOCK.abajo = false; });
+  $('md-cartas').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !DOCK.abajo) dockAlzar(-1); });
+  $('md-cerrar').onclick = () => { cerrarDock(); snd('clic'); };
+  addEventListener('resize', () => { if (DOCK.abierta) requestAnimationFrame(() => pintarDock(true)); });
   $('p-mano').onclick = () => {
+    if (usaDock()) { snd('carta'); if (DOCK.abierta) cerrarDock(); else abrirDock(); return; }
     snd('carta');
     const yo = S.todo ? game.cur : viewer();
     verMano(S.todo ? 'Ejército de ' + game.name(yo) : 'Tu ejército', game.s.pieces.filter((p) => p.owner === yo).sort((a, b) => a.num - b.num).map((p) => ({ card: p.card, num: p.num, muerta: !p.alive, lider: p.leader })));
@@ -2943,6 +3017,7 @@
       if (dlg) { $('dialogo').hidden = true; return; }
       if (!$('reglas').hidden || !$('ajustes').hidden) { cerrarPaginas(); return; }
       if (mano) { $('mano').hidden = true; return; }
+      if (DOCK.abierta && !cb && !dlg) { cerrarDock(); return; }
       if (!cb && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; cerrarPetalos(); renderPartida(); }
       return;
     }

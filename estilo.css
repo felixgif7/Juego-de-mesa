@@ -899,7 +899,7 @@ body.ui-nueva:has(#ejercito:not([hidden])) .b-sonido{display:none}
 .ayuda-nueva{display:none}
 body.ui-nueva .co-panel .ayuda{display:none}
 body.ui-nueva .co-panel .ayuda-nueva{display:block;color:var(--dim);font-size:14px;margin:4px 0 8px}
-body.ui-nueva #co-orden, body.ui-nueva #co-vaciar{display:none}
+
 body.ui-nueva #partida.colocando .pulgar{display:none}
 /* portada en el móvil: todo en una pantalla, sin deslizar (Felix, 25-dic) */
 @media(max-width:760px){
@@ -1044,4 +1044,40 @@ html[data-modo=claro] #inicio .hero-v2 .hc{box-shadow:0 12px 24px rgba(35,38,44,
   body.ui-nueva .pulgar .txt-deshacer{display:none}
   body.ui-nueva .pulgar .deshacer-pulgar{min-width:48px;width:48px;height:48px;padding:0;border-radius:50%;font-size:22px;flex:none}
   body.ui-nueva .pulgar .terminar-pulgar{white-space:nowrap;flex:none}
+}
+
+/* mano debajo del tablero (Felix, 26-dic): se sigue viendo y jugando; la carta bajo el dedo se levanta */
+body{--mano-h:180px}
+.mano-dock{position:fixed;z-index:7;left:0;right:0;bottom:0;height:var(--mano-h);pointer-events:none}
+.mano-dock[hidden]{display:none}
+.md-cartas{position:absolute;inset:0;pointer-events:auto;touch-action:none;overflow:visible;-webkit-user-select:none;user-select:none}
+.md-naipe{position:absolute;bottom:calc(var(--cw) * -0.18);width:var(--cw);aspect-ratio:var(--ar,.716);transform-origin:50% 100%;transition:transform .18s cubic-bezier(.2,.9,.3,1.15),filter .18s;will-change:transform;animation:md-entra .32s cubic-bezier(.2,1,.3,1) both;animation-delay:calc(var(--i) * 18ms)}
+.md-naipe img{width:100%;height:100%;object-fit:cover;border-radius:var(--rc,8px);box-shadow:0 4px 14px rgba(0,0,0,.45);display:block;pointer-events:none;-webkit-user-drag:none}
+.md-naipe.alza{transform:translateY(-30%) scale(1.2);z-index:60!important}
+.md-naipe.muerta img{filter:grayscale(1) brightness(.5)}
+.md-naipe .n{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.75);color:#fff;font-weight:800;font-size:12px;border-radius:10px;padding:0 6px;pointer-events:none}
+.md-naipe .cor{position:absolute;right:6px;top:2px;color:var(--oro);font-size:18px;text-shadow:0 2px 4px #000;pointer-events:none}
+.md-cerrar{position:absolute;right:10px;top:-42px;pointer-events:auto;width:34px;height:34px;border-radius:50%;padding:0;font-size:20px;line-height:1;display:grid;place-items:center;background:var(--bg2);color:var(--txt);border:1px solid var(--linea);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+@keyframes md-entra{from{transform:translateY(60%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.md-naipe{animation:none;transition:none}}
+@media(min-width:981px){
+  body.ui-nueva.con-mano .mano-dock{right:380px}
+  body.ui-nueva.con-mano #tablero3d{height:calc(100vh - 24px - var(--mano-h))}
+  body.ui-nueva.con-mano #tablero{width:min(100%,calc(100vh - 24px - var(--mano-h)))}
+  body.ui-nueva.con-mano .tablero-caja{align-content:start}
+  body.ui-nueva.con-mano .tablero-caja .zoom-ctl{transform:translateY(calc(-1 * var(--mano-h)))}
+  body.ui-nueva.con-mano .tablero-caja .pulgar{transform:translateY(calc(-1 * var(--mano-h) - 46px))}
+  body.ui-nueva.con-mano:has(#partida:not([hidden])) .b-sonido{bottom:calc(12px + var(--mano-h))}
+}
+@media(max-width:980px){
+  body.ui-nueva{--mano-h:min(150px,22dvh)}
+  body.ui-nueva.con-mano #partida.inmersivo{--hoja-min:var(--mano-h)}
+  body.ui-nueva.con-mano #partida.inmersivo .panel{display:none}
+  body.ui-nueva.con-mano #partida.inmersivo .mano-dock{bottom:64px}
+}
+@media(max-width:980px) and (orientation:landscape) and (max-height:560px){
+  body.ui-nueva{--mano-h:min(120px,30dvh)}
+  body.ui-nueva.con-mano .mano-dock{right:auto;width:60vw}
+  body.ui-nueva.con-mano #partida #tablero3d{height:calc(100dvh - 8px - var(--mano-h))}
+  body.ui-nueva.con-mano #partida #tablero{width:calc(100dvh - 8px - var(--mano-h))}
 }
