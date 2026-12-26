@@ -15,7 +15,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } },
   };
-  const KEY_AJ = 'jdm-ajustes', KEY_PART = 'jdm-partida', KEY_ON = 'jdm-online';
+  const KEY_AJ = 'jdm-ajustes', KEY_PART = 'jdm-partida', KEY_ON = 'jdm-online', KEY_CB = 'jdm-combate';
 
   const TEMAS = {
     grafito: { anillos: ['#d9d6ce', '#ece9e2', '#34373b', '#5d6166', '#8c9199'], lateral: '#b2b3b7', spawn: '#efece4', linea: '#f4f3ef', muro: '#060606', borde: '#202225', img: 'img/tablero-grafito-plata.webp' },
@@ -242,7 +242,8 @@
   $('b-continuar').onclick = () => {
     const sv = store.get(KEY_PART);
     if (!sv) return;
-    game = J.Game.load(sv); sel = null; modo = null;
+    game = J.Game.load(sv); sel = null; modo = null; CBG = null;
+    if (retomarCombate(sv)) return;
     mostrar('partida'); dibujarTablero(); inicioTurno();
   };
   function refrescarInicio() {
@@ -587,6 +588,7 @@
         $('so-botones').innerHTML = '<button class="primario" id="so-ir">Empezar la partida</button>';
         $('so-ir').onclick = () => {
           game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: first, theme: S.tema });
+          CBG = null; store.del(KEY_CB);
           game.s.reglas.tiempo = S.tiempo; game.s.reglas.balizas = !!S.balizas;
           if (EJ.ia) game.s.ia = { jugador: 1, nivel: EJ.ia };
           sel = null; modo = null;
@@ -607,7 +609,7 @@
   }
 
   // ------------------------------------------------------------------ partida
-  function guardarPartida() { if (game && !esOnline() && !CO.activo && game !== CO.game) store.set(KEY_PART, game.s); }
+  function guardarPartida() { if (game && !esOnline() && !CO.activo && game !== CO.game && !(CBG && sesion)) store.set(KEY_PART, game.s); }
   // partida contra la máquina: game.s.ia = { jugador, nivel }
   const IAJ = () => (game && game.s.ia ? game.s.ia.jugador : null);
   const esIA = () => IAJ() !== null;
@@ -680,14 +682,13 @@
   function dibujarTablero() {
     const th = TEMAS[S.tema];
     let h = '<defs><filter id="sombra" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".6" stdDeviation=".6" flood-opacity=".55"/></filter></defs>';
-    h += '<g id="t-raiz"><circle r="103" fill="' + th.borde + '"/>';
+    // base del tablero con el hueco de los lados recortado (Felix, 26-dic): a través se ve el fondo de la pantalla
+    h += '<g id="t-raiz"><path fill-rule="evenodd" fill="' + th.borde + '" d="M0 -103A103 103 0 1 1 0 103A103 103 0 1 1 0 -103Z' + T.HUECOS.map(([k0, k1]) => T.anilloPath(T.R[5], T.R_HUECO, k0 * 5.625, k1 * 5.625)).join('') + '"/>';
     T.cells.forEach((c) => {
       let fill = c.r < 5 ? th.anillos[c.r] : (c.spawn !== null ? th.spawn : th.lateral);
       if (c.r === 0) h += '<circle class="casilla" data-cell="0" r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
       else h += '<path class="casilla" data-cell="' + c.idx + '" d="' + T.sectorPath(c) + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
     });
-    // hueco (Felix, 26-dic): fondo oscuro en la mitad interior del anillo exterior, en los lados
-    T.HUECOS.forEach(([k0, k1]) => { h += '<path d="' + T.anilloPath(T.R[5], T.R_HUECO, k0 * 5.625, k1 * 5.625) + '" fill="' + th.muro + '" stroke="' + th.linea + '" stroke-width=".4" pointer-events="none"/>'; });
     // balizas (Felix, 24-dic): casilla dorada con una estrella
     if (game && game.balizas) game.balizas().forEach((cell) => {
       const c = T.cells[cell], [x, y] = T.center(c), oc = nueva() ? game.pieceAt(cell) : null, cb = oc ? colorJ(oc.owner) : '#e8b730';
@@ -1381,10 +1382,49 @@
   $('p-vista').onclick = () => { S.vista3d = !S.vista3d; guardarAjustes(); dibujarTablero(); };
   $('p-centrar').onclick = () => { if (usa3d()) { if (b3d) b3d.setVista(viewer()); } else resetZoom(); };
 
+  // Felix (26-dic): el combate a medias también se guarda, para que recargar no sirva para repetirlo.
+  // Se guarda la partida justo antes del ataque, la semilla de las tiradas y cada respuesta; al continuar se reproduce.
+  let CBG = null;
+  function prepararCombateGuardado(pid, cell) {
+    CBG = null;
+    if (!game || esOnline() || game.rng || CO.activo) return;
+    const q = game.pieceAt(cell), p = game.piece(pid);
+    if (!q || !p || q.owner === p.owner) return;
+    const seed = (Math.random() * 4294967296) >>> 0;
+    CBG = { s0: JSON.stringify(game.s), pid: pid, cell: cell, seed: seed, resp: [] };
+    game.rng = J.rngSemilla(seed);
+  }
+  function guardarCombate() { if (CBG) store.set(KEY_CB, CBG); }
+  function acabarCombateGuardado() {
+    if (!CBG) return;
+    CBG = null; store.del(KEY_CB);
+    if (game && !esOnline()) delete game.rng;
+  }
+  // continúa un combate guardado: true si lo ha retomado
+  function retomarCombate(sv) {
+    const cb = store.get(KEY_CB);
+    if (!cb || cb.s0 !== JSON.stringify(sv)) { if (cb) store.del(KEY_CB); return false; }
+    try {
+      game.rng = J.rngSemilla(cb.seed);
+      const r = game.move(cb.pid, cb.cell);
+      if (r.type !== 'combat') throw new Error('sin combate');
+      cb.resp.forEach((v) => r.session.answer(v));
+      if (r.session.result) throw new Error('combate ya acabado');
+      CBG = cb;
+      mostrar('partida'); dibujarTablero(); renderPartida(); abrirCombate(r.session);
+      return true;
+    } catch (e) {
+      // si algo no cuadra, se vuelve a la partida de antes del ataque
+      store.del(KEY_CB); CBG = null; game = J.Game.load(JSON.parse(cb.s0));
+      return false;
+    }
+  }
   function mover(pid, cell) {
     const humano = !turnoAjeno();
     accion({ t: 'mueve', pid: pid, cell: cell });
+    prepararCombateGuardado(pid, cell);
     const r = game.move(pid, cell);
+    if (r.type === 'combat' && CBG) { store.set(KEY_PART, JSON.parse(CBG.s0)); guardarCombate(); } else if (CBG) acabarCombateGuardado();
     sel = null;
     snd(r.type === 'combat' ? 'combate' : 'mover');
     if (humano) tutoEvento('mueve');
@@ -2405,8 +2445,10 @@
   }
   // cierra el final de un combate (o da paso al siguiente combatiente). Devuelve el resultado de la partida si terminó.
   function cerrarCombate(s, res) {
+    if (CBG) { CBG.resp.push(0); guardarCombate(); }
     s.answer(0);
     if (!s.result) return null;
+    acabarCombateGuardado();
     $('combate').hidden = true; const r = game.applyCombat(s); sesion = null;
     SND.musica('tablero');
     if (res) { // se guarda para volver a verlo desde el registro
@@ -2422,7 +2464,7 @@
     else renderCombate();
     return r;
   }
-  function responder(v) { accion({ t: 'resp', v: v }); filtroMov = null; sesion.answer(v); renderCombate(); }
+  function responder(v) { accion({ t: 'resp', v: v }); filtroMov = null; if (CBG) { CBG.resp.push(v); guardarCombate(); } sesion.answer(v); renderCombate(); }
 
   function avisoMov(txt) {
     const a = $('cb-aviso');
@@ -2811,6 +2853,7 @@
     EJ.players = [ejercitoAzar('Jugador'), ejercitoAzar('Máquina')];
     EJ.players[1].leaderNum = window.IA.liderSugerido(EJ.players[1].army);
     game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: 0, theme: S.tema });
+    CBG = null; store.del(KEY_CB);
     game.s.ia = { jugador: 1, nivel: 'facil' };
     sel = null; modo = null; guardarPartida();
     mostrar('partida'); dibujarTablero(); inicioTurno();
