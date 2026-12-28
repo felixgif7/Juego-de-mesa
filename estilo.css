@@ -1091,3 +1091,16 @@ body{--mano-h:180px}
 .md-grande .cor[hidden]{display:none}
 @keyframes md-sube{from{transform:translateY(14px) scale(.96);opacity:.4}}
 @media(prefers-reduced-motion:reduce){.md-grande{animation:none}}
+
+/* elegir a quién entra en combate (Felix, 28-dic): dibujo, tipo y números; al tocar, la carta entera */
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.cand{display:grid;grid-template-columns:52px minmax(0,1fr);gap:9px;align-items:center;text-align:left;padding:6px;min-height:86px}
+.cand>img,.cand-q{width:52px;aspect-ratio:var(--ar);object-fit:cover;border-radius:4px;display:block}
+.cand-q{display:grid;place-items:center;background:rgba(128,128,128,.22);font-size:24px;font-weight:800}
+.cand-info{display:grid;gap:2px;min-width:0;font-size:12.5px;line-height:1.25;font-weight:600}
+.cand-info b{font-size:14.5px;overflow-wrap:anywhere}
+.cand-num,.cand-stats{color:var(--dim)}
+.cand-stats{display:flex;flex-wrap:wrap;gap:0 7px}.cand-stats span{white-space:nowrap}
+.cand-tipo{display:flex;align-items:center;gap:4px}
+.cand-tipo .el-sim{width:16px;height:16px;flex:none}
+.cand-lider{color:var(--oro)}

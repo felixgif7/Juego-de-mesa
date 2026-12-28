@@ -27,9 +27,11 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'mesa', ui: 'nueva', vibrar: true, riesgo: true, zurdo: false, camElev: null, camCerca: true }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'ayuda', memoriaV: 0, ui: 'nueva', vibrar: true, riesgo: true, zurdo: false, camElev: null, camCerca: true }, store.get(KEY_AJ) || {});
   // los botones de claro/oscuro e idioma también tienen la clase .tema y dejaban el tema del tablero vacío (Felix, 26-dic)
   if (!TEMAS[S.tema]) S.tema = 'grafito';
+  // Felix (28-dic): por defecto se ve lo ya revelado del rival. Los ajustes guardados antes llevaban «mesa» sin haberlo elegido: se pasan una sola vez
+  if (S.memoriaV !== 1) { S.memoria = 'ayuda'; S.memoriaV = 1; }
   // tercer estudio de UX (25-dic): la interfaz nueva se puede apagar en Ajustes para volver a la de la fase A
   const nueva = () => S.ui !== 'anterior';
   const aplicarUi = () => { document.body.classList.toggle('ui-nueva', nueva()); document.body.classList.toggle('zurdo', !!S.zurdo); };
@@ -41,7 +43,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo, camElev: S.camElev, camCerca: S.camCerca }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, memoriaV: S.memoriaV, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo, camElev: S.camElev, camCerca: S.camCerca }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -2436,6 +2438,17 @@
     return h + '</div>';
   }
 
+  // Felix (28-dic): al cambiar de personaje se ve de cada pieza su dibujo, tipo y números; al tocarla, la carta entera
+  function htmlCandidata(o, k) {
+    const c = o.carta;
+    return '<button class="cand" data-op="' + k + '">' + (c ? '<img src="' + img(c.id, true) + '" alt="">' : '<span class="cand-q">?</span>') +
+      '<span class="cand-info"><b>' + (c ? esc(c.name) : 'Sin descubrir') + (o.lider ? ' <span class="cand-lider" title="Líder">♛</span>' : '') + '</b><span class="cand-num">Pieza ' + o.num + '</span>' +
+      (c ? '<span class="cand-tipo">' + chipEl(c.el) + '<span>' + esc(c.el) + '</span></span><span class="cand-stats">' + (c.hp == null ? 'copia al rival' : '<span>HP ' + c.hp + '</span><span>SPD ' + c.spd + '</span>') + '</span>' : '') + '</span></button>';
+  }
+  function verCandidata(o, elegir) {
+    snd('carta');
+    dialogo(o.carta.name, '<img class="carta-grande" src="' + imgG(o.carta.id) + '" alt="Carta de ' + esc(o.carta.name) + '">', [{ t: 'Volver' }, { t: 'Elegir esta carta', primario: true, fn: elegir }]);
+  }
   function pintarCombate() {
     const s = sesion;
     ladoHtml(0); ladoHtml(1);
@@ -2485,7 +2498,7 @@
       if (q.type === 'target') {
         ops = q.candidates.map((pid) => {
           const p = game.piece(pid); const vv = game.view(own, pid); const cc = vv.card ? D.BYID[vv.card] : null;
-          return { label: 'Pieza ' + p.num + (cc ? ': ' + cc.name : ''), tags: vv.leader ? ['líder'] : [], k: pid };
+          return { label: 'Pieza ' + p.num + (cc ? ': ' + cc.name : ''), tags: vv.leader ? ['líder'] : [], k: pid, num: p.num, carta: cc, lider: !!vv.leader };
         });
       } else if (q.type === 'mini' || q.type === 'alux') ops = q.options.map((o) => (typeof o === 'string' ? { label: o, tags: [] } : o));
       else ops = q.options;
@@ -2507,8 +2520,8 @@
       }
       pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto">' + esc(texto) + '</div>' + (notaPre ? '<div class="aviso-mov salta">' + esc(notaPre) + '</div>' : '') + '<div class="aviso-mov" id="cb-aviso" hidden></div>' +
         (conBotones ? botonesAtaque(q, who) : '') +
-        lista.map(({ o, k }) => '<button class="op' + (o.o === null ? ' no' : '') + '" data-op="' + k + '"><span>' + esc(o.label) + (o.forced ? ' (obligado por Rebobinar)' : '') + '</span>' +
-          ((o.tags && o.tags.length) ? '<span class="tags">' + o.tags.map((t) => '<span>' + esc(t) + '</span>').join('') + '</span>' : '') + (o.txt ? '<small>' + esc(o.txt) + '</small>' : '') + '</button>').join('') +
+        (q.type === 'target' ? '<div class="cands">' + lista.map(({ o, k }) => htmlCandidata(o, k)).join('') + '</div>' : lista.map(({ o, k }) => '<button class="op' + (o.o === null ? ' no' : '') + '" data-op="' + k + '"><span>' + esc(o.label) + (o.forced ? ' (obligado por Rebobinar)' : '') + '</span>' +
+          ((o.tags && o.tags.length) ? '<span class="tags">' + o.tags.map((t) => '<span>' + esc(t) + '</span>').join('') + '</span>' : '') + (o.txt ? '<small>' + esc(o.txt) + '</small>' : '') + '</button>').join('')) +
         (zonas && filtroMov !== null ? '<button class="op no" id="cb-volver"><span>Volver</span></button>' : '');
       const vb = $('cb-volver'); if (vb) vb.onclick = (e) => { e.stopPropagation(); filtroMov = null; pintarCombate(); };
       pq.onclick = (e) => {
@@ -2521,6 +2534,10 @@
         }
         const b = e.target.closest('[data-op]'); if (!b) return;
         const k = +b.dataset.op;
+        if (q.type === 'target' && ops[k].carta) { // primero se ve la carta entera; se elige desde ahí
+          verCandidata(ops[k], () => { if (sesion !== s || s.prompt() !== q) return; pq.onclick = null; responder(ops[k].k); });
+          return;
+        }
         pq.onclick = null;
         responder(q.type === 'target' ? ops[k].k : k);
       };

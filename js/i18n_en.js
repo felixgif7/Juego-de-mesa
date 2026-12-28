@@ -289,7 +289,7 @@
     'Combate nulo': 'Void combat',
     '¿Seguro?': 'Are you sure?',
     'Usarlo igualmente': 'Use it anyway',
-    'Elegir otro ataque': 'Pick another attack',
+    'Elegir otro ataque': 'Pick another attack', 'Elegir esta carta': 'Choose this card', 'Sin descubrir': 'Unknown',
     'No se pudo enviar tu jugada. Comprueba la conexión y vuelve a la sala desde el inicio.': "Your move couldn't be sent. Check your connection and go back to the room from the home screen.",
     'La partida se ha desincronizado': 'The game is out of sync',
     'Las dos pantallas no coinciden (puede pasar si los dos jugáis a la vez o se corta la conexión). Vuelve a cargar la sala para ponerte al día.': "The two screens don't match (this can happen if you both play at once or the connection drops). Reload the room to catch up.",
