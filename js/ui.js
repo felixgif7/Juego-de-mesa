@@ -27,7 +27,7 @@
     metal: { nombre: 'Metal claro y oscuro', cuerpo: ['#c9ccd1', '#3a3d44'], tinta: ['#1d1f23', '#eef0f3'], metal: 0.6 },
     bn: { nombre: 'Marfil y ébano', cuerpo: ['#efe9dc', '#1b1b1d'], tinta: ['#1b1b1d', '#efe9dc'], metal: 0.08 },
   };
-  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'ayuda', memoriaV: 0, ui: 'nueva', vibrar: true, riesgo: true, zurdo: false, camElev: null, camCerca: true }, store.get(KEY_AJ) || {});
+  const S = Object.assign({ tema: 'grafito', pase: true, todo: false, vista3d: true, piezas: 'metal', tiempo: 120, balizas: true, amenazas: true, memoria: 'ayuda', memoriaV: 0, ordenEj: 'rol', ui: 'nueva', vibrar: true, riesgo: true, zurdo: false, camElev: null, camCerca: true }, store.get(KEY_AJ) || {});
   // los botones de claro/oscuro e idioma también tienen la clase .tema y dejaban el tema del tablero vacío (Felix, 26-dic)
   if (!TEMAS[S.tema]) S.tema = 'grafito';
   // Felix (28-dic): por defecto se ve lo ya revelado del rival. Los ajustes guardados antes llevaban «mesa» sin haberlo elegido: se pasan una sola vez
@@ -43,7 +43,7 @@
   const usa3d = () => HAY3D && S.vista3d;
   let game = null, sel = null, modo = null, sesion = null;
 
-  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, memoriaV: S.memoriaV, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo, camElev: S.camElev, camCerca: S.camCerca }); }
+  function guardarAjustes() { store.set(KEY_AJ, { tema: S.tema, pase: S.pase, todo: S.todo, vista3d: S.vista3d, piezas: S.piezas, tiempo: S.tiempo, balizas: S.balizas, amenazas: S.amenazas, memoria: S.memoria, memoriaV: S.memoriaV, ordenEj: S.ordenEj, ui: S.ui, vibrar: S.vibrar, riesgo: S.riesgo, zurdo: S.zurdo, camElev: S.camElev, camCerca: S.camCerca }); }
   const SND = window.SONIDO || { fx() {}, musica() {}, ajustar() {}, conf: {} };
   const snd = (n, o) => SND.fx(n, o);
   function mostrar(id) {
@@ -296,13 +296,16 @@
     const filtros = ['Todos'].concat(D.ELEMS);
     $('ej-filtros').innerHTML = filtros.map((f) => '<button data-f="' + esc(f) + '" class="' + (EJ.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : '<span class="el-chip" style="background:' + elColor(f) + '"></span>') + esc(f) + '</button>').join('');
     const lista = D.CHARS.filter((c) => EJ.filtro === 'Todos' || c.el === EJ.filtro);
-    // interfaz nueva: las cartas se agrupan por rol, con un título por grupo
+    // interfaz nueva: las cartas se agrupan por rol o por elemento (Felix, 31-dic), con un título por grupo
     const ROLES = ['Atacante', 'Mixto', 'Tanque', 'Explorador', 'Especial'];
     const rolDe = (c) => String(c.rol).replace(/\s*\d+$/, '');
-    if (nueva()) lista.sort((x, y) => ROLES.indexOf(rolDe(x)) - ROLES.indexOf(rolDe(y)));
-    let rolAnt = null;
+    const porEl = S.ordenEj === 'elemento', grupoDe = (c) => (porEl ? c.el : rolDe(c));
+    const nRol = (c) => ROLES.indexOf(rolDe(c)), nEl = (c) => D.ELEMS.indexOf(c.el);
+    if (nueva()) lista.sort((x, y) => (porEl ? nEl(x) - nEl(y) || nRol(x) - nRol(y) : nRol(x) - nRol(y) || nEl(x) - nEl(y)));
+    $('ej-orden').querySelectorAll('[data-o]').forEach((b) => { const a = (b.dataset.o === 'elemento') === porEl; b.classList.toggle('activo', a); b.setAttribute('aria-pressed', String(a)); });
+    let grupoAnt = null;
     $('ej-cartas').innerHTML = lista.map((c) => {
-      const tit = nueva() && rolDe(c) !== rolAnt ? '<h4 class="ej-rol">' + esc(rolDe(c)) + '</h4>' : ''; rolAnt = rolDe(c);
+      const g = grupoDe(c), tit = nueva() && g !== grupoAnt ? '<h4 class="ej-rol">' + (porEl ? chipEl(g) : '') + '<span>' + esc(g) + '</span></h4>' : ''; grupoAnt = g;
       return tit + cartaEj(c);
     }).join('');
     function cartaEj(c) {
@@ -360,6 +363,7 @@
   $('ej-tira').onclick = (e) => { if (e.target.closest('[data-et]')) listaEj(true); };
   $('ej-volver').onclick = () => mostrar('crear');
   $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; renderEj(); } };
+  $('ej-orden').onclick = (e) => { const b = e.target.closest('[data-o]'); if (b && b.dataset.o !== S.ordenEj) { S.ordenEj = b.dataset.o; guardarAjustes(); renderEj(); } };
   function toggleCarta(id) {
     const p = EJ.players[EJ.i];
     const k = p.army.indexOf(id);
@@ -368,15 +372,22 @@
     renderEj();
   }
   // Felix (25-dic): sin el botón redondo; mantener pulsada una carta (o clic derecho) la abre en grande
+  // (Felix, 31-dic: también al colocar el ejército)
   const PULS = { t: null, largo: false };
-  $('ej-cartas').addEventListener('pointerdown', (e) => {
-    const c = e.target.closest('[data-id]'); if (!c || e.button > 0) return;
-    PULS.largo = false; clearTimeout(PULS.t);
-    PULS.t = setTimeout(() => { PULS.largo = true; verCarta(c.dataset.id); }, 450);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => $('ej-cartas').addEventListener(ev, () => clearTimeout(PULS.t)));
-  $('ej-cartas').addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 6)) clearTimeout(PULS.t); });
-  $('ej-cartas').addEventListener('contextmenu', (e) => { const c = e.target.closest('[data-id]'); if (!c) return; e.preventDefault(); clearTimeout(PULS.t); PULS.largo = true; verCarta(c.dataset.id); });
+  function mantenerParaVer(caja, dato) {
+    const idDe = (e) => { const c = e.target.closest('[data-' + dato + ']'); return c && c.dataset[dato]; };
+    const abrir = (id) => { clearTimeout(PULS.t); if (PULS.largo && !$('dialogo').hidden) return; PULS.largo = true; verCarta(id); };
+    caja.addEventListener('pointerdown', (e) => {
+      const id = idDe(e); if (!id || e.button > 0) return;
+      PULS.largo = false; clearTimeout(PULS.t); PULS.x = e.clientX; PULS.y = e.clientY;
+      PULS.t = setTimeout(() => abrir(id), 450);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => caja.addEventListener(ev, () => clearTimeout(PULS.t)));
+    caja.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - PULS.x, e.clientY - PULS.y) > 10) clearTimeout(PULS.t); });
+    caja.addEventListener('contextmenu', (e) => { const id = idDe(e); if (!id) return; e.preventDefault(); abrir(id); });
+  }
+  mantenerParaVer($('ej-cartas'), 'id');
+  mantenerParaVer($('co-cartas'), 'co');
   $('ej-cartas').onclick = (e) => {
     if (PULS.largo) { PULS.largo = false; return; }
     const v = e.target.closest('[data-ver]'); if (v) { verCarta(v.dataset.ver); return; }
@@ -476,7 +487,7 @@
     else CO.sel = s && s.tipo === 'carta' && s.id === id ? null : { tipo: 'carta', id: id };
     renderColocar();
   }
-  $('co-cartas').onclick = (e) => { const c = e.target.closest('[data-co]'); if (c) coCarta(c.dataset.co); };
+  $('co-cartas').onclick = (e) => { if (PULS.largo) { PULS.largo = false; return; } const c = e.target.closest('[data-co]'); if (c) coCarta(c.dataset.co); };
   $('co-cartas').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.co) { e.preventDefault(); coCarta(e.target.dataset.co); } };
   $('co-orden').onclick = () => { CO.asig = EJ.players[EJ.i].army.slice(); CO.sel = null; renderColocar(); };
   $('co-azar').onclick = () => { const l = EJ.players[EJ.i].army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; CO.sel = null; renderColocar(); };

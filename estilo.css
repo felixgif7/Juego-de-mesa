@@ -1104,3 +1104,12 @@ body{--mano-h:180px}
 .cand-tipo{display:flex;align-items:center;gap:4px}
 .cand-tipo .el-sim{width:16px;height:16px;flex:none}
 .cand-lider{color:var(--oro)}
+
+/* crear ejército: ordenar por rol o por elemento (Felix, 31-dic) */
+.ej-orden{display:none}
+body.ui-nueva .ej-orden{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:13px;color:var(--dim)}
+.ej-orden span{margin-right:2px}
+.ej-orden button{min-height:36px;padding:0 14px;font-size:13px}
+.ej-orden button.activo{background:var(--ink);color:var(--bg)}
+.ej-rol .el-sim{width:20px;height:20px}
+#ej-cartas .carta-mini,#co-cartas .carta-mini{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
