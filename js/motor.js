@@ -571,7 +571,7 @@
       }
       if (hit) {
         if (RULES.endure_mode === 'lethal' && T.ab === 'endure' && dmg < s[HP]) hit = 'nonlethal';
-        if (T.ab === 'endure' && !s[HITR] && dmg >= s[HP]) { dmg = s[HP] - 1; this.L(T.name + ' aguanta el golpe y se queda con 1 HP.', 'ab'); }
+        if (T.ab === 'endure' && !s[HITR] && dmg >= s[HP]) { const q = this.red5 ? Math.min(5, s[HP]) : 1; dmg = s[HP] - q; this.L(T.name + ' aguanta el golpe y se queda con ' + q + ' HP.', 'ab'); } // Duelo: 5, el mínimo del marcador (Felix, 31-dic)
         if (hit === true) s[HITR] = 1;
       }
       if (dmg <= 0) return 0;

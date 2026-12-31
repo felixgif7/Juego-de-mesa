@@ -141,16 +141,13 @@
   function pintarModo() {
     const du = !!S.duelo, marca = (id, si) => { $(id).classList.toggle('activo', si); $(id).setAttribute('aria-checked', String(si)); };
     marca('m-balizas', !du && !!S.balizas); marca('m-clasico', !du && !S.balizas); marca('m-duelo', du);
-    marca('m-du6', S.dueloN !== 3); marca('m-du3', S.dueloN === 3);
-    $('cr-tiempo').hidden = du; $('cr-duelo').hidden = !du;
+    $('cr-tiempo').hidden = du; $('cr-n-jugar').textContent = du ? '2' : '3'; // el Duelo no tiene tiempo por turno
     $('b-nueva').querySelector('span').textContent = du ? 'En este dispositivo, por turnos.' : 'En este dispositivo. Cada uno elige su ejército.';
     $('m-nota').textContent = du ? 'Solo con cartas: sin tablero ni líder. Las criaturas pelean de una en una y gana quien deja al rival sin ninguna.' : S.balizas ? 'También gana quien empiece su turno con piezas en las 4 balizas doradas.' : 'Solo se gana derrotando al líder rival o aguantando 10 turnos en el centro.';
   }
   $('m-balizas').onclick = () => { S.balizas = true; S.duelo = false; guardarAjustes(); pintarModo(); snd('sel'); };
   $('m-clasico').onclick = () => { S.balizas = false; S.duelo = false; guardarAjustes(); pintarModo(); snd('sel'); };
   $('m-duelo').onclick = () => { S.duelo = true; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-du6').onclick = () => { S.dueloN = 6; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-du3').onclick = () => { S.dueloN = 3; guardarAjustes(); pintarModo(); snd('sel'); };
   pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-amenazas').checked = S.amenazas !== false;
@@ -2825,7 +2822,7 @@
       const fallo = (e) => { const x = $('on-error'); if (!x) { toast(e && e.message ? e.message : 'No se pudo conectar.'); return; } x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
       $('on-crear').onclick = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? (S.dueloN === 3 ? 3 : 6) : 0 }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 6 : 0 }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
       };
       const unir = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -2973,8 +2970,8 @@
   function sorteoDuelo(nivel) {
     EJ.online = false; EJ.ia = nivel;
     EJ.players = nivel ? [{ name: 'Jugador' }, { name: 'Máquina' }] : [{ name: 'Jugador 1' }, { name: 'Jugador 2' }];
-    const nombres = EJ.players.map((p) => p.name), n = S.dueloN === 3 ? 3 : 6;
-    irSorteo((first) => abrirDuelo(new DU.Duelo({ n: n, semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
+    const nombres = EJ.players.map((p) => p.name);
+    irSorteo((first) => abrirDuelo(new DU.Duelo({ n: 6, semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
   }
   // las cartas de los equipos se van cargando desde el principio, para que ninguna salga en blanco
   function precargarDuelo(d) { cargadas.length = 0; d.pares.forEach((x) => x.cartas.forEach((id) => [img(id), img(id, true), imgG(id), imgV(id)].forEach((u) => { const im = new Image(); im.src = u; cargadas.push(im); }))); }

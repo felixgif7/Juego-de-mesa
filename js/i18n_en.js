@@ -648,7 +648,7 @@
   pat(R(N + ' pierde el dilema y cae\\.'), '$1 loses the dilemma and falls.');
   pat(R(N + ' se regenera: recupera (\\d+) HP\\.'), '$1 regenerates: it recovers $2 HP.');
   pat(R('Último Aliento de ' + N + ': (\\d+) PT al rival\\.'), "$1's Last Breath: $2 PT to the rival.");
-  pat(R(N + ' aguanta el golpe y se queda con 1 HP\\.'), '$1 endures the hit and is left with 1 HP.');
+  pat(R(N + ' aguanta el golpe y se queda con (\\d+) HP\\.'), '$1 endures the hit and is left with $2 HP.');
   pat(R(N + ' rompe la inmunidad \\(precisión 4/6\\)\\.'), '$1 breaks the immunity (accuracy 4/6).');
   pat(R(N + ' es inmune a los ataques de tipo ' + N + '\\.'), (m, a, b) => a + ' is immune to ' + el(b) + ' attacks.');
   pat(R(N + ' es inmune a los ataques con prioridad\\.'), '$1 is immune to priority attacks.');
@@ -779,6 +779,7 @@
     'Quien pierde elige la siguiente viendo a quién se enfrenta.': 'The loser picks the next creature knowing who it will face.',
     'Si caen las dos a la vez, los dos vuelven a elegir en secreto. Si eran las dos últimas, es empate.': 'If both fall at once, both players choose in secret again. If they were the last two, it is a draw.',
     'Los números se redondean hacia abajo, de 5 en 5: 37,5 pasa a 35.': 'Numbers are rounded down in steps of 5: 37.5 becomes 35.',
+    'Cuando Wagyla aguanta el primer golpe, se queda con 5 HP.': 'When Wagyla endures the first hit, it is left with 5 HP.',
     'No se usan Khepri, Nixie, Alfred, Sukra, Naga, Luís y Giru.': 'Khepri, Nixie, Alfred, Sukra, Naga, Luís and Giru are not used.',
     'No se aplican Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango y Atar) ni la habilidad de Chaak. Represalia (Pitsen) hace siempre 50.': "Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango and Atar) and Chaak's ability do not apply. Represalia (Pitsen) always deals 50." });
   pat(/^quedan (\d+)$/, '$1 left');
