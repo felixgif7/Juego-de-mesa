@@ -758,4 +758,41 @@
   ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader', 'Inmunes a': 'Immune to', 'Ángulo de la cámara 3D': '3D camera angle', 'bajo': 'low', 'alto': 'high', 'Cámara 3D cercana a tu lado del tablero': '3D camera close to your side of the board', 'En la partida también puedes cambiar el ángulo deslizando dos dedos hacia arriba o hacia abajo (con el ratón, arrastrando en vertical).': 'In the game you can also change the angle by sliding two fingers up or down (with the mouse, by dragging vertically).', 'Restablecer cámara': 'Reset camera', 'SUBVEX: 48 criaturas, un líder secreto': 'SUBVEX: 48 creatures, one secret leader', 'Informe de errores': 'Error report', 'Si algo falla, el juego lo apunta aquí. Puedes copiarlo y enviármelo.': 'If something fails, the game notes it here. You can copy it and send it.', 'Ver errores': 'See errors', 'No hay ningún error apuntado.': 'No errors recorded.', 'Copiar': 'Copy', 'Copiado': 'Copied', 'Borrar': 'Delete', 'Ver ficha ▴': 'See card ▴', 'Momentos clave': 'Key moments', 'Primera caída': 'First fall', 'Última caída': 'Last fall', 'Revancha': 'Rematch', 'Cartas inmunes a los ataques de cada tipo por su elemento': 'Cards immune to each attack type because of their element',
     'Toca dos piezas para intercambiar sus cartas. Mantén pulsada una carta para verla en grande.': 'Tap two pieces to swap their cards. Hold a card to see it large.' });
   pat(/^♛ Tu líder va en la pieza (\d+)$/, '♛ Your leader is on piece $1');
+  // Duelo: modo solo con cartas (31-dic)
+  ex({ 'Duelo': 'Duel', 'Criaturas': 'Creatures', '6 por jugador': '6 each', '3 para empezar': '3 to start with',
+    'Solo con cartas: sin tablero ni líder. Las criaturas pelean de una en una y gana quien deja al rival sin ninguna.': 'Cards only: no board and no leader. Creatures fight one at a time and you win by leaving the rival with none.',
+    'En este dispositivo, por turnos.': 'On this device, taking turns.', 'Elige la dificultad.': 'Choose the difficulty.',
+    'Elige bien sus cartas y calcula sus ataques.': 'Picks its cards well and calculates its attacks.', 'Simula cada combate antes de decidir.': 'Simulates each fight before deciding.',
+    'Continuar el duelo guardado': 'Continue the saved duel', 'No se ha podido recuperar ese duelo.': 'That duel could not be recovered.',
+    'Elige una. La otra es para tu rival.': 'Pick one. The other goes to your rival.', 'Elige la máquina': 'The machine is picking', 'La máquina elige quién entra': 'The machine is choosing who comes in', 'La máquina elige en secreto': 'The machine is choosing in secret',
+    'elige en secreto quién empieza.': 'Choose in secret who starts.', 'elige quién entra.': 'Choose who comes in.', 'Elige en secreto quién empieza.': 'Choose in secret who starts.', 'Elige quién entra.': 'Choose who comes in.',
+    'Te espera': 'Waiting for you', 'En la mesa': 'On the table', 'última criatura': 'last creature', 'Tu rival se ha desconectado.': 'Your rival has disconnected.', '¿Quién abandona?': 'Who resigns?', 'La mejor:': 'Best creature:',
+    'En este modo no se puede huir.': 'You cannot flee in this mode.', 'Caen a la vez las dos últimas criaturas.': 'The last two creatures fall at once.', 'Tras 100 rondas no cae ninguna: caen las dos.': 'After 100 rounds neither falls: both do.',
+    'listo': 'ready', 'entrando…': 'joining…', 'Duelo con 3 criaturas': 'Duel with 3 creatures', 'Duelo con 6 criaturas': 'Duel with 6 creatures', 'Menú': 'Menu', 'Tú': 'You',
+    'Duelo: solo con cartas': 'Duel: cards only', 'Preparación': 'Setup', 'Los combates': 'The fights', 'Cartas': 'Cards',
+    'Cada jugador tiene seis criaturas, una de cada elemento, que pelean de una en una. Gana quien deja al rival sin criaturas. No hay tablero, líder ni cambios de criatura.': 'Each player has six creatures, one of each element, fighting one at a time. You win by leaving the rival with no creatures. There is no board, no leader and no swapping.',
+    'De cada elemento salen dos cartas al azar. Uno elige una y la otra es para el rival.': 'Two random cards of each element are shown. One player picks one and the other goes to the rival.',
+    'Quien gana el dado elige en el primer elemento, el rival en el segundo y el tercero, y así hasta que cada uno ha elegido tres veces.': 'Whoever wins the die roll picks in the first element, the rival in the second and third, and so on until each has picked three times.',
+    'Los dos equipos quedan a la vista. Cada uno elige en secreto con quién empieza.': 'Both teams stay visible. Each player secretly chooses who starts.',
+    'Se pelea como en el juego normal.': 'Fights work as in the normal game.',
+    'La que gana sigue en la mesa y conserva solo la vida que le queda. Todo lo demás empieza de cero en cada combate.': 'The winner stays on the table and keeps only its remaining HP. Everything else starts from zero in each fight.',
+    'Quien pierde elige la siguiente viendo a quién se enfrenta.': 'The loser picks the next creature knowing who it will face.',
+    'Si caen las dos a la vez, los dos vuelven a elegir en secreto. Si eran las dos últimas, es empate.': 'If both fall at once, both players choose in secret again. If they were the last two, it is a draw.',
+    'Los números se redondean hacia abajo, de 5 en 5: 37,5 pasa a 35.': 'Numbers are rounded down in steps of 5: 37.5 becomes 35.',
+    'No se usan Khepri, Nixie, Alfred, Sukra, Naga, Luís y Giru.': 'Khepri, Nixie, Alfred, Sukra, Naga, Luís and Giru are not used.',
+    'No se aplican Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango y Atar) ni la habilidad de Chaak. Represalia (Pitsen) hace siempre 50.': "Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango and Atar) and Chaak's ability do not apply. Represalia (Pitsen) always deals 50." });
+  pat(/^quedan (\d+)$/, '$1 left');
+  pat(/^(\d) de (\d)$/, '$1 of $2');
+  pat(/^HP (\d+) de (\d+)$/, 'HP $1 of $2');
+  pat(/^(.+), elige una\. La otra es para tu rival\.$/, (m, a) => I.t(a) + ', pick one. The other goes to your rival.');
+  pat(/^(.+): elige en secreto quién empieza\.$/, (m, a) => I.t(a) + ': choose in secret who starts.');
+  pat(/^(.+): elige quién entra\.$/, (m, a) => I.t(a) + ': choose who comes in.');
+  pat(/^(.+) elige en secreto$/, (m, a) => I.t(a) + ' is choosing in secret');
+  pat(/^(.+) elige quién entra$/, (m, a) => I.t(a) + ' is choosing who comes in');
+  pat(/^Elige (.+)$/, (m, a) => I.t(a) + ' is picking');
+  pat(/^(.+) no se usa en este modo\.$/, '$1 is not used in this mode.');
+  pat(/^· (\d+) victorias$/, '· $1 wins');
+  pat(/^(.+) se queda sin criaturas\.(?: · (\d+) combates?)?$/, (m, a, n) => I.t(a) + ' has no creatures left.' + (n ? ' · ' + n + (n === '1' ? ' fight' : ' fights') : ''));
+  pat(/^Caen a la vez las dos últimas criaturas\. · (\d+) combates?$/, (m, n) => 'The last two creatures fall at once. · ' + n + (n === '1' ? ' fight' : ' fights'));
+  pat(/^(.+) abandona\. · (\d+) combates?$/, (m, a, n) => I.t(a) + ' resigns. · ' + n + (n === '1' ? ' fight' : ' fights'));
 })(window.I18N);

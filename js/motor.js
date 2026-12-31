@@ -22,7 +22,7 @@
     'nullify', 'prio_immune', 'acc_down5', 'minus10', 'first_hit_null', 'no_escape']);
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const half = (x) => Math.floor(x / 2);
+  const half = (x, r5) => (r5 ? Math.floor(x / 10) * 5 : Math.floor(x / 2)); // r5: modo Duelo, a la baja a múltiplo de 5
 
   class NeedInput extends Error {
     constructor(key, info) { super('need ' + key); this.key = key; this.info = info; }
@@ -112,7 +112,7 @@
     // env (opcional): enlace con la partida. Sin env se comporta exactamente como motor.py.
     constructor(a, b, opts) {
       opts = opts || {};
-      this.env = opts.env || null;
+      this.env = opts.env || null; this.red5 = !!opts.red5;
       const bp = buildPair(a, b, opts.spdMods);
       this.ok = !!bp.pair; this.fail = bp.fail || null; this.failLoser = bp.loser; this.notes = bp.notes || [bp.note];
       if (!this.ok) { this.failNote = bp.note; return; }
@@ -439,7 +439,7 @@
       if (!m.eff) this.countUse(me, idx, copied);
       if (!ok) { this.L('La curación falla (' + Math.round(p * 6) + '/6).', 'miss'); return; }
       if (m.eff) this.countUse(me, idx, copied);
-      const amount = m.sp === 'half_max' ? half(RULES.inti_heal === 'max' ? this.S[i].maxhp : me[HP]) : m.heal;
+      const amount = m.sp === 'half_max' ? half(RULES.inti_heal === 'max' ? this.S[i].maxhp : me[HP], this.red5) : m.heal;
       const h = this.heal(sides, i, amount, true);
       this.L(this.S[i].name + ' recupera ' + h + ' HP.', 'heal');
     }
@@ -519,7 +519,7 @@
       else if (sp === 'diada') {
         if (this.S[j].ab === 'status_immune') { this.L(this.S[j].name + ' es inmune a los movimientos de estado.', 'ab'); return; }
         const tot = me[HP] + sides[j][HP];
-        const h = Math.floor(tot / 2);
+        const h = half(tot, this.red5);
         me[HP] = h; sides[j][HP] = h;
         this.L('Díada: los dos quedan con ' + h + ' HP.', 'st');
         this.afterHp(sides, ctx, j); this.afterHp(sides, ctx, i);
@@ -545,7 +545,7 @@
         const lim = RULES.ghular_limit;
         if (lim === null || s[GREG] < lim) {
           s[GREG] += 1;
-          const h = RULES.ghular_amount === 'full' ? this.heal(sides, i, this.S[i].maxhp - s[HP]) : this.heal(sides, i, half(this.S[i].maxhp));
+          const h = RULES.ghular_amount === 'full' ? this.heal(sides, i, this.S[i].maxhp - s[HP]) : this.heal(sides, i, half(this.S[i].maxhp, this.red5));
           this.L(this.S[i].name + ' se regenera: recupera ' + h + ' HP.', 'ab');
         }
       }
@@ -561,6 +561,7 @@
     }
 
     damage(sides, ctx, j, dmg, hit, src, ability, pierce) {
+      if (this.red5) dmg = Math.floor(dmg / 5) * 5;
       if (dmg <= 0 || ctx.dead[j]) return 0;
       const s = sides[j], T = this.S[j];
       if (T.ab === 'cap60' && !(pierce && RULES.nummo_ignores_cap)) {
@@ -624,8 +625,8 @@
         if (X.ab === 'double3' && ctx.r >= 3) pw *= 2;
         if (Y.ab === 'minus10') pw = Math.max(0, pw - 10);
         if (!pierce) {
-          if (Y.ab === 'half_common' && el === null) pw = half(pw);
-          if (me[HN]) { pw = half(pw); me[HN] = 0; }
+          if (Y.ab === 'half_common' && el === null) pw = half(pw, this.red5);
+          if (me[HN]) { pw = half(pw, this.red5); me[HN] = 0; }
           if (Y.ab === 'reduce_first50' && !op[RED]) { op[RED] = 1; pw = Math.max(0, pw - 50); this.L(Y.name + ' reduce el ataque 50 PT.', 'ab'); }
         } else {
           if (me[HN]) me[HN] = 0;
@@ -659,7 +660,7 @@
         else if (sp === 'halfnext' && !ctx.dead[j]) this.applyStatus(sides, ctx, i, 'halfnext', null, false);
       }
       if (X.ab === 'lifesteal' && el !== null && total > 0 && !ctx.dead[i]) {
-        const hh = this.heal(sides, i, half(total));
+        const hh = this.heal(sides, i, half(total, this.red5));
         if (hh) this.L(X.name + ' recupera ' + hh + ' HP.', 'heal');
       }
       if (sp === 'recoil20' && connected > 0) { const d = this.damage(sides, ctx, i, 20, false, i, false); if (d) this.L(X.name + ' sufre ' + d + ' de retroceso.', 'dmg'); }

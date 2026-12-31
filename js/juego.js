@@ -397,11 +397,13 @@
       this.history = []; // combates anteriores encadenados (relevos y cambios)
       this.usosCombate = {}; // movimientos de un uso por combate ya gastados (pieza:movimiento)
       this.spdMods = (opts && opts.spdMods) || [0, 0];
-      this.start();
+      this.duelo = !!(opts && opts.duelo); // modo solo con cartas: redondeo a 5 y vida conservada
+      this.start(opts && opts.hp);
     }
-    start() {
+    start(hp) {
       this.newCombat();
       this.st = this.c.ok ? this.c.initial() : null;
+      if (this.st && hp) [0, 1].forEach((i) => { if (hp[i] != null) this.st[1 + i][IDX.HP] = Math.min(hp[i], this.c.S[i].maxhp); });
       this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
       this.result = null;
       this.q = null;
@@ -409,7 +411,7 @@
       this.advance(undefined);
     }
     newCombat() {
-      this.c = new Combat(this.pieces[0].card, this.pieces[1].card, { env: this.env(), spdMods: this.spdMods });
+      this.c = new Combat(this.pieces[0].card, this.pieces[1].card, { env: this.env(), spdMods: this.spdMods, red5: this.duelo });
       this.hidden = [false, false];
       if (this.c.ok) {
         [0, 1].forEach((i) => {
@@ -577,6 +579,7 @@
       for (;;) {
         this.st = st;
         if (st[0] > 100) {
+          if (this.duelo) { c.L('Tras 100 rondas no cae ninguna: caen las dos.', 'ab'); this.lastCode = 'D'; yield { type: 'end' }; return { code: 'D' }; }
           c.L('El combate no termina (bucle de 100 rondas): se declara nulo y cada pieza se queda donde estaba.', 'ab');
           this.lastCode = 'NULO'; yield { type: 'end' }; return { code: 'NULO' };
         }

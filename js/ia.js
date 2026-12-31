@@ -316,10 +316,16 @@
     if (code === 'EA' || code === 'EB') { const huyoYo = (code === 'EA') === (i === 0); return huyoYo ? 0.4 : 0.6; }
     return 0.5;
   }
+  // en el Duelo la vida que queda se conserva para el combate siguiente, así que también cuenta
+  function valorDuelo(c, i, code, sides) {
+    const fr = (k) => Math.max(0, sides[k][IDX.HP]) / (c.S[k].maxhp || 100);
+    if (code === 'D') return 0.5;
+    return (code === 'A') === (i === 0) ? 0.6 + 0.4 * fr(i) : 0.4 - 0.4 * fr(1 - i);
+  }
   // termina el combate desde el comienzo de una ronda (st) o desde mitad de ronda (mid, con el lado que falta)
   function terminar(s, c, i, out, Dice) {
     for (let guard = 0; guard < 40; guard++) {
-      if (out[0] === 'T') return valorFin(s, i, out[1]);
+      if (out[0] === 'T') return s.duelo && out[3] ? valorDuelo(c, i, out[1], out[3]) : valorFin(s, i, out[1]);
       let st = out[1];
       if (st[0] > 100) return 0.5;
       const d = new Dice([], Math.random);

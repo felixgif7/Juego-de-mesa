@@ -50,7 +50,7 @@
       const ref = db.doc('salas/' + code);
       const snap = await ref.get();
       if (snap.exists) continue;
-      await ref.set({ v: 1, creada: Date.now(), semilla: Math.floor(Math.random() * 4294967296), apuesta: null, balizas: !(reglas && reglas.balizas === false) });
+      await ref.set({ v: 1, creada: Date.now(), semilla: Math.floor(Math.random() * 4294967296), apuesta: null, balizas: !(reglas && reglas.balizas === false), duelo: (reglas && reglas.duelo) || 0 });
       await db.doc('salas/' + code + '/asientos/0').set({ cid: cid(), nombre: nombre, listo: false, ejercito: null, t: Date.now(), visto: Date.now() });
       return { code: code, asiento: 0 };
     }
