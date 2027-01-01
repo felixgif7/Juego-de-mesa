@@ -57,21 +57,22 @@
     if (id === 'inicio') pintarHero();
     if (id !== 'partida' && typeof tutoFin === 'function' && tuto.activo) tutoFin();
   }
-  // portada: una criatura de cuerpo entero sobre el tablero y cuatro siluetas de otros elementos detrás, en los colores del logo
+  // portada: un abanico de cartas reales que flota y sigue un poco al ratón
   function pintarHero() {
-    const caja = $('hero-cartas'); if (!caja || !window.ARTE) return;
-    const H = ARTE.HEROES, al = (l) => l[Math.floor(Math.random() * l.length)], todos = Object.keys(H);
-    const id = al(todos.filter((x) => x !== pintarHero.ult)), c = D.BYID[id]; if (!c) return;
-    pintarHero.ult = id; caja.style.setProperty('--hr', H[id][0] / H[id][1]); caja.classList.toggle('ancha', H[id][0] > H[id][1] * 1.15);
-    const sil = ['termico', 'astral', 'acuatico', 'naturaleza'].map((p, k) => {
-      const x = al(todos.filter((i) => ARTE.pal(i) === p && i !== id && !/^(alux|mavka|astrion|volcuga|exaeld|hesper|nummo|rahu|sukra|seki|ovda|yaksha|luis|yara)$/.test(i)));
-      return '<i class="sil s' + k + '" style="--r:' + (H[x][0] / H[x][1]).toFixed(3) + ';--m:url(img/pj/p/' + x + '.webp' + ARTE.V + ')"></i>';
-    }).join('');
-    caja.innerHTML = '<div class="suelo"><svg viewBox="-100 -100 200 200" aria-hidden="true">' + [96, 78, 60, 42, 24].map((r, k) => '<circle r="' + r + '" class="a' + k + '"/>').join('') +
-      Array.from({ length: 24 }, (_, k) => { const t = k * Math.PI / 12, r = k % 2 ? 42 : 24; return '<path d="M' + (Math.cos(t) * r).toFixed(1) + ' ' + (Math.sin(t) * r).toFixed(1) + 'L' + (Math.cos(t) * 96).toFixed(1) + ' ' + (Math.sin(t) * 96).toFixed(1) + '"/>'; }).join('') + '</svg></div>' +
-      sil + '<button class="hero-pieza" data-ver="' + id + '" title="Ver la carta" aria-label="' + esc(c.name) + '">' + ARTE.heroe(id) + '</button>';
-    caja.onclick = (e) => { const b = e.target.closest('[data-ver]'); if (b) verCarta(b.dataset.ver); };
+    const caja = $('hero-cartas'); if (!caja) return;
+    const porEl = {}; D.CHARS.forEach((c) => { (porEl[c.el] = porEl[c.el] || []).push(c.id); });
+    const els = Object.keys(porEl).sort(() => Math.random() - 0.5).slice(0, 5);
+    const ids = els.map((e) => porEl[e][Math.floor(Math.random() * porEl[e].length)]);
+    caja.innerHTML = '<div class="hc-mesa">' + ids.map((id, k) => '<img class="hc" style="--k:' + (k - 2) + ';--d:' + (k * 90) + 'ms" src="' + img(id) + '" alt="" draggable="false">').join('') + '</div>';
   }
+  (function heroParallax() {
+    let raf = 0, mx = 0, my = 0;
+    document.addEventListener('pointermove', (e) => {
+      if ($('inicio').hidden || e.pointerType !== 'mouse') return;
+      mx = e.clientX / window.innerWidth - 0.5; my = e.clientY / window.innerHeight - 0.5;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const m = document.querySelector('.hc-mesa'); if (m) m.style.transform = 'rotateY(' + (mx * 10).toFixed(2) + 'deg) rotateX(' + (-my * 8).toFixed(2) + 'deg)'; });
+    }, { passive: true });
+  })();
   function aplicarTema() {
     document.body.dataset.tema = S.tema;
     document.querySelectorAll('.tema[data-tema]').forEach((b) => b.classList.toggle('activo', b.dataset.tema === S.tema));

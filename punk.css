@@ -97,52 +97,21 @@ button.primario:disabled::before{filter:grayscale(1);opacity:.55}
 #b-modo,#b-sonido{--b:var(--menta);color:#fff;border:2px solid var(--b);background:linear-gradient(135deg,var(--b) calc(var(--ch)*.707 + 1.6px),transparent calc(var(--ch)*.707 + 2.2px)) border-box,linear-gradient(-45deg,var(--b) calc(var(--ch)*.707 + 1.6px),transparent calc(var(--ch)*.707 + 2.2px)) border-box,var(--negro) border-box;clip-path:var(--chaf)}
 .b-sonido{width:44px!important;height:44px!important;min-height:0;border-radius:0;opacity:1;padding:0!important;font:22px/1 'Pincel';text-transform:none;display:grid;place-items:center;box-shadow:none}
 
-/* ---------- portada: la criatura de pie en el tablero, con cuatro siluetas de tinta plana detrás */
-#inicio .hero.hero-v2{--suelo:226px;--arriba:clamp(112px,24vh,190px);--alto:calc(100dvh - var(--suelo) - var(--arriba));--cx:50%;position:relative;display:block;min-height:100vh;min-height:100dvh;max-width:none;padding:0;overflow:hidden}
-#inicio .hero-v2 .marca{position:absolute;z-index:5;left:50%;top:max(54px,8.4vh);width:min(78vw,400px);margin:0;transform:translateX(-50%) rotate(-2.5deg);pointer-events:none}
-#inicio .hero-v2 .hero-cartas{position:absolute;z-index:1;inset:0;width:auto;height:auto;max-width:none;margin:0;display:block;perspective:none;overflow:hidden}
-.suelo{position:absolute;left:var(--cx);bottom:calc(var(--suelo) + 14px);width:calc(var(--alto)*1.75);aspect-ratio:1;transform:translate(-50%,50%) perspective(900px) rotateX(70deg)}
-.suelo svg{width:100%;height:100%;overflow:visible;animation:gira 72s steps(144) infinite}
-.suelo circle,.suelo path{fill:none;stroke:var(--ink);stroke-width:1.1}
-.suelo .a0{fill:var(--bg3);stroke-width:2.4}.suelo .a2{fill:var(--bg2)}.suelo .a4{fill:var(--ink)}
-@keyframes gira{to{transform:rotate(360deg)}}
-.sil{position:absolute;bottom:calc(var(--suelo) + 22px);height:calc(var(--alto)*var(--z,1));aspect-ratio:var(--r);background:var(--c);-webkit-mask:var(--m) 50% 100%/contain no-repeat;mask:var(--m) 50% 100%/contain no-repeat;left:calc(var(--cx) + var(--alto)*var(--x));transform:translateX(-50%);animation:sil .5s steps(5) both}
-.s0{--c:#d1483d;--x:-.4;--z:.84}.s1{--c:#7a509e;--x:.4;--z:.8;animation-delay:.07s}.s2{--c:#306db4;--x:-.72;--z:.62;animation-delay:.14s}.s3{--c:#3d8b68;--x:.72;--z:.64;animation-delay:.21s}
-@keyframes sil{from{transform:translate(-50%,46%)}}
-.hero-pieza{position:absolute;z-index:2;padding:0;border:0;background:none;min-height:0;left:var(--cx);bottom:var(--suelo);height:var(--alto);width:min(calc(var(--alto)*var(--hr)),104vw);transform:translateX(-50%);animation:peg .45s .25s steps(5) both}
-.hero-pieza .pj{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%}
-.hero-pieza:active:not(:disabled){transform:translateX(-50%) scale(.985)}
-@keyframes peg{from{opacity:0;transform:translateX(-50%) scale(1.14)}}
-#inicio .hero-v2 .portada-botones{position:absolute;z-index:6;left:16px;right:16px;bottom:max(16px,2.4vh);width:auto;max-width:none;display:flex;flex-direction:column;gap:12px;margin:0}
+/* ---------- portada: el abanico de cinco cartas (la composición está en estilo.css) */
+#inicio .hero-v2 .marca{transform:none}
+#inicio .hero-v2 .portada-botones{display:flex;flex-direction:column;gap:12px}
 #inicio .portada-sec{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
-#inicio .b-jugar{font-size:52px;min-height:78px;padding:10px 30px 8px;margin:0 22px 14px;letter-spacing:.03em}
+#inicio .b-jugar{font-size:46px;min-height:72px;padding:9px 30px 7px;margin:4px 22px 18px;letter-spacing:.03em}
 body[data-pant=inicio]{padding-bottom:0}
 body[data-pant=inicio] #fondo{display:none}
 body[data-pant=inicio] .b-sonido{bottom:auto;top:10px;left:auto;right:12px}
 body[data-pant=inicio] .b-modo{right:60px}
-@media(max-height:620px) and (max-width:760px){#inicio .hero.hero-v2{--arriba:96px}}
-@media(min-width:761px) and (min-height:521px){
-  #inicio .hero.hero-v2{--suelo:9vh;--arriba:7vh;--cx:69%}
-  #inicio .hero-v2 .marca{width:clamp(360px,38vw,720px);left:5vw;top:13vh;transform:rotate(-2.5deg)}
-  .hero-pieza{width:min(calc(var(--alto)*var(--hr)),58vw)}
-  .s0{--x:-.36}.s1{--x:.34}.s2{--x:-.64}.s3{--x:.58}
-  .suelo{width:calc(var(--alto)*1.45)}
-  #inicio .hero-v2 .portada-botones{left:6vw;right:auto;bottom:12vh;width:clamp(340px,28vw,450px);gap:14px}
-  #inicio .b-jugar{font-size:70px;min-height:116px;margin:0 22px 24px}
-}
-@media(min-width:761px) and (max-aspect-ratio:1/1){
-  #inicio .hero.hero-v2{--suelo:330px;--arriba:23vh;--cx:50%}
-  #inicio .hero-v2 .marca{left:50%;top:7vh;transform:translateX(-50%) rotate(-2.5deg);width:64vw}
-  #inicio .hero-v2 .portada-botones{left:50%;transform:translateX(-50%);bottom:40px}
-}
 @media(max-height:520px) and (orientation:landscape){
-  #inicio .hero.hero-v2{--suelo:22px;--arriba:12px;--cx:70%}
-  #inicio .hero-v2 .marca{width:min(38vw,290px);top:22px;left:24px;transform:rotate(-2.5deg)}
-  .hero-pieza{width:min(calc(var(--alto)*var(--hr)),56vw)}
-  #inicio .hero-v2 .portada-botones{left:22px;right:auto;bottom:12px;width:min(43vw,340px);gap:8px}
-  #inicio .b-jugar{font-size:36px;min-height:54px;margin:0 14px 8px;padding:8px 20px}
+  #inicio .hero-v2 .portada-botones{gap:8px}
+  #inicio .b-jugar{font-size:34px;min-height:52px;margin:0 14px 8px;padding:8px 20px}
 }
-@media(prefers-reduced-motion:reduce){.suelo svg,.sil,.hero-pieza{animation:none}}
+
+@media(min-width:761px) and (max-aspect-ratio:1/1){#inicio .hero-v2 .hc{--w:17vw}#inicio .hero-v2 .hc:nth-child(3){--w:20vw}#inicio .hero-v2 .marca,#inicio .hero-v2 .portada-botones{width:50vw}}
 
 /* ---------- crear partida: tres (o cuatro) viñetas */
 .crear-caja{max-width:980px;gap:20px}
