@@ -334,6 +334,7 @@
     $('ej-max').textContent = NT; $('ej-tira').classList.toggle('ocho', NT === 8);
     $('ej-ayuda').textContent = EJ.rapido ? 'Usa un equipo preparado, cámbialo o haz el tuyo con 8 criaturas. Pulsa la corona para elegir a tu líder. El rival verá qué criaturas llevas, pero no en qué pieza va cada una ni quién es tu líder.' : 'Toca una carta para añadirla y mantenla pulsada para verla en grande. Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.';
     $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : EJ.ia === 'maestra' ? 'maestra' : 'normal') + ')' : 'Ejército de ' + p.name;
+    $('ej-titulo').dataset.corto = window.I18N && window.I18N.lang === 'en' ? 'Your army' : 'Tu ejército'; $('ej-titulo').classList.toggle('con-corto', !!EJ.ia && !EJ.online);
     $('ej-titulo').style.color = '';
     $('ej-nombre').value = p.name;
     const filtros = ['Todos'].concat(D.ELEMS);
@@ -362,9 +363,11 @@
     if (nueva() && n) {
       const elegidas = p.army.filter(Boolean).map((id) => D.BYID[id]);
       const roles = ROLES.map((r) => [r, elegidas.filter((c) => rolDe(c) === r).length]).filter((x) => x[1]);
+      const media = (k) => Math.round(elegidas.reduce((a, c) => a + c[k], 0) / elegidas.length);
       const inm = D.ELEMS.map((e) => [e, elegidas.filter((c) => D.BEATS[c.el] === e).length]);
       $('ej-medidor').innerHTML = '<div class="em-fila">' + roles.map((x) => '<span>' + esc(x[0]) + ' <b>' + x[1] + '</b></span>').join('') + '</div>' +
-        '<div class="em-fila" title="Cartas inmunes a los ataques de cada tipo por su elemento">Inmunes a ' + inm.map((x) => '<span class="' + (x[1] ? '' : 'cero') + '">' + chipEl(x[0]) + '<b>' + x[1] + '</b></span>').join('') + '</div>';
+        '<div class="em-fila" title="Cartas inmunes a los ataques de cada tipo por su elemento">Inmunes a ' + inm.map((x) => '<span class="' + (x[1] ? '' : 'cero') + '">' + chipEl(x[0]) + '<b>' + x[1] + '</b></span>').join('') + '</div>' +
+        '<div class="em-fila"><span>De media</span><span>HP <b>' + media('hp') + '</b></span><span>SPD <b>' + media('spd') + '</b></span></div>';
       $('ej-medidor').hidden = false;
     } else $('ej-medidor').hidden = true;
     $('ej-cuenta').textContent = n;
@@ -399,6 +402,8 @@
     $('ej-volver').hidden = !!EJ.online;
     // tira fija del móvil: las 16 miniaturas y la corona del líder
     $('ej-tira').innerHTML = p.army.map((id, k) => '<button class="et' + (id ? '' : ' vacio') + (p.leaderNum === k + 1 ? ' lider' : '') + '" data-et="' + k + '" title="' + esc('Pieza ' + (k + 1) + (id ? ': ' + D.BYID[id].name : '')) + '">' + (id ? '<img src="' + img(id, true) + '" alt="">' : '') + '<span>' + (k + 1) + '</span></button>').join('');
+    const tira = $('ej-tira'), ult = tira.children[Math.min(NT, p.army.reduce((m, id, k) => id ? k + 1 : m, 0) + 1) - 1];
+    if (ult && tira.scrollWidth > tira.clientWidth + 1) tira.scrollLeft = ult.offsetLeft + ult.offsetWidth - tira.clientWidth + 4;
   }
   function listaEj(abrir) { const a = abrir == null ? !$('ej-huecos').closest('.mi-ejercito').classList.contains('abierto') : abrir; $('ej-huecos').closest('.mi-ejercito').classList.toggle('abierto', a); $('ej-abrir').setAttribute('aria-expanded', String(a)); $('ej-abrir').textContent = a ? 'Cerrar lista' : 'Ver lista'; }
   $('ej-abrir').onclick = () => listaEj();
@@ -625,6 +630,7 @@
     });
   }
   $('ej-guardados').onclick = abrirGuardados;
+  $('ej-opc').onclick = () => { const a = $('ej-barra').classList.toggle('abierta'); $('ej-opc').setAttribute('aria-expanded', String(a)); };
   // aviso breve en la parte de abajo
   function toast(t) {
     let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
@@ -3215,19 +3221,21 @@
   // Partida real contra la máquina (fácil) con ejércitos al azar; unas tarjetas señalan cada parte y esperan a que
   // el jugador haga lo que se le pide. Se puede saltar en cualquier momento.
   const TUTO_PASOS = [
-    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y un líder secreto. En cada turno mueves dos piezas distintas (si la primera ataca, el turno acaba ahí). Gana quien derrote al líder del rival, quien mantenga a su líder 10 turnos seguidos en la casilla central o quien empiece su turno con piezas en las cuatro balizas doradas. Te enseño lo básico jugando una partida de verdad contra la máquina en nivel fácil.' },
+    { titulo: 'Bienvenido', texto: 'Cada jugador tiene 16 criaturas y esconde a su líder entre ellas. Encuentra al líder rival y derrótalo antes de que caiga el tuyo. Vamos a aprenderlo jugando contra la máquina en nivel fácil.' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'El tablero', texto: 'Seis anillos de casillas. Las piezas se mueven como la torre: a una casilla que toque la suya, nunca en diagonal. El hueco negro de los lados no se puede cruzar. Tus piezas salen de tu zona de aparición.' },
-    { el: '#p-propio', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
-    { el: '#p-rival', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
+    { el: '#p-propio', hoja: 'ejercitos', titulo: 'Tu ejército', texto: 'Tus 16 piezas, numeradas. Cada número esconde una carta. La corona ♛ marca a tu líder: el rival no sabe cuál es.' },
+    { el: '#p-rival', hoja: 'ejercitos', titulo: 'Lo que sabes del rival', texto: 'Al principio, nada. Descubrirás sus cartas al combatir contra ellas (o con habilidades como Revelación).' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'Elige una pieza', texto: 'Pulsa una de tus piezas en el tablero (o en la lista de tu ejército).', espera: 'sel' },
-    { el: '#p-ficha', titulo: 'Su carta', texto: 'Aquí ves la carta de la pieza elegida: vida (HP), velocidad (SPD), habilidad y sus dos ataques. Púlsala para verla en grande.' },
+    { el: '#p-ficha', hoja: 'ficha', titulo: 'Su carta', texto: 'Aquí ves la carta de la pieza elegida: vida (HP), velocidad (SPD), habilidad y sus dos ataques. Púlsala para verla en grande.' },
     { el: '.tablero-caja', pos: 'esquina', titulo: 'Muévete', texto: 'Los puntos verdes son las casillas a las que puedes ir. Un círculo rojo es una pieza enemiga: entrar en su casilla empieza un combate. Mueve tu pieza.', espera: 'mueve' },
     { titulo: 'Turnos', texto: 'En cada turno mueves dos piezas distintas: mueve otra ahora (o pulsa «Terminar turno»). Si la primera ataca, el turno acaba con el combate. Luego juega la máquina. Ve acercándote al rival: cuando una pieza entre en la casilla de otra enemiga (o al revés), empezará un combate y seguiré contigo.' },
     { espera: 'combate', oculto: true },
-    { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, pulsa el nombre del ataque en tu carta. Pasa el ratón por encima para leer la letra pequeña con la lupa.' },
+    { el: '#combate .cb-caja', pos: 'bajo:#cb-pregunta', titulo: 'El combate', texto: 'Se enfrentan las dos cartas. Actúa primero la más rápida (SPD), salvo ataques con prioridad. Cuando te toque, elige uno de tus dos ataques.' },
     { espera: 'fin-combate', oculto: true },
-    { el: '#p-log', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
-    { titulo: 'Últimos consejos', texto: 'Si tu líder llega a la casilla central, puedes resucitar una criatura caída (una vez por partida), y si aguanta allí 10 turnos seguidos, ganas. Por los pasillos exteriores junto al hueco las piezas avanzan de golpe hasta la siguiente entrada al medio. Desde el turno 30, si tu líder está o entra en tu zona de aparición, el rival sabe cuál es. Las dos casillas de un mismo color del anillo 5 son portales: cuentan como contiguas, así que pasas de una a otra en un movimiento. Las cuatro casillas doradas son balizas: si empiezas tu turno con piezas en las cuatro, ganas. Pasa el ratón por una pieza para ver lo que sabes de ella. Atajos: Espacio para continuar, 1-4 para atacar, M para ver tu mano, Esc para cancelar. ¡Suerte!', fin: true },
+    { el: '#p-log', hoja: 'registro', titulo: 'El registro', texto: 'Todo lo que pasa queda aquí. Pulsa una línea para ver en el tablero dónde ocurrió, y «Resumen» para volver a ver las estadísticas de un combate.' },
+    { titulo: 'Otras dos formas de ganar', texto: 'Si tu líder aguanta 10 turnos seguidos en la casilla central, ganas. También ganas si empiezas tu turno con piezas en las cuatro balizas doradas.' },
+    { titulo: 'Atajos del tablero', texto: 'Las dos casillas del mismo color son portales: pasas de una a otra en un movimiento. Por los pasillos exteriores, junto al hueco, las piezas avanzan de golpe hasta la siguiente entrada.' },
+    { titulo: 'Cuida a tu líder', texto: 'Si llega a la casilla central, puedes resucitar una criatura caída, una vez por partida. Desde el turno 30, si está o entra en tu zona de aparición, el rival sabe cuál es. Tienes todas las reglas en «Cómo se juega», dentro del menú. ¡Suerte!', fin: true },
   ];
   const tuto = { activo: false, k: 0 };
   function tutoCapa() {
@@ -3269,6 +3277,9 @@
     const sig = c.querySelector('.tuto-sig');
     sig.hidden = !!p.espera; sig.textContent = p.fin ? 'Terminar' : 'Siguiente';
     c.querySelector('.tuto-saltar').hidden = !!p.fin;
+    // en el móvil el panel es una hoja cerrada: se abre por la pestaña que toca explicar y se cierra para ver el tablero
+    if (p.hoja) { pestana(p.hoja); if (ordenHoja().includes('cerrada')) ponerHoja('media'); }
+    else if (p.el === '.tablero-caja' && inmersivo()) ponerHoja('cerrada');
     const el = p.el && document.querySelector(p.el);
     if (el) {
       const r = el.getBoundingClientRect();
@@ -3297,7 +3308,7 @@
       const r2 = document.querySelector(p.pos.slice(5)).getBoundingClientRect();
       x = r2.left + (r2.width - cw) / 2; y = r2.bottom + 12;
     } else if (W - r.right > cw + 24) { x = r.right + 16; y = r.top; }
-    else if (r.left > cw + 24) { x = r.left - cw - 16; y = r.top; }
+    else if (r.left > cw) { x = r.left - cw - 16; y = r.top; }
     else if (H - r.bottom > ch + 24) { x = r.left + (r.width - cw) / 2; y = r.bottom + 14; }
     else if (r.top > ch + 24) { x = r.left + (r.width - cw) / 2; y = r.top - ch - 14; }
     else { x = (W - cw) / 2; y = H - ch - 14; }

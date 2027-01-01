@@ -7,7 +7,7 @@ body[data-tema=taupe]{ --bg:#1b1513; --bg2:#262019; --bg3:#332a24; --ink:#f1ebe5
 /* modo claro / oscuro de la web (colores sacados del logo: crema de la S y gris de las letras) */
 html[data-modo=oscuro] body{--bg:#23262c;--bg2:#2c3037;--bg3:#363b43;--ink:#f2ede4;--dim:#a8a69f;--linea:#474d56;--acento:#f2ede4;--sobre-acento:#23262c;
   --escena-a:#30343b;--escena-b:#17191d;--dorso-a:#2f333a;--dorso-b:#272a30;--barra-scroll:#4a505a;--sombra:rgba(0,0,0,.5)}
-html[data-modo=claro] body{--bg:#f2ede4;--bg2:#e9e2d5;--bg3:#ded6c7;--ink:#23262c;--dim:#5f6168;--linea:#c9bfae;--acento:#23262c;--sobre-acento:#f2ede4;
+html[data-modo=claro] body{--bg:#f2ede4;--bg2:#e9e2d5;--bg3:#ded6c7;--ink:#23262c;--dim:#575960;--linea:#c9bfae;--acento:#23262c;--sobre-acento:#f2ede4;
   --escena-a:#fbf8f2;--escena-b:#dcd3c3;--dorso-a:#3a3e46;--dorso-b:#2f333a;--barra-scroll:#c2b8a6;--sombra:rgba(60,45,25,.22)}
 html[data-modo] body{transition:background-color .25s,color .25s}
 .logo-claro,.logo-oscuro{display:none!important}
@@ -695,8 +695,9 @@ body{padding-bottom:56px}
 .pagina-cab{display:flex;align-items:center;gap:12px;justify-content:space-between;position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0;margin-bottom:6px}
 .pagina-cab h2{margin:0}
 .pagina .ajustes{padding:0;max-width:none}
-button.peligro{background:none;border-color:#c0392b;color:#e0533f}
-button.peligro:hover{background:#c0392b;color:#fff}
+button.peligro{background:none;border-color:#c0392b;color:#f0705c}
+html[data-modo=claro] button.peligro{color:#b03022}
+html[data-modo] button.peligro:hover{background:#c0392b;color:#fff}
 #dl-botones:has(button.peligro){flex-direction:column;align-items:stretch}
 #dl-botones:has(button.peligro) button.peligro{margin-top:10px}
 .aviso.desconexion{background:var(--bg3);color:var(--ink);border:2px solid #e0533f;font-weight:600}
@@ -970,7 +971,7 @@ body.ui-nueva #petalos .petalo:focus-visible{outline:3px solid var(--ink);outlin
   #dialogo.es-victoria #dl-botones{position:sticky;bottom:-14px;background:var(--bg2);padding:10px 0 4px;margin-bottom:-4px}
 }
 .ej-pista{display:none}
-@media(max-width:980px){ .ej-pista{display:block;margin:0 0 6px;font-size:12px;opacity:.6} }
+@media(max-width:980px){ .ej-pista{display:block;margin:0 0 6px;font-size:13px;color:var(--dim)} }
 /* modo inmersivo del móvil en vertical (Felix, 25-dic noche): tablero a toda pantalla y panel como hoja que se sube */
 .sel-mini{display:none}
 @media(max-width:980px) and (orientation:portrait){
@@ -1217,3 +1218,30 @@ body:has(#duelo:not([hidden])) .b-sonido,body:has(#duelo:not([hidden])) #b-modo{
 body.eligiendo #p-pulgar,body.eligiendo #mano-dock,body.eligiendo #p-panel{visibility:hidden}
 /* redondos de verdad: el alto mínimo general de los botones los dejaba ovalados */
 .b-sonido,.zoom-ctl button{min-height:0}
+
+/* revisión de la interfaz (1-ene): ejército en el móvil con cabecera de una línea y tira de una fila */
+.ej-opc{display:none}
+@media(max-width:900px){
+  #ej-barra{flex-wrap:wrap;gap:8px;padding:6px 12px}
+  #ej-titulo{flex:1 1 0;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 4px 2px 0}
+  #ej-titulo.con-corto{font-size:0}
+  #ej-titulo.con-corto::before{content:attr(data-corto);font-size:22px}
+  .ej-opc{display:inline-flex;align-items:center}
+  #ej-barra .nombre,#ej-barra .botones{flex-basis:100%}
+  #ej-barra:not(.abierta) .nombre,#ej-barra:not(.abierta) .botones{display:none}
+  .mi-ejercito:not(.abierto) .ej-tira:not(.ocho){display:flex;overflow-x:auto;scrollbar-width:none;position:relative}
+  .mi-ejercito:not(.abierto) .ej-tira:not(.ocho) .et{flex:0 0 calc((100% - 28px)/8.5)}
+  .mi-ejercito:not(.abierto) > .ej-medidor:not([hidden]){display:none}
+}
+/* zonas pulsables de 44 px en pantallas táctiles */
+@media(pointer:coarse),(max-width:900px){
+  #ej-volver,#ej-opc,#ej-abrir,#ej-mano{align-items:center;min-height:44px;padding-left:14px;padding-right:14px;border-radius:22px}
+  body.ui-nueva #ej-filtros button,body.ui-nueva #ejercito .barra .botones button,.ej-orden button,.ej-prep button,.botones.peq button{min-height:44px}
+  body.ui-nueva #ejercito .barra .nombre input{min-height:44px}
+  .huecos button{min-height:44px;min-width:44px}
+  .cb-info summary{padding:12px 0;margin:-8px 0}
+}
+@media(max-width:900px) and (orientation:landscape) and (max-height:560px){
+  .ej-pista{display:none}
+  .mi-ejercito:not(.abierto) .ej-tira:not(.ocho) .et{flex:1 1 0}
+}
