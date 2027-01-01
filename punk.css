@@ -152,7 +152,7 @@ body[data-pant=inicio] .b-modo{right:60px}
 .cr-tipo::before,.nivel-ia::before{content:'';position:absolute;inset:0;z-index:-2;background:var(--negro);clip-path:polygon(0 7%,38% 0,100% 5%,98.6% 52%,100% 96%,61% 100%,1.5% 95%)}
 .cr-tipo::after,.nivel-ia::after{content:'';position:absolute;inset:-1px;z-index:-1;clip-path:polygon(58% 4%,100% 6%,98.5% 52%,100% 95.5%,66% 98%,61% 64%,68% 50%);background:var(--puntos) 0 0/7px 7px,var(--ac2);color:var(--tinta)}
 .cr-tipos>:nth-child(even)::after,.niveles-ia>:nth-child(even)::after{background:var(--puntos) 0 0/7px 7px,var(--ac2)}
-.cr-tipo:hover::before,.cr-tipo.activo::before,.nivel-ia.activo::before{background:#2b2e36}
+@media(hover:hover){.cr-tipo:hover::before,.nivel-ia:hover::before{background:#2b2e36}}
 .cr-txt{display:grid;gap:5px;align-content:center;max-width:31ch}
 .cr-tipo b,.nivel-ia b{font-family:var(--tit);font-weight:400;font-size:25px;line-height:.98;text-transform:uppercase;color:#fff}
 .cr-tipo .cr-txt>span,.nivel-ia small{font-family:var(--txt);font-weight:500;font-size:15px;line-height:1.28;letter-spacing:0;color:#d9d4ca;opacity:1}
@@ -205,7 +205,7 @@ kbd{font:400 15px/1.3 var(--num);background:var(--bg);border:1.6px solid var(--i
 .niveles-ia{display:grid;gap:18px;margin:16px 0 4px;overflow:visible}
 .nivel-ia{min-height:104px;padding:12px 128px 12px 16px}
 .nivel-ia .cr-heroe{width:122px;top:-14px}
-.nivel-ia.activo{box-shadow:none}
+
 #dl-cuerpo:has(.niveles-ia){margin:0 -14px;padding:0 14px}
 @media(max-height:760px){.niveles-ia{gap:12px}.nivel-ia{min-height:84px;padding:8px 112px 8px 14px}.nivel-ia .cr-heroe{width:104px;top:-9px}.nivel-ia b{font-size:22px}.nivel-ia small{font-size:14px}}
 
@@ -260,7 +260,7 @@ body.ui-nueva .hueco.sel{border-color:var(--ac1);background:color-mix(in srgb,va
 .et.lider .arte{border-color:var(--oro);box-shadow:0 0 0 2px var(--oro)}
 .et.lider::after{content:'\265B';position:absolute;right:-3px;top:-9px;font:20px/1 'Pincel';color:var(--oro);filter:drop-shadow(1px 2px 0 #000);z-index:2}
 .ej-medidor{font-size:14px;gap:6px;margin-top:12px}
-.ej-medidor b{font:400 18px/1 var(--num)}
+.ej-medidor b{font:inherit;font-weight:700}
 #ej-extra label{display:grid;gap:6px;margin-top:12px;font-size:14.5px}
 .mi-ejercito .ayuda{margin:10px 0}
 @media(max-width:900px){
@@ -313,7 +313,7 @@ body.ui-nueva .hueco.sel{border-color:var(--ac1);background:color-mix(in srgb,va
 /* ---------- partida */
 .tablero-caja{background:none}
 body[data-pant=partida] #fondo{opacity:.62}
-#cr-modos .cr-tipo.activo{box-shadow:none}
+
 .panel{background:var(--bg2);padding:20px 18px 18px;scrollbar-width:thin}
 .turno{font-size:30px;text-transform:uppercase}
 .turno-sub{font-size:14.5px}
@@ -342,7 +342,7 @@ html[data-modo=claro] :is(.ficha h3,.rg-carta h4,.sm-txt b,.cand-info b,.sala-co
 :is([data-pal=astral],[data-pal=oscuro],[data-pal=naturaleza],[data-pal=termico],[data-pal=acuatico]) :is(.ficha li>b,.cb-movs li>b){color:#fff!important}
 .objetivos{gap:8px!important}
 .centro-info{background:none!important;border:1.6px solid var(--linea)!important;border-radius:3px 6px 2px 7px/6px 2px 7px 3px!important;font-size:14px}
-.centro-info b{font:400 18px/1 var(--num)}
+.centro-info b{font:inherit;font-weight:700}
 body.ui-nueva .aviso{background:var(--bg);border:0;border-left:7px solid var(--ac1);border-radius:0;font-weight:600}
 body.ui-nueva .aviso.desconexion{border-left-color:#ff5a3c}
 .fichas-mini{gap:7px 6px}
@@ -595,7 +595,7 @@ html[data-modo=claro] .rg-bloque li::marker{color:var(--ink)}
 .vic-sello::before{content:'';position:absolute;inset:0;z-index:-1;background:#e8342a;-webkit-mask:var(--marcador);mask:var(--marcador)}
 .vic-stats{gap:6px 14px;font-size:14.5px}
 .vic-stats span{background:none;padding:0}
-.vic-stats b{font:400 21px/1 var(--num)}
+.vic-stats b{font:inherit;font-weight:700}
 .vic-momentos{font-size:14.5px}
 .vic-momentos h4{font:400 18px/1 var(--ui);opacity:1}
 .confeti i{border-radius:0!important;clip-path:polygon(0 20%,60% 0,100% 45%,80% 100%,15% 85%)}
@@ -766,3 +766,10 @@ body.ui-nueva .pulgar .menu-pulgar{min-width:44px}
 #cb-aviso:not([hidden])~.atqs .atq.no .atq-ef,#cb-aviso:not([hidden])~.atq.no .atq-ef{display:none}
 .atq-nom:has(.tag-prio){gap:5px;font-size:20px}.atq-nom .tag-prio{font-size:12.5px;padding-left:9px;padding-right:9px;flex:0 0 auto}.atq-nom:has(.tag-prio) .atq-t{padding-right:16px}.atq-pt{flex:0 0 auto}
 @media(max-height:520px) and (orientation:landscape){.ej-listo2.primario{margin-right:22px!important}}
+
+/* ataques: el del tipo de la criatura lleva su color; el común, siempre gris neutro */
+.atq .atq-t::before{background:var(--ac2)!important}.atq .atq-t{color:#fff!important}
+.ficha li.comun>b,.cb-movs li.comun>b{background:#b9b7b1!important;color:var(--tinta)!important}
+.atq.comun .atq-t::before{background:#b9b7b1!important}.atq.comun .atq-t{color:var(--tinta)!important}
+[data-pal=oscuro]{--ac2:#3f4a63}
+[data-pal=luz] .atq:not(.comun) .atq-t{color:var(--tinta)!important}[data-pal=luz] .atq:not(.comun) .atq-t::before,[data-pal=luz] :is(.ficha,.cb-movs) li:not(.comun)>b{background:#ecdfb8!important}

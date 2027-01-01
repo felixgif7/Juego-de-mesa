@@ -61,7 +61,7 @@
   function pintarHero() {
     const caja = $('hero-cartas'); if (!caja || !window.ARTE) return;
     const H = ARTE.HEROES, al = (l) => l[Math.floor(Math.random() * l.length)], todos = Object.keys(H);
-    const id = al(todos.filter((x) => x !== pintarHero.ult && x !== 'nummo')), c = D.BYID[id]; if (!c) return;
+    const id = al(todos.filter((x) => x !== pintarHero.ult)), c = D.BYID[id]; if (!c) return;
     pintarHero.ult = id; caja.style.setProperty('--hr', H[id][0] / H[id][1]); caja.classList.toggle('ancha', H[id][0] > H[id][1] * 1.15);
     const sil = ['termico', 'astral', 'acuatico', 'naturaleza'].map((p, k) => {
       const x = al(todos.filter((i) => ARTE.pal(i) === p && i !== id && !/^(alux|mavka|astrion|volcuga|exaeld|hesper|nummo|rahu|sukra|seki|ovda|yaksha|luis|yara)$/.test(i)));
@@ -149,21 +149,16 @@
     $('cr-titulo').textContent = quien ? QUIEN[quien] : 'Crear partida';
     $('cr-unirse').hidden = quien !== 'online'; $('cr-tiempo').hidden = quien === 'online'; // online siempre son 2 minutos
     $('cr-modos-tit').textContent = quien === 'online' ? 'Crear una sala: elige el modo' : 'Elige el modo';
-    pintarModo(); window.scrollTo(0, 0);
-  }
-  function pintarModo() {
-    const du = !!S.duelo, ra = !du && !!S.rapido, marca = (id, si) => $(id).classList.toggle('activo', si); // el último que se jugó
-    marca('m-balizas', !du && !ra && !!S.balizas); marca('m-clasico', !du && !ra && !S.balizas); marca('m-rapido', ra); marca('m-duelo', du);
+    window.scrollTo(0, 0);
   }
   function elegirModo(m) {
     if (m === 'balizas' || m === 'clasico') S.balizas = m === 'balizas';
-    S.rapido = m === 'rapido'; S.duelo = m === 'duelo'; guardarAjustes(); pintarModo(); snd('sel');
+    S.rapido = m === 'rapido'; S.duelo = m === 'duelo'; guardarAjustes(); snd('sel');
     if (CREAR.quien === 'ia') elegirNivel();
     else if (CREAR.quien === 'online') abrirOnline('crear');
     else if (S.duelo) sorteoDuelo(null); else empezarEjercitos();
   }
   ['balizas', 'clasico', 'rapido', 'duelo'].forEach((m) => { $('m-' + m).onclick = () => elegirModo(m); });
-  pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-amenazas').checked = S.amenazas !== false;
   $('a-memoria').checked = S.memoria === 'ayuda';
@@ -222,7 +217,7 @@
         if (m.pw) d.push(tipo(m));
         if (m.prio) d.push('prioridad');
         if (m.uses) d.push(m.uses === 1 ? '1 uso' : m.uses + ' usos');
-        return '<li><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
+        return '<li' + clAtq(m) + '><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
       }).join('');
       return '<article class="rg-carta"><img src="' + img(c.id, true) + '" alt="Carta de ' + esc(c.name) + '" loading="lazy" data-ver="' + c.id + '"><div class="rg-txt"><h4>' + esc(c.name) + '</h4>' +
         '<div class="rol">' + chipEl(c.el) + '' + esc(c.el) + ' · ' + esc(c.rol) + '</div>' +
@@ -243,9 +238,8 @@
   $('b-tuto').onclick = () => { EJ.online = false; tutoEmpezar(); };
   $('b-continuar-on').onclick = () => { const so = store.get(KEY_ON); if (so) volverSala(so); };
   function elegirNivel() {
-    let ult = store.get('jdm-ia-nivel') || 'normal'; if (S.duelo && ult === 'maestra') ult = 'dificil'; // la Maestra no ha aprendido el Duelo
     const PN = { facil: 'naturaleza', normal: 'acuatico', dificil: 'astral', maestra: 'termico' };
-    const op = (k, t, d) => '<button data-pal="' + PN[k] + '" class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><span class="cr-txt"><b>' + t + '</b><small>' + d + '</small></span><i class="cr-heroe" aria-hidden="true">' + ARTE.heroe({ facil: 'pitsen', normal: 'vetal', dificil: 'sukra', maestra: 'onibi' }[k], true) + '</i></button>';
+    const op = (k, t, d) => '<button data-pal="' + PN[k] + '" class="nivel-ia" data-nivel="' + k + '"><span class="cr-txt"><b>' + t + '</b><small>' + d + '</small></span><i class="cr-heroe" aria-hidden="true">' + ARTE.heroe({ facil: 'pitsen', normal: 'vetal', dificil: 'sukra', maestra: 'onibi' }[k], true) + '</i></button>';
     dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : S.rapido ? '<p>Elige la dificultad. Después eliges un equipo preparado o haces el tuyo.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div><label class="chk"><input type="checkbox" id="ia-azar"> Empezar ya con un equipo preparado</label>' : '<p>Elige la dificultad. Después formas tu ejército.</p><div class="niveles-ia">' +
       op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div>' +
       '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
@@ -2048,7 +2042,7 @@
       if (m.pw) tags.push((m.hits > 1 ? m.pw + '×' + m.hits : m.pw) + ' PT');
       if (m.el === 'T') tags.push('de tipo'); else if (m.el === 'C') tags.push('común');
       if (m.prio) tags.push('prioridad'); if (m.acc < 6) tags.push(m.acc + '/6');
-      return '<li><b>' + esc(m.name) + '</b>' + (tags.length ? ' (' + esc(tags.join(', ')) + ')' : '') + (m.txt ? ': ' + esc(m.txt) : '') + '</li>';
+      return '<li' + clAtq(m) + '><b>' + esc(m.name) + '</b>' + (tags.length ? ' (' + esc(tags.join(', ')) + ')' : '') + (m.txt ? ': ' + esc(m.txt) : '') + '</li>';
     }).join('') + '</ul>';
   }
 
@@ -2382,6 +2376,8 @@
   }
 
   // habilidad y ataques en texto legible bajo la carta (estudio de UX, 25-dic); con Ocultismo, los de la carta que se ve
+  // los ataques comunes van siempre en gris; los del tipo de la criatura, en su color (Felix, 1-ene)
+  function clAtq(m) { return m.el === 'C' ? ' class="comun"' : ''; }
   let infoCbAbierta = null;
   function infoCb(i, real, sh) {
     const card = D.BYID[sh.card];
@@ -2404,7 +2400,7 @@
         if (m.pw) d.push(tipo(m));
         if (m.prio) d.push('prioridad');
         if (m.uses) d.push(m.uses === 1 ? '1 uso' : m.uses + ' usos');
-        return '<li><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
+        return '<li' + clAtq(m) + '><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
       }).join('') + '</ul>';
     }
     return h + '</details>';
@@ -2674,7 +2670,7 @@
       const aviso = ok ? sinEfecto(who, mi) : null;
       const tg = (s.optInfo(who, opt, s.st).tags || []).filter((t) => /PT|uso|dado|par |×2/.test(t));
       const pr = ok && !aviso ? textoPrecision(who, m) : '';
-      h += '<button class="atq' + (ok ? '' : ' no') + (aviso ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
+      h += '<button class="atq' + (m.el === 'C' ? ' comun' : '') + (ok ? '' : ' no') + (aviso ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
         '<span class="atq-nom"><span class="atq-t">' + esc(m.name) + '</span>' + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : '') + '</span>' +
         (!ok ? '<span class="atq-ef tenue">' + esc(motivoNo(who, mi, q.mode === 'fprio' ? Object.assign({}, q, { mode: 'free' }) : q)) + '</span>' : aviso ? '<span class="atq-ef">' + esc(aviso) + '</span>' : !tg.some((t) => /PT/.test(t)) && m.txt ? '<span class="atq-ef tenue">' + esc(m.txt) + '</span>' : '') + pr +
         '</button>';
