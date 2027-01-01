@@ -540,6 +540,7 @@
   pat(R('Empieza ' + N + '\\.'), (m, a) => J(a) + ' goes first.');
   pat(R('Empieza'), 'First to play:');
   pat(R(N + ': la pieza (\\d+) ataca a la pieza (\\d+) del rival\\.'), (m, a, x, y) => J(a) + ': piece ' + x + " attacks the rival's piece " + y + '.');
+  pat(R(N + ': la pieza (\\d+) ataca a la pieza (\\d+) del rival\\. (.+)'), (m, a, x, y, r) => J(a) + ': piece ' + x + " attacks the rival's piece " + y + '. ' + r.split(/ (?=Cae la pieza|Ha caído)/).map(I.sub).join(' '));
   pat(R(N + ' mueve la pieza (\\d+) por un portal\\.'), (m, a, n) => J(a) + ' moves piece ' + n + ' through a portal.');
   pat(R(N + ' mueve la pieza (\\d+)\\.'), (m, a, n) => J(a) + ' moves piece ' + n + '.');
   pat(R(N + ' termina su turno sin mover otra pieza\\.'), (m, a) => J(a) + ' ends the turn without moving another piece.');
@@ -761,6 +762,7 @@
     'Toca dos piezas para intercambiar sus cartas. Mantén pulsada una carta para verla en grande.': 'Tap two pieces to swap their cards. Hold a card to see it large.' });
   pat(/^♛ Tu líder va en la pieza (\d+)$/, '♛ Your leader is on piece $1');
   // modo rápido con tablero (1-ene-2027)
+  ex({ "Pega primero y elige los combates: Yaksha, Erebion y Sunna golpean antes que casi todos, y Keto y Onibi aguantan si la pelea se alarga.": "Strikes first and picks its fights: Yaksha, Erebion and Sunna hit before almost everyone, and Keto and Onibi hold on if the fight drags out.", "Ocupa el centro y deja que vengan: Chaak, Seki, Exaeld y Zuyin desgastan al rival, e Ifrit y Nummo rematan.": "Takes the centre and lets them come: Chaak, Seki, Exaeld and Zuyin wear the rival down, and Ifrit and Nummo finish the job.", "Estropea el plan del rival: Atar esconde su carta, Cambiaformas lo copia, Mavka lo inmoviliza y Hyades anula su habilidad; Danica y Tydrion rematan.": "Ruins the rival’s plan: Atar hides its card, Cambiaformas copies the rival, Mavka immobilises them and Hyades cancels their ability; Danica and Tydrion finish the job." });
   ex({ 'Rápido': 'Quick', 'rápido': 'quick', 'Modo rápido': 'Quick mode', 'Equipos preparados': 'Ready-made teams', 'Asalto': 'Assault', 'Muro': 'Wall', 'Trampa': 'Trap', 'Sus 8 criaturas': 'Their 8 creatures',
     'Más corta: 8 criaturas por jugador y un tablero más pequeño. Gana quien derrota al líder rival o aguanta 5 turnos en el centro con el suyo.': 'Shorter: 8 creatures each and a smaller board. Win by defeating the rival leader or by holding the centre with yours for 5 turns.',
     'Elige la dificultad. Después eliges un equipo preparado, lo cambias o haces el tuyo. La máquina usa uno de los preparados.': 'Choose the difficulty. Then pick a ready-made team, change it or build your own. The computer uses one of the ready-made teams.',

@@ -305,7 +305,7 @@
     // en el modo rápido el rival conoce tus 8 criaturas: la carta falsa de Ocultismo sale de tu propio equipo
     const otra = (no) => { const l = D.CHARS.filter((c) => c.id !== no && (!EJ.rapido || no === 'sukra' || p.army.filter(Boolean).length < 2 || p.army.includes(c.id))); return l[Math.floor(Math.random() * l.length)].id; };
     p.army.forEach((c, k) => {
-      if ((c === 'sango' || c === 'atar') && !p.ocult[k + 1]) p.ocult[k + 1] = otra(c);
+      if ((c === 'sango' || c === 'atar') && (!p.ocult[k + 1] || (EJ.rapido && !p.army.includes(p.ocult[k + 1])))) p.ocult[k + 1] = otra(c);
     });
     Object.keys(p.ocult).forEach((n) => { const c = p.army[n - 1]; if (c !== 'sango' && c !== 'atar') delete p.ocult[n]; });
     if (p.army.includes('sukra') && !p.sukraX) p.sukraX = otra('sukra');
@@ -319,7 +319,7 @@
   function renderEj() {
     const p = EJ.players[EJ.i], NT = NP();
     $('ej-prep').hidden = !EJ.rapido;
-    if (EJ.rapido) $('ej-prep').innerHTML = '<span>Equipos preparados</span>' + J.PREPARADOS.map((e) => '<button data-prep="' + e.id + '" class="' + (e.army.every((id) => p.army.includes(id)) ? 'activo' : '') + '">' + esc(e.nombre) + '</button>').join('');
+    if (EJ.rapido) $('ej-prep').innerHTML = '<span>Equipos preparados</span>' + J.PREPARADOS.map((e) => '<button data-prep="' + e.id + '" class="' + (e.army.every((id) => p.army.includes(id)) ? 'activo' : '') + '">' + esc(e.nombre) + '</button>').join('') + J.PREPARADOS.filter((e) => e.army.every((id) => p.army.includes(id))).map((e) => '<p>' + esc(e.estrategia) + '</p>').join('');
     $('ej-max').textContent = NT; $('ej-tira').classList.toggle('ocho', NT === 8);
     $('ej-ayuda').textContent = EJ.rapido ? 'Usa un equipo preparado, cámbialo o haz el tuyo con 8 criaturas. Pulsa la corona para elegir a tu líder. El rival verá qué criaturas llevas, pero no en qué pieza va cada una ni quién es tu líder.' : 'Toca una carta para añadirla y mantenla pulsada para verla en grande. Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.';
     $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : EJ.ia === 'maestra' ? 'maestra' : 'normal') + ')' : 'Ejército de ' + p.name;
@@ -369,7 +369,7 @@
     p.army.forEach((id, k) => {
       if (id === 'sango' || id === 'atar') {
         extra += '<label>Ocultismo de la pieza ' + (k + 1) + ' (' + D.BYID[id].name + '): carta que mostrará<select data-ocult="' + (k + 1) + '">' +
-          D.CHARS.filter((c) => c.id !== id).map((c) => '<option value="' + c.id + '"' + (p.ocult[k + 1] === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
+          D.CHARS.filter((c) => c.id !== id && (!EJ.rapido || p.army.includes(c.id))).map((c) => '<option value="' + c.id + '"' + (p.ocult[k + 1] === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
       }
     });
     if (p.army.includes('sukra')) {

@@ -13,10 +13,14 @@
   // zona al descubierto; el líder gana con 5 turnos seguidos en el centro
   const reglasRapido = () => ({ movs: 2, rapido: true, centro: 5, zona: null, portales: false, balizas: false, tiempo: 120 });
   // equipos preparados del modo rápido: se pueden usar tal cual, cambiar o no usar
+  // hechos por la Maestra (1-ene); el líder es solo el recomendado
   const PREPARADOS = [
-    { id: 'asalto', nombre: 'Asalto', army: ['orbak', 'danica', 'lampades', 'nummo', 'nusku', 'pitsen', 'tydrion', 'ekim'] },
-    { id: 'muro', nombre: 'Muro', army: ['ghular', 'inti', 'zuyin', 'astrion', 'onibi', 'ovda', 'keto', 'hesper'] },
-    { id: 'trampa', nombre: 'Trampa', army: ['vetal', 'vayrion', 'hyades', 'mahuika', 'seki', 'polevic', 'yara', 'nixie'] },
+    { id: 'asalto', nombre: 'Asalto', lider: 'erebion', army: ['yaksha', 'keto', 'erebion', 'nusku', 'kuragis', 'sunna', 'onibi', 'hesper'],
+      estrategia: 'Pega primero y elige los combates: Yaksha, Erebion y Sunna golpean antes que casi todos, y Keto y Onibi aguantan si la pelea se alarga.' },
+    { id: 'muro', nombre: 'Muro', lider: 'lampades', army: ['lampades', 'nummo', 'seki', 'exaeld', 'chaak', 'zuyin', 'ifrit', 'yara'],
+      estrategia: 'Ocupa el centro y deja que vengan: Chaak, Seki, Exaeld y Zuyin desgastan al rival, e Ifrit y Nummo rematan.' },
+    { id: 'trampa', nombre: 'Trampa', lider: 'danica', army: ['atar', 'cambiaformas', 'mavka', 'danica', 'orochi', 'mahuika', 'tydrion', 'hyades'],
+      estrategia: 'Estropea el plan del rival: Atar esconde su carta, Cambiaformas lo copia, Mavka lo inmoviliza y Hyades anula su habilidad; Danica y Tydrion rematan.' },
   ];
   const rnd = (n, rng) => Math.floor((rng || Math.random)() * n);
   // generador pseudoaleatorio con semilla (mulberry32): en una partida online los dos dispositivos sacan las mismas tiradas

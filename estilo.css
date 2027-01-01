@@ -1184,6 +1184,8 @@ body:has(#duelo:not([hidden])) .b-sonido,body:has(#duelo:not([hidden])) #b-modo{
 .ej-prep{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
 .ej-prep[hidden]{display:none}
 .ej-prep span{font-weight:700;font-size:14px;margin-right:2px}
+@media (max-width:480px){.ej-prep span{flex-basis:100%}.ej-prep button{flex:1}}
+.ej-prep p{flex-basis:100%;margin:2px 0 0;font-size:14px;line-height:1.4}
 .ej-prep button{padding:6px 12px;border-radius:999px}
 .ej-prep button.activo{background:var(--acento);color:var(--sobre-acento,#111)}
 .ej-tira.ocho,body.ui-nueva .ej-tira.ocho{grid-template-columns:repeat(8,minmax(0,1fr))}
