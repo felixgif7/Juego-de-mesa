@@ -57,13 +57,14 @@
     if (id === 'inicio') pintarHero();
     if (id !== 'partida' && typeof tutoFin === 'function' && tuto.activo) tutoFin();
   }
-  // portada: cinco tajos con ilustraciones de cartas reales, una por elemento
+  // portada: una criatura distinta cada vez, recortada de su carta; la web toma los colores de su elemento
   function pintarHero() {
-    const caja = $('hero-cartas'); if (!caja) return;
-    const porEl = {}; D.CHARS.forEach((c) => { (porEl[c.el] = porEl[c.el] || []).push(c.id); });
-    const els = Object.keys(porEl).sort(() => Math.random() - 0.5).slice(0, 5);
-    const ids = els.map((e) => porEl[e][Math.floor(Math.random() * porEl[e].length)]);
-    caja.innerHTML = '<div class="tajos">' + ids.map((id, k) => '<i style="--d:' + (k * 70) + 'ms"><img src="img/tajos/' + id + '.webp" alt="" draggable="false"></i>').join('') + '</div>';
+    const caja = $('hero-cartas'); if (!caja || !window.ARTE) return;
+    const ids = Object.keys(ARTE.HEROES).filter((id) => id !== pintarHero.ult), id = ids[Math.floor(Math.random() * ids.length)], c = D.BYID[id]; if (!c) return;
+    pintarHero.ult = id; caja.style.setProperty('--hr', ARTE.HEROES[id][0] / ARTE.HEROES[id][1]);
+    caja.innerHTML = '<button class="hero-pieza" data-ver="' + id + '" aria-label="' + esc(c.name) + '">' + ARTE.heroe(id) + '</button><button class="hero-nombre" data-ver="' + id + '" title="Ver la carta"><span>' + esc(c.name) + '</span></button>';
+    caja.onclick = (e) => { const b = e.target.closest('[data-ver]'); if (b) verCarta(b.dataset.ver); };
+    if (window.PUNK) PUNK.heroe(ARTE.PAL[c.el]);
   }
   function aplicarTema() {
     document.body.dataset.tema = S.tema;
@@ -73,7 +74,7 @@
 
   // ------------------------------------------------------------------ diálogo genérico y pase de dispositivo
   function dialogo(titulo, cuerpoHtml, botones, onRender) {
-    $('dialogo').classList.remove('es-victoria');
+    $('dialogo').classList.remove('es-victoria', 'es-carta'); delete $('dialogo').dataset.pal;
     $('dl-titulo').textContent = titulo;
     $('dl-cuerpo').innerHTML = cuerpoHtml; $('dl-cuerpo').onclick = null;
     const bb = $('dl-botones'); bb.innerHTML = '';
@@ -85,10 +86,13 @@
     $('dialogo').hidden = false;
     if (onRender) onRender($('dl-cuerpo'));
   }
+  // HP y SPD dentro de una explosión, como en las cartas
+  const hpspd = (c) => '<div class="stats">' + (c.hp == null ? '<span class="pum largo">Copia al rival</span>' : '<span class="pum">HP ' + c.hp + '</span><span class="pum">SPD ' + c.spd + '</span>') + '</div>';
   function verCarta(id) {
     snd('carta');
     const c = D.BYID[id];
     dialogo(c.name, '<img class="carta-grande" src="' + imgG(id) + '" alt="Carta de ' + esc(c.name) + '"><p class="nota lupa-pista">Pasa el ratón o desliza el dedo por la carta para leer la letra pequeña.</p>', [{ t: 'Cerrar', primario: true }]);
+    $('dialogo').classList.add('es-carta'); if (window.ARTE) { $('dialogo').dataset.pal = ARTE.PAL[c.el]; if (window.BOC) BOC.todo(); }
   }
   function pase(titulo, texto, sub, fn, jugador) {
     $('pa-titulo').textContent = titulo; $('pa-texto').textContent = texto || ''; $('pa-sub').textContent = sub || 'Cambio de turno';
@@ -109,7 +113,7 @@
   // aviso breve de a quién le toca
   function bannerTurno(texto, jugador) {
     const b = $('banner-turno');
-    b.innerHTML = '<span class="bola" style="background:' + colorJ(jugador) + '"></span>' + esc(texto);
+    b.innerHTML = '<span class="bola" style="background:' + colorJ(jugador) + '"></span><span>' + esc(texto) + '</span>';
     snd('turno');
     b.hidden = false; b.classList.remove('sale'); void b.offsetWidth; b.classList.add('sale');
     clearTimeout(bannerTurno.t); bannerTurno.t = setTimeout(() => { b.hidden = true; }, 1900);
@@ -133,6 +137,7 @@
   const CREAR = { quien: null };
   const QUIEN = { ia: 'Contra la máquina', dos: 'Dos jugadores', online: 'Jugar online' };
   function pasoCrear(quien) {
+    document.querySelectorAll('.cr-heroe img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }); // los personajes del paso siguiente ya están listos
     CREAR.quien = quien;
     $('cr-quien').hidden = !!quien; $('cr-modos').hidden = !quien;
     $('cr-titulo').textContent = quien ? QUIEN[quien] : 'Crear partida';
@@ -198,9 +203,9 @@
     // las condiciones del modo con balizas solo se marcan como activas si es el modo elegido
     const conB = game && !$('partida').hidden ? !!(game.balizas && game.balizas().length) : !!S.balizas;
     $('reglas').classList.toggle('sin-balizas', !conB);
-    $('reglas').querySelectorAll('[data-el]').forEach((e) => { e.className = 'rg-el'; e.style.setProperty('--ec', elColor(e.dataset.el)); });
+    $('reglas').querySelectorAll('[data-el]').forEach((e) => { e.className = 'rg-el'; e.style.setProperty('--ec', elColor(e.dataset.el)); e.style.backgroundImage = 'url(' + elImg(e.dataset.el) + ')'; });
     if (RG.tab !== 'cartas') return;
-    $('rg-filtros').innerHTML = ['Todos'].concat(D.ELEMS).map((f) => '<button data-rf="' + esc(f) + '" class="' + (RG.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : '<span class="el-chip" style="background:' + elColor(f) + '"></span>') + esc(f) + '</button>').join('');
+    $('rg-filtros').innerHTML = ['Todos'].concat(D.ELEMS).map((f) => '<button data-rf="' + esc(f) + '" aria-label="' + esc(f) + '" title="' + esc(f) + '" class="' + (RG.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : chipEl(f)) + '<span>' + esc(f) + '</span></button>').join('');
     $('rg-lista').innerHTML = D.CHARS.filter((c) => RG.filtro === 'Todos' || c.el === RG.filtro).map((c) => {
       const tipo = (m) => m.el === 'T' ? c.el : m.el === 'C' ? 'Común' : 'sin tipo';
       const movs = (c.moves || []).map((m) => {
@@ -214,8 +219,8 @@
         return '<li><b>' + esc(m.name) + '</b> <span>' + esc(d.join(' · ')) + '</span>' + (m.txt ? '<small>' + esc(m.txt) + '</small>' : '') + '</li>';
       }).join('');
       return '<article class="rg-carta"><img src="' + img(c.id, true) + '" alt="Carta de ' + esc(c.name) + '" loading="lazy" data-ver="' + c.id + '"><div class="rg-txt"><h4>' + esc(c.name) + '</h4>' +
-        '<div class="rol"><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.el) + ' · ' + esc(c.rol) + '</div>' +
-        '<div class="stats">' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + '</div>' +
+        '<div class="rol">' + chipEl(c.el) + '' + esc(c.el) + ' · ' + esc(c.rol) + '</div>' +
+        hpspd(c) +
         (c.abTxt ? '<p class="cb-hab"><b>Habilidad:</b> ' + esc(c.abTxt) + '</p>' : '') + (movs ? '<ul class="cb-movs">' + movs + '</ul>' : '') + '</div></article>';
     }).join('');
   }
@@ -233,8 +238,8 @@
   $('b-continuar-on').onclick = () => { const so = store.get(KEY_ON); if (so) volverSala(so); };
   function elegirNivel() {
     let ult = store.get('jdm-ia-nivel') || 'normal'; if (S.duelo && ult === 'maestra') ult = 'dificil'; // la Maestra no ha aprendido el Duelo
-    const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><b>' + t + '</b><small>' + d + '</small></button>';
-    dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : S.rapido ? '<p>Elige la dificultad. Después eliges un equipo preparado, lo cambias o haces el tuyo. La máquina usa uno de los preparados.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div><label class="chk"><input type="checkbox" id="ia-azar"> Empezar ya con un equipo preparado</label>' : '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.</p><div class="niveles-ia">' +
+    const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><span class="cr-txt"><b>' + t + '</b><small>' + d + '</small></span><i class="cr-heroe" aria-hidden="true">' + ARTE.heroe({ facil: 'seki', normal: 'vetal', dificil: 'lilith', maestra: 'inti' }[k], true) + '</i></button>';
+    dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : S.rapido ? '<p>Elige la dificultad. Después eliges un equipo preparado o haces el tuyo.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div><label class="chk"><input type="checkbox" id="ia-azar"> Empezar ya con un equipo preparado</label>' : '<p>Elige la dificultad. Después formas tu ejército.</p><div class="niveles-ia">' +
       op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div>' +
       '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
       el.querySelector('.niveles-ia').onclick = (e) => {
@@ -325,9 +330,8 @@
     if (EJ.rapido) $('ej-prep').innerHTML = '<span>Equipos preparados</span>' + J.PREPARADOS.map((e) => '<button data-prep="' + e.id + '" class="' + (e.army.every((id) => p.army.includes(id)) ? 'activo' : '') + '">' + esc(e.nombre) + '</button>').join('') + J.PREPARADOS.filter((e) => e.army.every((id) => p.army.includes(id))).map((e) => '<p>' + esc(e.estrategia) + '</p>').join('');
     $('ej-max').textContent = NT; $('ej-tira').classList.toggle('ocho', NT === 8);
     $('ej-ayuda').textContent = EJ.rapido ? 'Usa un equipo preparado, cámbialo o haz el tuyo con 8 criaturas. Pulsa la corona para elegir a tu líder. El rival verá qué criaturas llevas, pero no en qué pieza va cada una ni quién es tu líder.' : 'Toca una carta para añadirla y mantenla pulsada para verla en grande. Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.';
-    $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : EJ.ia === 'maestra' ? 'maestra' : 'normal') + ')' : 'Ejército de ' + p.name;
-    $('ej-titulo').dataset.corto = window.I18N && window.I18N.lang === 'en' ? 'Your army' : 'Tu ejército'; $('ej-titulo').classList.toggle('con-corto', !!EJ.ia && !EJ.online);
-    $('ej-titulo').style.color = '';
+    const titEj = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : EJ.ia === 'maestra' ? 'maestra' : 'normal') + ')' : 'Ejército de ' + p.name;
+    $('ej-titulo').textContent = EJ.online || EJ.ia ? 'Tu ejército' : p.name; $('ej-titulo').setAttribute('aria-label', titEj);
     $('ej-nombre').value = p.name;
     const filtros = ['Todos'].concat(D.ELEMS);
     $('ej-filtros').innerHTML = filtros.map((f) => '<button data-f="' + esc(f) + '" class="' + (EJ.filtro === f ? 'activo' : '') + '" aria-label="' + esc(f) + '" title="' + esc(f) + '">' + (f === 'Todos' ? '' : chipEl(f)) + '<span>' + esc(f) + '</span></button>').join('');
@@ -347,7 +351,7 @@
     function cartaEj(c) {
       const k = p.army.indexOf(c.id);
       return '<div class="carta-mini' + (k >= 0 ? ' elegida' : '') + '" data-id="' + c.id + '" data-num="' + (k + 1) + '" role="button" tabindex="0" aria-pressed="' + (k >= 0) + '">' +
-        '<img src="' + img(c.id, true) + '" alt="" loading="lazy"><div class="pie"><b>' + esc(c.name) + '</b><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.rol) +
+        '<img src="' + img(c.id, true) + '" alt="" loading="lazy"><div class="pie"><b>' + esc(c.name) + '</b>' + chipEl(c.el) + '' + esc(c.rol) +
         '<br>' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + (c.abTxt ? '<small class="hab-linea" title="' + esc(c.abTxt) + '">' + esc(c.abTxt) + '</small>' : '') + '</div><button class="lupa" data-ver="' + c.id + '" aria-label="Ver la carta">+</button></div>';
     }
     const n = p.army.filter(Boolean).length; $('ej-cartas').classList.toggle('completo', n === p.army.length);
@@ -362,11 +366,11 @@
         '<div class="em-fila"><span>De media</span><span>HP <b>' + media('hp') + '</b></span><span>SPD <b>' + media('spd') + '</b></span></div>';
       $('ej-medidor').hidden = false;
     } else $('ej-medidor').hidden = true;
-    $('ej-cuenta').textContent = n;
+    $('ej-cuenta').textContent = n; $('ej-cuenta').closest('.ej-cab').classList.toggle('lista', n === NT && !!p.leaderNum);
     $('ej-huecos').innerHTML = p.army.map((id, k) => {
       const c = id ? D.BYID[id] : null;
       return '<li class="hueco' + (EJ.sel === k ? ' sel' : '') + '" data-k="' + k + '"><span class="n">' + (k + 1) + '</span>' +
-        (c ? '<img src="' + img(id, true) + '" alt=""><span>' + esc(c.name) + '<br><small class="nota">' + esc(c.rol) + '</small></span>' : '<span></span><span class="vacío">vacío</span>') +
+        (c ? ARTE.cara(id, 1, 1.15) + '<span>' + esc(c.name) + '<br><small class="nota">' + esc(c.rol) + '</small></span>' : '<span></span><span class="vacío">vacío</span>') +
         '<button class="lider' + (p.leaderNum === k + 1 ? ' si' : '') + '" data-lider="' + k + '" aria-label="Elegir líder" title="Líder">♛</button>' +
         '<button data-quitar="' + k + '" aria-label="Quitar"' + (c ? '' : ' disabled') + '>×</button></li>';
     }).join('');
@@ -393,7 +397,7 @@
     $('ej-tira').classList.toggle('pide-lider', n === NT && !listo);
     $('ej-volver').hidden = !!EJ.online;
     // tira fija del móvil: las 16 miniaturas y la corona del líder
-    $('ej-tira').innerHTML = p.army.map((id, k) => '<button class="et' + (id ? '' : ' vacio') + (p.leaderNum === k + 1 ? ' lider' : '') + '" data-et="' + k + '" title="' + esc('Pieza ' + (k + 1) + (id ? ': ' + D.BYID[id].name : '')) + '">' + (id ? '<img src="' + img(id, true) + '" alt="">' : '') + '<span>' + (k + 1) + '</span></button>').join('');
+    $('ej-tira').innerHTML = p.army.map((id, k) => '<button class="et' + (id ? '' : ' vacio') + (p.leaderNum === k + 1 ? ' lider' : '') + '" data-et="' + k + '" title="' + esc('Pieza ' + (k + 1) + (id ? ': ' + D.BYID[id].name : '')) + '">' + (id ? ARTE.cara(id, 1, 1.15) : '') + '<span>' + (k + 1) + '</span></button>').join('');
     const tira = $('ej-tira'), ult = tira.children[Math.min(NT, p.army.reduce((m, id, k) => id ? k + 1 : m, 0) + 1) - 1];
     if (ult && tira.scrollWidth > tira.clientWidth + 1) tira.scrollLeft = ult.offsetLeft + ult.offsetWidth - tira.clientWidth + 4;
   }
@@ -408,7 +412,7 @@
     Object.assign(p, { army: q.army.slice(), leaderNum: q.lider ? q.army.indexOf(q.lider) + 1 : null, ocult: {}, sukraX: null });
     EJ.sel = null; snd('sel'); renderEj(); toast('Equipo «' + q.nombre + '» listo para usar o cambiar');
   };
-  $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; renderEj(); } };
+  $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; if (window.PUNK) PUNK.filtro(EJ.filtro); renderEj(); } };
   $('ej-orden').onclick = (e) => { const b = e.target.closest('[data-o]'); if (b && b.dataset.o !== S.ordenEj) { S.ordenEj = b.dataset.o; guardarAjustes(); renderEj(); } };
   function toggleCarta(id) {
     const p = EJ.players[EJ.i];
@@ -463,7 +467,7 @@
     if (e.target.dataset.ocult) p.ocult[e.target.dataset.ocult] = e.target.value;
     if (e.target.dataset.sukra) p.sukraX = e.target.value;
   };
-  $('ej-nombre').oninput = (e) => { EJ.players[EJ.i].name = e.target.value.trim() || (EJ.ia ? 'Jugador' : 'Jugador ' + (EJ.i + 1)); if (!EJ.ia) $('ej-titulo').textContent = 'Ejército de ' + EJ.players[EJ.i].name; };
+  $('ej-nombre').oninput = (e) => { EJ.players[EJ.i].name = e.target.value.trim() || (EJ.ia ? 'Jugador' : 'Jugador ' + (EJ.i + 1)); if (!EJ.ia && !EJ.online) $('ej-titulo').textContent = EJ.players[EJ.i].name; };
   $('ej-azar').onclick = () => { const p = EJ.players[EJ.i]; const n = ejercitoAzar(p.name); Object.assign(p, n); renderEj(); };
   $('ej-vaciar').onclick = () => { const p = EJ.players[EJ.i]; Object.assign(p, nuevoJugador(p.name)); renderEj(); };
   // Felix (24-dic): tras elegir las cartas y el líder, se colocan sobre las piezas en la misma pantalla de la partida
@@ -502,7 +506,7 @@
   function renderColocar() {
     const p = EJ.players[EJ.i];
     sel = CO.sel && CO.sel.tipo === 'pieza' ? piezaCo(CO.sel.k).id : null;
-    $('co-titulo').textContent = CO.titulo;
+    $('co-titulo').textContent = EJ.ia || EJ.online ? 'Coloca tu ejército' : CO.titulo;
     // las cartas sin pieza (la mano) van delante; las colocadas solo se atenúan cuando queda alguna por colocar
     const faltan = p.army.some((id) => !CO.asig.includes(id)), dx = $('co-cartas').scrollLeft;
     $('co-cartas').classList.toggle('faltan', faltan);
@@ -689,7 +693,7 @@
   const N_EJS = 5, claveEjs = () => (EJ.rapido ? 'jdm-ejercitos-8' : 'jdm-ejercitos');
   const ejsGuardados = () => { const l = store.get(claveEjs()); return Array.from({ length: N_EJS }, (_, k) => (l && l[k]) || null); };
   function miniEjercito(e) {
-    return '<div class="ejg-minis">' + e.army.map((id, k) => '<span class="ejg-m' + (e.leaderNum === k + 1 ? ' lider' : '') + '" title="' + esc((k + 1) + '. ' + D.BYID[id].name + (e.leaderNum === k + 1 ? ' (líder)' : '')) + '"><img src="' + img(id, true) + '" alt="" loading="lazy"></span>').join('') + '</div>';
+    return '<div class="ejg-minis">' + e.army.map((id, k) => '<span class="ejg-m' + (e.leaderNum === k + 1 ? ' lider' : '') + '" title="' + esc((k + 1) + '. ' + D.BYID[id].name + (e.leaderNum === k + 1 ? ' (líder)' : '')) + '">' + ARTE.cara(id, 0.8, 1.15) + '</span>').join('') + '</div>';
   }
   function abrirGuardados() {
     const p = EJ.players[EJ.i], l = ejsGuardados();
@@ -728,7 +732,7 @@
   $('ej-opc').onclick = () => { const a = $('ej-barra').classList.toggle('abierta'); $('ej-opc').setAttribute('aria-expanded', String(a)); };
   // aviso breve en la parte de abajo
   function toast(t) {
-    let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
+    let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast boc-pum'; document.body.appendChild(el); }
     el.textContent = t; el.classList.remove('sale'); void el.offsetWidth; el.classList.add('sale');
   }
 
@@ -737,7 +741,7 @@
   // (nunca por número de pieza, que es secreto)
   function htmlEquipo(nombre, army, k) {
     return '<div class="eq-vista"><div class="eq-nom"><span class="bola" style="background:' + colorJ(k) + '"></span><span>' + esc(nombre) + '</span></div><div class="eq-cartas">' +
-      D.CHARS.filter((c) => army.includes(c.id)).map((c) => '<button data-ver="' + c.id + '" title="' + esc(c.name) + '"><img src="' + img(c.id, true) + '" alt="' + esc(c.name) + '"></button>').join('') + '</div></div>';
+      D.CHARS.filter((c) => army.includes(c.id)).map((c) => '<button data-ver="' + c.id + '" title="' + esc(c.name) + '" aria-label="' + esc(c.name) + '">' + ARTE.cara(c.id, 0.8, 1.2) + '</button>').join('') + '</div></div>';
   }
   $('so-equipos').onclick = (e) => { const v = e.target.closest('[data-ver]'); if (v) verCarta(v.dataset.ver); };
   function irSorteo(alEmpezar) {
@@ -890,14 +894,14 @@
     $('tablero').innerHTML = h;
     $('tablero').style.display = usa3d() ? 'none' : '';
     $('tablero3d').hidden = !usa3d();
-    $('p-centrar').hidden = !usa3d(); $('p-zoom').hidden = usa3d(); if (!usa3d()) aplicarZoom();
+    $('p-centrar').hidden = !(usa3d() && b3d && b3d.tocada && b3d.tocada()); $('p-zoom').hidden = usa3d(); if (!usa3d()) aplicarZoom();
     $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
     $('p-vista').hidden = !HAY3D;
     if (usa3d()) {
       // si el móvil quitó el contexto 3D, se rehace el tablero en lugar de dejar la pantalla vacía
       if (b3d && b3d.perdido && b3d.perdido()) { b3d.destruir(); b3d = null; }
       if (!b3d) b3d = window.TABLERO3D.crear($('tablero3d'), { colores: PIEZAS[S.piezas], onClick: (cell, pid, e) => { pistaPieza(null); if (nueva() && e && e.pointerType !== 'mouse' && game && !CO.activo) { const c = cercanoPant(e.clientX, e.clientY); if (c) { cell = c.cell; pid = c.pid; } } clickTablero(cell, pid); }, onHover: (pid, x, y) => pistaPieza(pid, x, y),
-        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok), elev: S.camElev, cerca: S.camCerca !== false, onElev: (v) => { S.camElev = Math.round(v * 100) / 100; guardarAjustes(); pintarCamAjuste(); }, onPerdido: () => setTimeout(() => { if (b3d && b3d.perdido() && !$('partida').hidden) dibujarTablero(); }, 1500) });
+        onDragStart: (pid, e) => empezarArrastre(pid, e), piezaCerca: (x, y, e) => (nueva() && e.pointerType !== 'mouse' ? piezaCercaPant(x, y) : null), onDrag: (x, y, e) => moverArrastre(x, y, e), onDrop: (x, y, ok) => soltarArrastre(ok), elev: S.camElev, cerca: S.camCerca !== false, onCamara: (v) => { if (usa3d()) $('p-centrar').hidden = !v; }, onElev: (v) => { S.camElev = Math.round(v * 100) / 100; guardarAjustes(); pintarCamAjuste(); }, onPerdido: () => setTimeout(() => { if (b3d && b3d.perdido() && !$('partida').hidden) dibujarTablero(); }, 1500) });
       b3d.setTema(th); b3d.seguir();
       vistaCam = null;
     } else if (b3d) b3d.parar();
@@ -1545,7 +1549,7 @@
       else if (v.leader === false && !mio) lider = '<span class="pp-dim">No es el líder</span>';
       else if (!mio) lider = '<span class="pp-dim">¿Líder? No lo sabes</span>';
       const fuente = !mio && v.how ? '<span class="pp-dim">Lo sabes por ' + esc(v.how) + '</span>' : (!mio && v.card ? '<span class="pp-dim">Vista en combate</span>' : '');
-      el.innerHTML = (c ? '<img src="' + img(c.id, true) + '" alt="">' : '<div class="pp-dorso">?</div>') +
+      el.innerHTML = (c ? ARTE.cara(c.id, 0.8, 1.2) : '<div class="pp-dorso">?</div>') +
         '<div class="pp-txt"><small><span class="bola" style="background:' + colorJ(p.owner) + '"></span>Pieza ' + p.num + ' · ' + esc(game.name(p.owner)) + '</small>' +
         '<b>' + (c ? esc(c.name) + (v.fake ? ' <span class="pp-dim">(puede ser falsa)</span>' : '') : 'Carta desconocida') + '</b>' +
         (c ? '<span>' + esc(c.el) + ' · ' + esc(c.rol) + (c.hp != null ? ' · HP ' + c.hp + ' · SPD ' + c.spd : '') + '</span>' : '') +
@@ -1787,10 +1791,11 @@
         const c = sp.owner === viewer() || S.todo || game.s.over ? D.BYID[sp.card] : null;
         mini.classList.toggle('con-carta', !!c);
         mini.innerHTML = c
-          ? '<span class="sm-arte"><img src="img/tajos/' + c.id + '.webp" alt=""></span><span class="sm-txt"><b>' + sp.num + ' · ' + esc(c.name) + '</b><span>' + esc(c.rol) + '</span><span class="sm-num">' + (c.hp != null ? 'HP ' + c.hp + ' · SPD ' + c.spd : 'Copia al rival') + '</span></span>' + chipEl(c.el) + '<span class="sm-ver" aria-hidden="true">▴</span>'
+          ? '<span class="sm-arte">' + ARTE.cara(c.id, 1, 1.25) + '<i class="sm-n">' + sp.num + '</i></span><span class="sm-txt"><b>' + esc(c.name) + '</b><span class="sm-rol">' + chipEl(c.el) + esc(c.rol) + '</span></span>' + hpspd(c).replace(/div/g, 'span') + '<span class="sm-ver" aria-hidden="true">▴</span>'
           : '<span class="bola" style="background:' + colorJ(sp.owner) + '"></span><span>Pieza ' + sp.num + '</span><span class="sm-ver">Ver ficha ▴</span>';
         mini.hidden = false;
       } else mini.hidden = true; }
+    { const q = sel && game ? game.piece(sel) : null, cq = q && (q.owner === viewer() || S.todo) ? D.BYID[q.card] : null; if (window.PUNK && !CO.activo) PUNK.pieza(cq ? cq.el : null); }
     anunciarLog();
     if (!game) return;
     if (CO.activo) { renderColocar(); return; }
@@ -1837,14 +1842,14 @@
   // modo rápido: qué 8 criaturas lleva el rival (públicas); apagadas, las que ya han caído
   function htmlEquipoRival(o) {
     const pz = game.s.pieces.filter((p) => p.owner === o);
-    return '<h4>Sus 8 criaturas</h4><div class="eq-cartas">' + D.CHARS.filter((c) => pz.some((p) => p.card === c.id)).map((c) => '<button data-ver="' + c.id + '" class="' + (pz.some((p) => p.card === c.id && !p.alive) ? 'caida' : '') + '" title="' + esc(c.name) + '"><img src="' + img(c.id, true) + '" alt="' + esc(c.name) + '"></button>').join('') + '</div>';
+    return '<h4>Sus 8 criaturas</h4><div class="eq-cartas">' + D.CHARS.filter((c) => pz.some((p) => p.card === c.id)).map((c) => '<button data-ver="' + c.id + '" class="' + (pz.some((p) => p.card === c.id && !p.alive) ? 'caida' : '') + '" title="' + esc(c.name) + '" aria-label="' + esc(c.name) + '">' + ARTE.cara(c.id, 0.8, 1.2) + '</button>').join('') + '</div>';
   }
   $('p-eq-rival').onclick = (e) => { const v = e.target.closest('[data-ver]'); if (v) verCarta(v.dataset.ver); };
   function mini(owner) {
     return game.s.pieces.filter((p) => p.owner === owner).map((p) => {
       const v = vista(p.id), nt = !v.card && p.alive ? notaDe(p) : null, nc = nt && nt.card;
       return '<button class="fm' + (p.alive ? '' : ' muerta') + (v.leader ? ' lider' : '') + (nc ? ' con-nota' : '') + (sel === p.id ? ' sel' : '') + '" data-sel="' + p.id + '" title="' + esc('Pieza ' + p.num + (v.card ? ': ' + D.BYID[v.card].name : '')) + '">' +
-        (v.card ? '<img src="' + img(v.card, true) + '" alt="">' : nc ? '<img src="' + img(nc, true) + '" alt="">' : '<span class="q">?</span>') + '<span class="num">' + p.num + '</span></button>';
+        (v.card ? ARTE.cara(v.card, 0.8, 1.2) : nc ? ARTE.cara(nc, 0.8, 1.2) : '<span class="q">?</span>') + '<span class="num">' + p.num + '</span></button>';
     }).join('');
   }
   // ---------------------------------------------------------------- mano de cartas en abanico
@@ -1917,7 +1922,7 @@
     const p = EJ.players[EJ.i];
     const cartas = p.army.map((id, k) => id ? { card: id, num: k + 1, lider: p.leaderNum === k + 1 } : null).filter(Boolean);
     if (!cartas.length) return;
-    if (nueva()) abrirManoEj('Ejército de ' + p.name, cartas); else verMano('Ejército de ' + p.name, cartas);
+    { const tm = EJ.ia || EJ.online ? 'Tu ejército' : 'Ejército de ' + p.name; if (nueva()) abrirManoEj(tm, cartas); else verMano(tm, cartas); }
   };
   $('mano-cerrar').onclick = () => { $('mano').hidden = true; cerrarDock(); };
   $('mano').addEventListener('click', (e) => { if (e.target.id === 'mano' && !DOCK.lista) $('mano').hidden = true; });
@@ -2049,8 +2054,8 @@
     let h = c ? '<img src="' + img(c.id) + '" alt="Carta de ' + esc(c.name) + '" data-zoom="' + c.id + '">' : '<div class="dorso">' + p.num + '</div>';
     h += '<div><div class="rol">Pieza ' + p.num + ' de ' + esc(game.name(p.owner)) + (p.alive ? '' : ' · caída') + '</div>';
     if (c) {
-      h += '<h3>' + esc(c.name) + (v.leader ? ' <span style="color:var(--oro)">♛</span>' : '') + '</h3><div class="rol"><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.el + ' · ' + c.rol) + '</div>';
-      h += '<div class="stats">' + (c.hp == null ? '<span>Copia al rival</span>' : '<span>HP ' + c.hp + '</span><span>SPD ' + c.spd + '</span>') + '</div>';
+      h += '<h3>' + esc(c.name) + (v.leader ? ' <span style="color:var(--oro)">♛</span>' : '') + '</h3><div class="rol">' + chipEl(c.el) + '' + esc(c.el + ' · ' + c.rol) + '</div>';
+      h += hpspd(c);
       h += '<div class="hab"><b>Habilidad:</b> ' + esc(c.abTxt) + '</div>' + htmlMovs(c);
       if (!v.own && v.how) h += '<div class="nota">Lo sabes por: ' + esc(v.how) + (v.how === 'combate' ? '' : '') + '</div>';
     } else {
@@ -2379,6 +2384,7 @@
     let ab = card.abTxt || '', nota = '';
     if (usaReal && real.transformed) { const src = D.CHARS.find((x) => x.name === real.copiedFrom); ab = src && src.abTxt ? src.abTxt : ''; nota = 'copiada de ' + real.copiedFrom; }
     else if (usaReal && !real.ab && card.ab) nota = 'anulada';
+    else if (usaReal && real.ab && real.ab !== card.ab) { const src = D.CHARS.find((x) => x.ab === real.ab); if (src) { ab = src.abTxt; nota = 'copiada'; } }
     const tipo = (m) => m.el === 'T' ? elT : m.el === 'C' ? 'Común' : 'sin tipo';
     let h = '<details class="cb-info"' + ((infoCbAbierta === null ? window.innerWidth > 820 && window.innerHeight > 560 : infoCbAbierta) ? ' open' : '') + '><summary>Habilidad y ataques</summary>';
     if (ab) h += '<p class="cb-hab"><b>Habilidad' + (nota ? ' (' + esc(nota) + ')' : '') + ':</b> ' + esc(ab) + '</p>';
@@ -2400,6 +2406,7 @@
   function ladoHtml(i, animando) {
     const s = sesion, p = s.pieces[i], c = s.c;
     const sh = vistaCb(i);
+    { const pal = window.ARTE && ARTE.PAL[D.BYID[sh.card].el] || 'oscuro'; $('cb-l' + i).dataset.pal = pal; $('cb-f' + i).dataset.pal = pal; }
     const real = c.ok ? c.S[i] : null;
     const v = s.st ? s.st[1 + i] : null;
     const q = s.prompt();
@@ -2412,7 +2419,7 @@
     const chips = [];
     if (v && real && !sh.fake) {
       const el = D.ELEMS[v[IDX.EL]];
-      if (el !== real.el0) chips.push('<span class="chip"><span class="el-chip" style="background:' + elColor(el) + '"></span>Ahora es ' + esc(el) + '</span>');
+      if (el !== real.el0) chips.push('<span class="chip">' + chipEl(el) + 'Ahora es ' + esc(el) + '</span>');
       if (v[IDX.IMM] > 0) chips.push('<span class="chip mal">Inmovilizado</span>');
       if (v[IDX.ACC] < 6) chips.push('<span class="chip mal">Precisión ' + v[IDX.ACC] + '/6</span>');
       if (v[IDX.CHG]) chips.push('<span class="chip bien">Cargando</span>');
@@ -2426,7 +2433,7 @@
       const base = D.BYID[p.card];
       if (real.transformed) chips.push('<span class="chip">Transformado en ' + esc(real.copiedFrom) + '</span>');
       else if (!real.ab && base.ab) chips.push('<span class="chip mal">Habilidad anulada</span>');
-      else if (real.ab && real.ab !== base.ab) { const src = D.CHARS.find((x) => x.ab === real.ab); chips.push('<span class="chip">Copia: ' + esc(src ? src.abTxt : real.ab) + '</span>'); }
+      else if (real.ab && real.ab !== base.ab) { const src = D.CHARS.find((x) => x.ab === real.ab); const q = src ? src.abTxt : ''; chips.push('<span class="chip" title="' + esc(q) + '">' + (/^[^:]{3,22}:/.test(q) ? 'Copia: ' + esc(q.split(':')[0]) : 'Habilidad copiada') + '</span>'); }
     }
     h += '<div class="chips">' + chips.join('') + '</div>';
     h += infoCb(i, real, sh);
@@ -2461,15 +2468,15 @@
     caja.classList.remove('entra'); void caja.offsetWidth; caja.classList.add('entra');
     clearTimeout(entrada.t); entrada.t = setTimeout(() => caja.classList.remove('entra'), 900);
     if (completa) {
-      const vs = document.createElement('div'); vs.className = 'vs'; vs.textContent = 'VS';
+      const vs = document.createElement('div'); vs.className = 'vs boc-pum'; vs.innerHTML = '<span>VS</span>';
       caja.appendChild(vs); setTimeout(() => vs.remove(), 1500);
     }
   }
   // texto grande sobre una carta (o en el centro)
   function sello(dest, txt, cls) {
     const n = document.createElement('span');
-    n.className = 'sello ' + (cls || '');
-    n.textContent = txt;
+    n.className = 'sello boc-pum ' + (cls || '');
+    n.innerHTML = '<span>' + esc(txt) + '</span>';
     (dest || $('combate').querySelector('.cb-caja')).appendChild(n);
     setTimeout(() => n.remove(), 1400);
   }
@@ -2562,7 +2569,7 @@
     return { titulo: titulo, rondas: s.st ? s.st[0] : 0, relevos: s.history.length, lados: lados, turno: game.s.turnNo };
   }
   function htmlResumen(r, conVivos) {
-    const lado = (l) => '<div class="rs-lado' + (l.cae ? ' cae' : '') + '"><div class="rs-cab"><img src="' + img(l.card, true) + '" alt=""><div><b>' + esc(l.nombre) + '</b><small><span class="bola" style="background:' + colorJ(l.owner) + '"></span>' + esc(l.jugador) + '</small>' +
+    const lado = (l) => '<div class="rs-lado' + (l.cae ? ' cae' : '') + '" data-pal="' + (ARTE.PAL[(D.BYID[l.card] || {}).el] || '') + '"><div class="rs-cab">' + ARTE.cara(l.card, 1, 1.2, 'g') + '<div><b>' + esc(l.nombre) + '</b><small><span class="bola" style="background:' + colorJ(l.owner) + '"></span>' + esc(l.jugador) + '</small>' +
       '<span class="rs-estado">' + (l.cae ? 'Cae' : l.huye ? 'Huye' : 'Sigue en pie' + (l.hp != null ? ' · ' + l.hp + ' HP' : '')) + '</span></div></div>' +
       '<dl><dt>Daño causado</dt><dd>' + l.causado + '</dd><dt>Daño recibido</dt><dd>' + l.recibido + '</dd>' + (l.curado ? '<dt>Curación</dt><dd>' + l.curado + '</dd>' : '') +
       '<dt>Ataques</dt><dd>' + l.ataques + (l.fallos || l.inmune ? ' <small>(' + [l.fallos ? l.fallos + (l.fallos === 1 ? ' fallado' : ' fallados') : '', l.inmune ? l.inmune + ' sin efecto' : ''].filter(Boolean).join(', ') + ')</small>' : '') + '</dd></dl></div>';
@@ -2661,7 +2668,7 @@
       const tg = (s.optInfo(who, opt, s.st).tags || []).filter((t) => /PT|uso|dado|par |×2/.test(t));
       const pr = ok && !aviso ? textoPrecision(who, m) : '';
       h += '<button class="atq' + (ok ? '' : ' no') + (aviso ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
-        '<span class="atq-nom">' + esc(m.name) + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : '') + '</span>' +
+        '<span class="atq-nom"><span class="atq-t">' + esc(m.name) + '</span>' + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : '') + '</span>' +
         (!ok ? '<span class="atq-ef tenue">' + esc(motivoNo(who, mi, q.mode === 'fprio' ? Object.assign({}, q, { mode: 'free' }) : q)) + '</span>' : aviso ? '<span class="atq-ef">' + esc(aviso) + '</span>' : !tg.some((t) => /PT/.test(t)) && m.txt ? '<span class="atq-ef tenue">' + esc(m.txt) + '</span>' : '') + pr +
         '</button>';
     });
@@ -2671,7 +2678,7 @@
   // Felix (28-dic): al cambiar de personaje se ve de cada pieza su dibujo, tipo y números; al tocarla, la carta entera
   function htmlCandidata(o, k) {
     const c = o.carta;
-    return '<button class="cand" data-op="' + k + '">' + (c ? '<img src="' + img(c.id, true) + '" alt="">' : '<span class="cand-q">?</span>') +
+    return '<button class="cand" data-op="' + k + '">' + (c ? ARTE.cara(c.id, 0.8, 1.2, 'g') : '<span class="cand-q">?</span>') +
       '<span class="cand-info"><b>' + (c ? esc(c.name) : 'Sin descubrir') + (o.lider ? ' <span class="cand-lider" title="Líder">♛</span>' : '') + '</b><span class="cand-num">Pieza ' + o.num + '</span>' +
       (c ? '<span class="cand-tipo">' + chipEl(c.el) + '<span>' + esc(c.el) + '</span></span><span class="cand-stats">' + (c.hp == null ? 'copia al rival' : '<span>HP ' + c.hp + '</span><span>SPD ' + c.spd + '</span>') + '</span>' : '') + '</span></button>';
   }
@@ -2699,6 +2706,7 @@
       const nombre = game.name(own), criatura = s.c.ok ? s.c.S[who].name : D.BYID[s.pieces[who].card].name;
       if (controlador(own) !== 'local') {
         // decide la máquina o el rival online: se muestra que piensa
+        if (window.ARTE) pq.dataset.pal = ARTE.PAL[D.BYID[vistaCb(who).card].el] || '';
         pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(esIA() ? nombreIA() : nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto piensa">' + (q.secret && esOnline() ? 'Elige en secreto' : 'Pensando') + '<span class="puntos"><i></i><i></i><i></i></span></div>';
         if (esIA() && !q._ia) {
           q._ia = true;
@@ -2749,6 +2757,7 @@
         if (q.mode === 'fprio') lista = lista.filter((x) => x.o.o);
         texto = q.mode === 'fprio' ? 'Eres más rápido. Elige tu ataque: los de prioridad golpean antes pase lo que pase.' : q.mode === 'jump' ? 'El rival no usa prioridad. ¿Te adelantas con un ataque con prioridad o esperas?' : q.mode === 'second' ? 'Te toca responder. Elige tu ataque.' : (q.text || 'Elige tu ataque.');
       }
+      if (window.ARTE) pq.dataset.pal = ARTE.PAL[D.BYID[vistaCb(who).card].el] || '';
       pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto">' + esc(texto) + '</div>' + (notaPre ? '<div class="aviso-mov salta">' + esc(notaPre) + '</div>' : '') + '<div class="aviso-mov" id="cb-aviso" hidden></div>' +
         (conBotones ? botonesAtaque(q, who) : '') +
         (q.type === 'target' ? '<div class="cands">' + lista.map(({ o, k }) => htmlCandidata(o, k)).join('') + '</div>' : lista.map(({ o, k }) => '<button class="op' + (o.o === null ? ' no' : '') + '" data-op="' + k + '"><span>' + esc(o.label) + (o.forced ? ' (obligado por Rebobinar)' : '') + '</span>' +
@@ -3119,7 +3128,8 @@
     }
     $('so-titulo').textContent = m && listosAmbos() ? '¿Quién empieza?' : 'Sala online';
     document.querySelector('#sorteo .dado-escena').hidden = !(m && listosAmbos());
-    $('so-texto').innerHTML = h;
+    $('so-texto').innerHTML = '<div class="sala-caja boc-cuadro">' + h + '</div>';
+    if (window.BOC) BOC.todo();
     $('so-equipos').innerHTML = m && m.rapido && listosAmbos() && A.every((a) => ejercitoValido(a.ejercito, 8)) ? [0, 1].map((k) => htmlEquipo(A[k].nombre || 'Jugador', A[k].ejercito.army, k)).join('') : '';
     $('so-botones').innerHTML = bot + '<button id="sala-salir">Salir de la sala</button>';
     if (!ON.dadoVisto) { caraDado($('so-dado'), 0); }
@@ -3244,14 +3254,14 @@
     if (g.mesa) {
       const f = (o) => '<div class="du-fila"><div class="du-nom">' + duBola(o) + '<b>' + esc(duNombre(o)) + '</b></div><div class="du-minis" style="--n:6">' + g.equipo(o).map((id) => {
         const p = g.s.pieces.find((y) => y.owner === o && y.card === id);
-        return '<button class="du-mini' + (p && !p.alive ? ' caida' : '') + '" data-ver="' + id + '" aria-label="' + esc(D.BYID[id].name) + (p && !p.alive ? ' (caída)' : '') + '"><img src="' + img(id, true) + '" alt="">' + (p && p.alive && p.hp != null ? '<span>' + p.hp + '</span>' : '') + '</button>';
+        return '<button class="du-mini' + (p && !p.alive ? ' caida' : '') + '" data-ver="' + id + '" aria-label="' + esc(D.BYID[id].name) + (p && !p.alive ? ' (caída)' : '') + '">' + ARTE.cara(id, 0.8, 1.2) + (p && p.alive && p.hp != null ? '<span>' + p.hp + '</span>' : '') + '</button>';
       }).join('') + '</div></div>';
       return '<div class="du-equipos">' + (solo != null ? f(solo) : f(arriba) + f(1 - arriba)) + '</div>';
     }
     const fila = (o) => '<div class="du-fila"><div class="du-nom">' + duBola(o) + '<b>' + esc(duNombre(o)) + '</b></div><div class="du-minis" style="--n:' + g.pares.length + '">' + g.pares.map((x) => {
       const dado = x.sel !== null, id = dado ? x.cartas[o === x.elige ? x.sel : 1 - x.sel] : x.cartas[o === arriba ? 0 : 1];
       const p = g.s.pieces.find((y) => y.owner === o && y.card === id);
-      return '<button class="du-mini' + (dado ? '' : ' libre') + (p && !p.alive ? ' caida' : '') + (!par && g.fase === 'elige' && g.pares[g.k] === x ? ' ahora' : '') + '" data-ver="' + id + '" aria-label="' + esc(D.BYID[id].name) + (p && !p.alive ? ' (caída)' : '') + '"><img src="' + img(id, true) + '" alt="">' + (p && p.alive && p.hp != null ? '<span>' + p.hp + '</span>' : '') + '</button>';
+      return '<button class="du-mini' + (dado ? '' : ' libre') + (p && !p.alive ? ' caida' : '') + (!par && g.fase === 'elige' && g.pares[g.k] === x ? ' ahora' : '') + '" data-ver="' + id + '" aria-label="' + esc(D.BYID[id].name) + (p && !p.alive ? ' (caída)' : '') + '">' + ARTE.cara(id, 0.8, 1.2) + (p && p.alive && p.hp != null ? '<span>' + p.hp + '</span>' : '') + '</button>';
     }).join('') + '</div></div>';
     return '<div class="du-equipos">' + (solo != null ? fila(solo) : fila(arriba) + fila(1 - arriba)) + '</div>';
   }
@@ -3279,7 +3289,7 @@
       const riv = g.secreto ? null : g.piece(g.en[otro]);
       if (riv) {
         const c = D.BYID[riv.card], v = g.vida(riv);
-        h += '<button class="du-riv" data-ver="' + c.id + '"><img src="' + img(c.id, true) + '" alt=""><span class="cand-info"><small>' + duBola(otro) + esc(mio ? 'Te espera' : 'En la mesa') + '</small><b>' + esc(c.name) + '</b><span class="cand-tipo">' + chipEl(c.el) + '<span>' + esc(c.el) + '</span></span><span class="cand-stats">' + (v == null ? 'copia al rival' : '<span>HP ' + v + (c.hp && v < c.hp ? ' de ' + c.hp : '') + '</span>' + (c.hp == null ? '' : '<span>SPD ' + c.spd + '</span>')) + '</span></span></button>';
+        h += '<button class="du-riv" data-ver="' + c.id + '">' + ARTE.cara(c.id, 0.8, 1.2, 'g') + '<span class="cand-info"><small>' + duBola(otro) + esc(mio ? 'Te espera' : 'En la mesa') + '</small><b>' + esc(c.name) + '</b><span class="cand-tipo">' + chipEl(c.el) + '<span>' + esc(c.el) + '</span></span><span class="cand-stats">' + (v == null ? 'copia al rival' : '<span>HP ' + v + (c.hp && v < c.hp ? ' de ' + c.hp : '') + '</span>' + (c.hp == null ? '' : '<span>SPD ' + c.spd + '</span>')) + '</span></span></button>';
       }
       if (mio) {
         h += '<p class="du-texto">' + duBola(o) + '<span>' + esc((duNombre(o) === 'Tú' ? 'E' : g.name(o) + ': e') + (g.secreto ? 'lige en secreto quién empieza.' : 'lige quién entra.')) + '</span></p>';
@@ -3353,7 +3363,7 @@
     let c = $('tuto');
     if (!c) {
       c = document.createElement('div'); c.id = 'tuto'; c.className = 'tuto'; c.hidden = true;
-      c.innerHTML = '<div class="tuto-foco"></div><div class="tuto-carta" role="dialog" aria-live="polite"><div class="tuto-paso"></div><h3></h3><p></p><div class="botones peq"><button class="tuto-saltar">Saltar tutorial</button><button class="primario tuto-sig">Siguiente</button></div></div>';
+      c.innerHTML = '<div class="tuto-foco"></div><div class="tuto-carta boc-cuadro" role="dialog" aria-live="polite"><div class="tuto-paso"></div><h3></h3><p></p><div class="botones peq"><button class="tuto-saltar">Saltar tutorial</button><button class="primario tuto-sig">Siguiente</button></div></div>';
       document.body.appendChild(c);
       c.querySelector('.tuto-saltar').onclick = () => tutoFin(true);
       c.querySelector('.tuto-sig').onclick = () => tutoSiguiente();
@@ -3499,7 +3509,7 @@
   (function controlesSonido() {
     const C = SND.conf, bm = $('a-musica'), be = $('a-efectos'), bs = $('b-sonido');
     if (!bm || !bs) return;
-    const ICO = { on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12"/></svg>', off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>' };
+    const ICO = { on: '\ue001', off: '\ue002' };
     const pintar = () => { bm.value = Math.round(C.musica * 100); be.value = Math.round(C.efectos * 100); bs.innerHTML = C.mudo ? ICO.off : ICO.on; bs.title = C.mudo ? 'Activar el sonido (S)' : 'Silenciar (S)'; bs.setAttribute('aria-label', bs.title); };
     bm.oninput = () => { SND.ajustar({ musica: bm.value / 100, mudo: false }); pintar(); };
     be.oninput = () => { SND.ajustar({ efectos: be.value / 100, mudo: false }); pintar(); };
@@ -3511,8 +3521,8 @@
   })();
   (function modo() {
     const raiz = document.documentElement, b = $('b-modo'), c = $('a-modo');
-    const SOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
-    const LUNA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+    const SOL = '\ue003';
+    const LUNA = '\ue004';
     function pinta() {
       const m = raiz.dataset.modo;
       if (b) { b.innerHTML = m === 'claro' ? LUNA : SOL; b.setAttribute('aria-label', m === 'claro' ? 'Pasar al modo oscuro' : 'Pasar al modo claro'); }

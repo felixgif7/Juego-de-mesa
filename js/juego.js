@@ -568,7 +568,7 @@
       if (m.el === 'T') tags.push('de tipo'); else if (m.el === 'C') tags.push('común');
       if (m.prio) tags.push('prioridad');
       if (m.acc < 6) tags.push(m.acc + '/6');
-      if (m.uses !== null) tags.push(m.game ? 'uso único' : (m.uses - (st ? st[1 + i][IDX.U0 + o[0]] : 0)) + ' uso(s)');
+      if (m.uses !== null) tags.push(m.game ? 'uso único' : ((n) => n + (n === 1 ? ' uso' : ' usos'))(m.uses - (st ? st[1 + i][IDX.U0 + o[0]] : 0)));
       let label = m.name;
       if (m.sp === 'eclipse') { const tm = c.S[1 - i].moves[o[1]]; label += ' → bloquear ' + (tm ? tm.name : 'movimiento ' + (o[1] + 1)); }
       return { label: label, tags: tags, txt: m.txt };

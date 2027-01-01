@@ -179,7 +179,7 @@
       x.fillStyle = gr; x.fill();
       const tinta = PAL.tinta[owner];
       x.strokeStyle = tinta; x.globalAlpha = 0.7; x.lineWidth = 4; x.beginPath(); x.arc(64, 64, 57, 0, Math.PI * 2); x.stroke(); x.globalAlpha = 1;
-      x.font = '800 ' + (num > 9 ? 62 : 74) + 'px "Nunito Sans", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '400 ' + (num > 9 ? 64 : 78) + 'px Rol, "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillStyle = tinta; x.fillText(String(num), 64, 68);
       const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
       texNum[k] = t; return t;
@@ -349,7 +349,10 @@
     const ro = G.ResizeObserver ? new ResizeObserver(redimensionar) : null;
     if (ro) ro.observe(host); else G.addEventListener('resize', redimensionar);
 
+    // «Centrar vista» solo aparece cuando el jugador ha movido la cámara
+    const tocada = (v) => { if (cam.tocada !== v) { cam.tocada = v; if (opts.onCamara) opts.onCamara(v); } };
     function setVista(jugador, inmediato) {
+      tocada(false);
       let objetivo = jugador === 1 ? Math.PI : 0;
       // giro por el camino más corto
       while (objetivo - cam.yaw > Math.PI) objetivo -= 2 * Math.PI;
@@ -394,7 +397,7 @@
         const [a, b] = [...punteros.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
         cam.zoom = Math.min(1.5, Math.max(0.45, pellizco.z * (pellizco.d / Math.max(d, 1))));
         const my = (a.y + b.y) / 2; cam.elev = Math.min(ELEV_MAX, Math.max(ELEV_MIN, pellizco.e + (my - pellizco.my) * 0.005)); pellizco.cambioElev = true;
-        colocarCamara(); pedir(); return;
+        tocada(true); colocarCamara(); pedir(); return;
       }
       if (arrastre && arrastre.pieza !== undefined) {
         if (opts.onHover) opts.onHover(null);
@@ -409,7 +412,7 @@
         if (arrastre.movido) {
           cam.yaw = arrastre.yaw - dx * 0.006;
           if (e.pointerType === 'mouse') { cam.elev = Math.min(ELEV_MAX, Math.max(ELEV_MIN, arrastre.elev + dy * 0.004)); arrastre.cambioElev = true; }
-          colocarCamara(); pedir();
+          tocada(true); colocarCamara(); pedir();
         }
         return;
       }
@@ -426,7 +429,7 @@
     lienzo.addEventListener('pointerleave', () => { if (opts.onHover) opts.onHover(null); });
     lienzo.addEventListener('pointerup', soltar);
     lienzo.addEventListener('pointercancel', soltar);
-    lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.min(1.5, Math.max(0.45, cam.zoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); colocarCamara(); pedir(); }, { passive: false });
+    lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.min(1.5, Math.max(0.45, cam.zoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); tocada(true); colocarCamara(); pedir(); }, { passive: false });
 
     // ------------------------------------------------------------ bucle
     let pedido = false, vivo = true;
@@ -493,7 +496,7 @@
       setColores,
       lienzo,
       setTema(t) { temaActual = t; construirTablero(t); if (miniCam !== !!T.mini) { miniCam = !!T.mini; if (ancho > 1) ajustarDistancia(); } },
-      setVista,
+      setVista, tocada: () => !!cam.tocada,
       update,
       pedir,
       // posición en pantalla del centro de una casilla (para el imán al arrastrar)

@@ -106,7 +106,7 @@
 
   // etiquetas de ataque: «(75 PT, de tipo, prioridad): texto»
   const TAG = { 'de tipo': 'type', 'común': 'common', 'prioridad': 'priority', 'hasta aquí': 'up to here', 'uso único': 'single use', 'dado × 20': 'die × 20', 'par 80 / impar 0': 'even 80 / odd 0', '×2 lo recibido': '×2 damage taken' };
-  const tag = (t) => TAG[t] || t.replace(/^(\d+) uso\(s\)$/, (m, n) => n + (n === '1' ? ' use' : ' uses'));
+  const tag = (t) => TAG[t] || t.replace(/^(\d+) uso(?:\(s\)|s)?$/, (m, n) => n + (n === '1' ? ' use' : ' uses'));
   pat(/^\(([^()]*)\)(?::\s*([\s\S]*))?$/, (m, tags, txt) => '(' + tags.split(', ').map(tag).join(', ') + ')' + (txt ? ': ' + sub(txt) : ''));
   pat(/^:\s*([\s\S]+)$/, (m, txt) => ': ' + sub(txt));
   // «Acuático · Atacante 5 · HP 70 · SPD 95»
@@ -607,6 +607,7 @@
   pat(R(N + ' descubre la pieza (\\d+) del rival\\.?'), (m, a, n) => J(a) + " uncovers the rival's piece " + n + '.');
   pat(R(N + ' cambia a la pieza (\\d+) del rival por la pieza (\\d+)\\.'), (m, a, x, y) => J(a) + " swaps the rival's piece " + x + ' for piece ' + y + '.');
   pat(R(N + ' saca ' + N + ' y ' + N + ' saca ' + N + '\\.'), (m, a, b, c, d) => a + ' plays ' + sub(b) + ' and ' + c + ' plays ' + sub(d) + '.');
+  pat(R(N + ' saca ' + N + '; ' + N + ' saca ' + N + '\\.'), (m, a, b, c, d) => a + ' plays ' + sub(b) + '; ' + c + ' plays ' + sub(d) + '.');
   pat(R(N + ' cambia de carta\\.'), '$1 swaps cards.');
   pat(R(N + ' se queda su carta\\.'), '$1 keeps its card.');
   pat(R('Sale (\\d): acierta el atacante\\.'), "It's a $1: the attacker guessed right.");
@@ -720,7 +721,7 @@
   ex({ 'Objetivos': 'Objectives', 'Derrota al líder rival': "Defeat the rival's leader", 'Centro libre': 'Centre empty', 'Ficha': 'Piece', 'Ejércitos': 'Armies',
     'Habilidad y ataques': 'Ability and attacks', 'Sin movimientos': 'No moves left', 'Queda 1 movimiento': '1 move left', 'Acercar': 'Zoom in', 'Alejar': 'Zoom out',
     'Zonas al descubierto: el líder en su zona de aparición se revela': 'Zones exposed: a leader in its spawn zone is revealed',
-    'Habilidad:': 'Ability:', 'Habilidad (anulada):': 'Ability (cancelled):' });
+    'Habilidad:': 'Ability:', 'Habilidad (anulada):': 'Ability (cancelled):', 'Habilidad (copiada):': 'Ability (copied):', 'Habilidad copiada': 'Ability copied' });
   pat(/^Quedan (\d+) movimientos$/, '$1 moves left');
   pat(/^Cada turno puedes mover (\d+) piezas distintas\. Si una entra en combate, el turno acaba\.$/, 'Each turn you can move $1 different pieces. If one enters combat, the turn ends.');
   pat(/^Cada turno puedes mover 1 pieza\. Si una entra en combate, el turno acaba\.$/, 'Each turn you can move 1 piece. If it enters combat, the turn ends.');
@@ -797,6 +798,7 @@
   ex({ "Pega primero y elige los combates: Yaksha, Erebion y Sunna golpean antes que casi todos, y Keto y Onibi aguantan si la pelea se alarga.": "Strikes first and picks its fights: Yaksha, Erebion and Sunna hit before almost everyone, and Keto and Onibi hold on if the fight drags out.", "Ocupa el centro y deja que vengan: Chaak, Seki, Exaeld y Zuyin desgastan al rival, e Ifrit y Nummo rematan.": "Takes the centre and lets them come: Chaak, Seki, Exaeld and Zuyin wear the rival down, and Ifrit and Nummo finish the job.", "Estropea el plan del rival: Atar esconde su carta, Cambiaformas lo copia, Mavka lo inmoviliza y Hyades anula su habilidad; Danica y Tydrion rematan.": "Ruins the rival’s plan: Atar hides its card, Cambiaformas copies the rival, Mavka immobilises them and Hyades cancels their ability; Danica and Tydrion finish the job." });
   ex({ 'Rápido': 'Quick', 'rápido': 'quick', 'Modo rápido': 'Quick mode', 'Equipos preparados': 'Ready-made teams', 'Asalto': 'Assault', 'Muro': 'Wall', 'Trampa': 'Trap', 'Sus 8 criaturas': 'Their 8 creatures',
     'Más corta: 8 criaturas por jugador y un tablero más pequeño. Gana quien derrota al líder rival o aguanta 5 turnos en el centro con el suyo.': 'Shorter: 8 creatures each and a smaller board. Win by defeating the rival leader or by holding the centre with yours for 5 turns.',
+    'Elige la dificultad. Después formas tu ejército.': 'Choose the difficulty. Then you build your army.', 'Elige la dificultad. Después eliges un equipo preparado o haces el tuyo.': 'Choose the difficulty. Then pick a ready-made team or build your own.',
     'Elige la dificultad. Después eliges un equipo preparado, lo cambias o haces el tuyo. La máquina usa uno de los preparados.': 'Choose the difficulty. Then pick a ready-made team, change it or build your own. The computer uses one of the ready-made teams.',
     'Empezar ya con un equipo preparado': 'Start now with a ready-made team',
     'Usa un equipo preparado, cámbialo o haz el tuyo con 8 criaturas. Pulsa la corona para elegir a tu líder. El rival verá qué criaturas llevas, pero no en qué pieza va cada una ni quién es tu líder.': 'Use a ready-made team, change it or build your own with 8 creatures. Tap the crown to choose your leader. Your rival will see which creatures you have, but not which piece each one is or who your leader is.',

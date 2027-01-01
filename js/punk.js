@@ -1,32 +1,36 @@
-// Títulos con letras recortadas, como los nombres de las cartas (Felix, 1-ene-2027).
-// El texto de verdad sigue en la página (lectores de pantalla, traducción); los recortes se dibujan con CSS (data-c).
+// El ambiente de cada pantalla: los colores de un elemento de las cartas, los trazos y rayos del fondo y el personaje de la portada.
 (function () {
   'use strict';
-  const IDS = ['cr-titulo', 'ej-titulo', 'so-titulo', 'aj-tit', 'rg-tit', 'mano-tit', 'pa-titulo'];
-  const MAX = 20; // más largo no se recorta: se lee mejor seguido
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  function recortes(t) {
-    let h = 7; const azar = (n) => { h = (h * 1103515245 + 12345) >>> 0; return (h >>> 8) % n; };
-    for (const c of t) h = (h * 31 + c.codePointAt(0)) >>> 0;
-    return t.toUpperCase().split(/\s+/).map((p) => '<span class="rec-p">' + [...p].map((c) => '<i class="l f' + azar(3) + ' c' + azar(4) + (azar(10) < 3 ? ' neg' : '') + '" data-c="' + esc(c) + '"></i>').join('') + '</span>').join('');
+  const $ = (id) => document.getElementById(id), D = window.DATOS || window.D || null;
+  const fondo = document.createElement('div'); fondo.id = 'fondo'; fondo.setAttribute('aria-hidden', 'true'); fondo.innerHTML = '<i class="ft"></i><i class="fl"></i>';
+  document.body.prepend(fondo);
+  const PANT = { inicio: 'oscuro', crear: 'termico', ejercito: 'oscuro', sorteo: 'acuatico', partida: 'oscuro', duelo: 'termico' };
+  let heroe = 'oscuro', filtro = null, pieza = null;
+  const abierto = (id) => { const e = $(id); return e && !e.hidden; };
+  function toca() {
+    if (abierto('reglas')) return 'acuatico';
+    if (abierto('ajustes')) return 'astral';
+    if (abierto('combate')) return null; // cada lado lleva el color de su carta
+    if (abierto('inicio')) return heroe;
+    if (abierto('ejercito')) return filtro || PANT.ejercito;
+    if (abierto('partida')) return pieza || PANT.partida;
+    for (const k in PANT) if (abierto(k)) return PANT[k];
+    return 'oscuro';
   }
-  function texto(el) {
-    if (el.classList.contains('con-corto') && el.dataset.corto) return el.dataset.corto;
-    const v = el.querySelector(':scope > .rec-t'); return (v || el).textContent.trim();
+  function pinta() {
+    const p = toca(), b = document.body, s = Object.keys(PANT).find(abierto) || '';
+    if (p && b.dataset.pal !== p) { b.dataset.pal = p; if (window.BOC) BOC.todo(); }
+    if (b.dataset.pant !== s) b.dataset.pant = s;
   }
-  function pinta(el) {
-    const t = texto(el), r = el.querySelector(':scope > .rec');
-    if (r && r.dataset.t === t) return;
-    if (!t || t.length > MAX) { if (r) { const v = el.querySelector(':scope > .rec-t'); el.textContent = v ? v.textContent : t; } if (el.classList.contains('recortado')) el.classList.remove('recortado'); return; } // sin la comprobación, quitar la clase vuelve a avisar al observador y no acaba nunca
-    const v = el.querySelector(':scope > .rec-t'), real = v ? v.textContent : el.textContent;
-    el.textContent = '';
-    const s = document.createElement('span'); s.className = 'rec-t solo-lector'; s.textContent = real;
-    const d = document.createElement('span'); d.className = 'rec'; d.setAttribute('aria-hidden', 'true'); d.dataset.t = t; d.innerHTML = recortes(t);
-    el.append(s, d); el.classList.add('recortado');
-  }
-  function vigila(el) { if (!el) return; pinta(el); new MutationObserver(() => pinta(el)).observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-corto'] }); }
-  IDS.forEach((id) => vigila(document.getElementById(id)));
-  vigila(document.querySelector('.du-cab h2'));
-  const turno = document.getElementById('p-turno');
-  if (turno) new MutationObserver(() => { const q = turno.querySelector('.quien-turno'); if (q) pinta(q); }).observe(turno, { childList: true, subtree: true, characterData: true });
+  const obs = new MutationObserver(pinta);
+  Object.keys(PANT).concat(['reglas', 'ajustes', 'combate', 'pase', 'dialogo']).forEach((id) => { if ($(id)) obs.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); });
+  new MutationObserver(() => { if (window.BOC) BOC.todo(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-modo'] });
+  window.PUNK = {
+    heroe(pal) { heroe = pal; pinta(); },
+    filtro(el) { filtro = el && window.ARTE ? ARTE.PAL[el] || null : null; pinta(); },
+    pieza(el) { const v = el && window.ARTE ? ARTE.PAL[el] || null : null; if (v !== pieza) { pieza = v; pinta(); } },
+  };
+  // los números de las piezas se dibujan en un lienzo: su letra tiene que estar cargada antes
+  if (document.fonts && document.fonts.load) { document.fonts.load('78px Rol'); document.fonts.load('40px Graf'); }
+  pinta();
 })();

@@ -10,16 +10,15 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SUBVEX</title>
 <link rel="icon" type="image/png" href="img/marca/favicon.png">
-<script src="js/i18n.js?v=20270101q"></script>
-<script src="js/i18n_en.js?v=20270101q"></script>
+<script src="js/i18n.js?v=20270101r"></script>
+<script src="js/i18n_en.js?v=20270101r"></script>
 <link rel="apple-touch-icon" href="img/marca/icono-180.png">
 <meta name="claude:search" content="SUBVEX: versión digital jugable de un juego de mesa de estrategia para dos jugadores en el mismo dispositivo. Cada jugador forma un ejército de 16 criaturas de 48, esconde a su líder y mueve piezas por un tablero circular de seis anillos; al chocar dos piezas hay un combate por turnos con vida, velocidad, ataques y habilidades. Recuerda a un ajedrez con combates estilo Pokémon.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Ccircle cx=%225%22 cy=%225%22 r=%224.5%22 fill=%22%23d23a2f%22/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Archivo+Black&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilo.css?v=20270101q">
-<link rel="stylesheet" href="punk.css?v=20270101q">
+<link rel="preload" href="fuentes/subvex-recorte.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/graf.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/placa.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css?v=20270101r">
+<link rel="stylesheet" href="punk.css?v=20270101r">
 </head>
 <body data-tema="grafito">
 <div id="anuncio" class="solo-lector" aria-live="polite" aria-atomic="true"></div>
@@ -29,7 +28,7 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
   <div class="hero hero-v2">
     <h1 class="solo-lector">SUBVEX: 48 criaturas, un líder secreto</h1>
     <div class="marca"><img class="logo-claro" src="img/marca/logo_claro.webp?v=5" alt="SUBVEX"><img class="logo-oscuro" src="img/marca/logo_oscuro.webp?v=5" alt="SUBVEX"></div>
-    <div class="hero-cartas" id="hero-cartas" aria-hidden="true"></div>
+    <div class="hero-cartas" id="hero-cartas"></div>
     <div class="botones portada-botones">
         <button id="b-jugar" class="primario b-jugar">Jugar</button>
         <button id="b-continuar-on" hidden>Volver a la sala online</button>
@@ -48,19 +47,19 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
     <div id="cr-quien" class="cr-zona">
       <h3>¿Contra quién quieres jugar?</h3>
       <div class="cr-tipos">
-        <button id="b-ia" class="cr-tipo"><b>Contra la máquina</b><span>Después eliges el modo y la dificultad.</span></button>
-        <button id="b-nueva" class="cr-tipo"><b>Dos jugadores</b><span>En este dispositivo, por turnos.</span></button>
-        <button id="b-online" class="cr-tipo"><b>Online</b><span>Crea una sala o únete con un código.</span></button>
+        <button id="b-ia" class="cr-tipo"><span class="cr-txt"><b>Contra la máquina</b><span>Después eliges el modo y la dificultad.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/khepri.webp" srcset="img/heroe/p/khepri.webp 380w, img/heroe/khepri.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="b-nueva" class="cr-tipo"><span class="cr-txt"><b>Dos jugadores</b><span>En este dispositivo, por turnos.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/hyades.webp" srcset="img/heroe/p/hyades.webp 380w, img/heroe/hyades.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="b-online" class="cr-tipo"><span class="cr-txt"><b>Online</b><span>Crea una sala o únete con un código.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/kuragis.webp" srcset="img/heroe/p/kuragis.webp 380w, img/heroe/kuragis.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
       </div>
     </div>
     <div id="cr-modos" class="cr-zona" hidden>
-      <div id="cr-unirse" hidden><button id="b-unirse" class="cr-tipo"><b>Unirme a una sala</b><span>Tu rival ya ha elegido el modo y te ha dado un código.</span></button></div>
+      <div id="cr-unirse" hidden><button id="b-unirse" class="cr-tipo"><span class="cr-txt"><b>Unirme a una sala</b><span>Tu rival ya ha elegido el modo y te ha dado un código.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/luis.webp" srcset="img/heroe/p/luis.webp 380w, img/heroe/luis.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button></div>
       <h3 id="cr-modos-tit">Elige el modo</h3>
       <div class="cr-tipos">
-        <button id="m-balizas" class="cr-tipo"><b>Con balizas</b><span>16 criaturas. Ganas por el líder, por el centro o con las 4 balizas.</span></button>
-        <button id="m-clasico" class="cr-tipo"><b>Sin balizas</b><span>16 criaturas. Ganas por el líder o por el centro.</span></button>
-        <button id="m-rapido" class="cr-tipo"><b>Rápido</b><span>8 criaturas y un tablero más pequeño. Partidas cortas.</span></button>
-        <button id="m-duelo" class="cr-tipo"><b>Duelo</b><span>Solo cartas, sin tablero ni líder. Gana quien deja al rival sin criaturas.</span></button>
+        <button id="m-balizas" class="cr-tipo"><span class="cr-txt"><b>Con balizas</b><span>16 criaturas. Ganas por el líder, por el centro o con las 4 balizas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/orochi.webp" srcset="img/heroe/p/orochi.webp 380w, img/heroe/orochi.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="m-clasico" class="cr-tipo"><span class="cr-txt"><b>Sin balizas</b><span>16 criaturas. Ganas por el líder o por el centro.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/ghular.webp" srcset="img/heroe/p/ghular.webp 380w, img/heroe/ghular.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="m-rapido" class="cr-tipo"><span class="cr-txt"><b>Rápido</b><span>8 criaturas y un tablero más pequeño. Partidas cortas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/agni.webp" srcset="img/heroe/p/agni.webp 380w, img/heroe/agni.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="m-duelo" class="cr-tipo"><span class="cr-txt"><b>Duelo</b><span>Solo cartas, sin tablero ni líder. Gana quien deja al rival sin criaturas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/alfred.webp" srcset="img/heroe/p/alfred.webp 380w, img/heroe/alfred.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
       </div>
       <div class="cr-paso" id="cr-tiempo">
         <h3>Tiempo por turno</h3>
@@ -94,7 +93,7 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
       <div class="rejilla" id="ej-cartas"></div>
     </div>
     <aside class="mi-ejercito">
-      <div class="ej-cab"><h3><span id="ej-cuenta">0</span>/<span id="ej-max">16</span> · <span id="ej-estado">elige 16 criaturas</span></h3><button id="ej-abrir" class="mini-btn ej-abrir" aria-expanded="false">Ver lista</button><button id="ej-listo2" class="primario ej-listo2" disabled>Listo</button></div>
+      <div class="ej-cab"><h3><span id="ej-cuenta">0</span><i class="ej-de">/</i><span id="ej-max">16</span><span class="ej-sep"> · </span><span id="ej-estado">elige 16 criaturas</span></h3><button id="ej-abrir" class="mini-btn ej-abrir" aria-expanded="false">Ver lista</button><button id="ej-listo2" class="primario ej-listo2" disabled>Listo</button></div>
       <div class="ej-tira" id="ej-tira"></div>
       <div class="ej-medidor" id="ej-medidor" hidden></div>
       <p class="ayuda" id="ej-ayuda">Toca una carta para añadirla y mantenla pulsada para verla en grande. Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.</p>
@@ -193,18 +192,19 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
   <div id="mano-dock" class="mano-dock" hidden><div id="md-grande" class="md-grande" hidden><img alt="" draggable="false"><span class="n"></span><span class="cor">♛</span></div><div class="md-cartas" id="md-cartas"></div><button id="md-cerrar" class="md-cerrar" aria-label="Cerrar la mano">×</button></div>
 </section>
 
-<div id="banner-turno" class="banner-turno" hidden></div>
+<div id="banner-turno" class="banner-turno boc-pum" hidden></div>
 <button id="b-modo" class="b-sonido b-modo" title="Modo claro / oscuro" aria-label="Cambiar entre modo claro y oscuro"></button>
 <button id="b-sonido" class="b-sonido" title="Silenciar (S)" aria-label="Silenciar el sonido"></button>
 
 <!-- COMBATE -->
 <div id="combate" class="capa" hidden>
+  <i class="cb-f" id="cb-f0" aria-hidden="true"></i><i class="cb-f" id="cb-f1" aria-hidden="true"></i>
   <div class="cb-caja">
     <div class="cb-cabecera"><span id="cb-ronda">Combate</span><button id="cb-menu" class="mini-btn" aria-label="Menú">☰</button></div>
     <div class="cb-lados">
       <div class="cb-lado" id="cb-l0"></div>
       <div class="cb-centro">
-        <div class="cb-pregunta" id="cb-pregunta"></div>
+        <div class="cb-pregunta boc-cuadro" id="cb-pregunta"></div>
         <ol class="cb-log" id="cb-log"></ol>
       </div>
       <div class="cb-lado" id="cb-l1"></div>
@@ -233,7 +233,7 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 <!-- AJUSTES (estudio de UX, fase 3): pantalla propia, se abre desde la portada o el menú de la partida -->
 <div id="ajustes" class="capa opaca pagina" hidden role="dialog" aria-labelledby="aj-tit">
   <div class="pagina-caja">
-    <header class="pagina-cab"><h2 id="aj-tit">Ajustes</h2><button id="aj-cerrar" class="primario">Cerrar</button></header>
+    <header class="pagina-cab"><h2 id="aj-tit">Ajustes</h2><button id="aj-cerrar">Cerrar</button></header>
   <div class="ajustes">
     <div class="ajuste">
       <h3>Tablero</h3>
@@ -304,7 +304,7 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 <!-- CÓMO SE JUEGA: resumen visual de las reglas y las 48 cartas -->
 <div id="reglas" class="capa opaca pagina" hidden role="dialog" aria-labelledby="rg-tit">
   <div class="pagina-caja">
-    <header class="pagina-cab"><h2 id="rg-tit">Cómo se juega</h2><button id="rg-cerrar" class="primario">Cerrar</button></header>
+    <header class="pagina-cab"><h2 id="rg-tit">Cómo se juega</h2><button id="rg-cerrar">Cerrar</button></header>
     <nav class="rg-tabs" role="tablist"><button data-rg="reglas" aria-selected="true">Reglas</button><button data-rg="rapido" aria-selected="false">Rápido</button><button data-rg="duelo" aria-selected="false">Duelo</button><button data-rg="cartas" aria-selected="false">Las 48 cartas</button></nav>
     <div id="rg-reglas" class="rg-cuerpo">
       <section class="rg-bloque rg-obj">
@@ -448,7 +448,7 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 
 <!-- DIÁLOGO -->
 <div id="dialogo" class="capa" hidden>
-  <div class="dl-caja">
+  <div class="dl-caja boc-cuadro">
     <h3 id="dl-titulo"></h3>
     <div id="dl-cuerpo"></div>
     <div class="botones" id="dl-botones"></div>
@@ -456,21 +456,23 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 </div>
 
 <script src="js/lib/three.min.js"></script>
-<script src="js/datos.js?v=20270101q"></script>
-<script src="js/numeros.js?v=20270101q"></script>
-<script src="js/tablero.js?v=20270101q"></script>
-<script src="js/tablero3d.js?v=20270101q"></script>
-<script src="js/motor.js?v=20270101q"></script>
-<script src="js/juego.js?v=20270101q"></script>
-<script src="js/duelo.js?v=20270101q"></script>
-<script src="js/ia_tabla.js?v=20270101q"></script>
-<script src="js/ia.js?v=20270101q"></script>
-<script src="js/ia2.js?v=20270101q"></script>
-<script src="js/config_firebase.js?v=20270101q"></script>
-<script src="js/online.js?v=20270101q"></script>
-<script src="js/sonido.js?v=20270101q"></script>
-<script>window.__VER='20270101q';</script>
-<script src="js/punk.js?v=20270101q"></script>
-<script src="js/ui.js?v=20270101q"></script>
+<script src="js/arte.js?v=20270101r"></script>
+<script src="js/bocadillo.js?v=20270101r"></script>
+<script src="js/datos.js?v=20270101r"></script>
+<script src="js/numeros.js?v=20270101r"></script>
+<script src="js/tablero.js?v=20270101r"></script>
+<script src="js/tablero3d.js?v=20270101r"></script>
+<script src="js/motor.js?v=20270101r"></script>
+<script src="js/juego.js?v=20270101r"></script>
+<script src="js/duelo.js?v=20270101r"></script>
+<script src="js/ia_tabla.js?v=20270101r"></script>
+<script src="js/ia.js?v=20270101r"></script>
+<script src="js/ia2.js?v=20270101r"></script>
+<script src="js/config_firebase.js?v=20270101r"></script>
+<script src="js/online.js?v=20270101r"></script>
+<script src="js/sonido.js?v=20270101r"></script>
+<script>window.__VER='20270101r';</script>
+<script src="js/punk.js?v=20270101r"></script>
+<script src="js/ui.js?v=20270101r"></script>
 </body>
 </html>
