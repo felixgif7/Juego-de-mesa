@@ -11,14 +11,26 @@
   const H = 32, ND = 33, NG = 28, NCEL = T.cells.length;
 
   // ------------------------------------------------------------ geometría
-  const DIST = [];
-  for (let a = 0; a < NCEL; a++) { const d = new Uint8Array(NCEL).fill(30); d[a] = 0; const q = [a]; while (q.length) { const c = q.shift(); T.MOVES[c].forEach((n) => { if (d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); } }); } DIST.push(d); }
+  let DIST, CEL, PASO, MINI = null;
+  const GEO = {}, MODELO = {}; // uno por tablero: el completo y el del modo rápido
   const BAL = T.BALIZAS, ESB = new Uint8Array(NCEL), ESP = new Uint8Array(NCEL); BAL.forEach((c) => { ESB[c] = 1; }); T.PORTALES.forEach((p) => p.forEach((c) => { ESP[c] = 1; }));
-  // rasgos fijos de cada casilla vistos por cada jugador
-  const CEL = [0, 1].map((y) => T.cells.map((c) => {
-    const f = new Float32Array(15); f[c.r] = 1; const a = (c.am - (y === 0 ? 180 : 0)) * Math.PI / 180;
-    f[6] = c.r ? Math.cos(a) * c.r / 5 : 0; f[7] = c.r ? Math.abs(Math.sin(a)) * c.r / 5 : 0; f[8] = c.spawn === y ? 1 : 0; f[9] = c.spawn === 1 - y ? 1 : 0; f[10] = ESB[c.idx]; f[11] = ESP[c.idx]; f[12] = c.idx === T.CENTER ? 1 : 0;
-    f[13] = DIST[c.idx][T.CENTER] / 8; f[14] = Math.min(...BAL.map((b) => DIST[c.idx][b])) / 8; return f; }));
+  function geometria() {
+    const DIST = [];
+    for (let a = 0; a < NCEL; a++) { const d = new Uint8Array(NCEL).fill(30); d[a] = 0; const q = [a]; while (q.length) { const c = q.shift(); T.MOVES[c].forEach((n) => { if (d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); } }); } DIST.push(d); }
+    // rasgos fijos de cada casilla vistos por cada jugador
+    const CEL = [0, 1].map((y) => T.cells.map((c) => {
+      const f = new Float32Array(15); f[c.r] = 1; const a = (c.am - (y === 0 ? 180 : 0)) * Math.PI / 180;
+      f[6] = c.r ? Math.cos(a) * c.r / 5 : 0; f[7] = c.r ? Math.abs(Math.sin(a)) * c.r / 5 : 0; f[8] = c.spawn === y ? 1 : 0; f[9] = c.spawn === 1 - y ? 1 : 0; f[10] = ESB[c.idx]; f[11] = ESP[c.idx]; f[12] = c.idx === T.CENTER ? 1 : 0;
+      f[13] = DIST[c.idx][T.CENTER] / 8; f[14] = Math.min(...BAL.map((b) => DIST[c.idx][b])) / 8; return f; }));
+    const PASO = T.cells.map((c) => { const s = T.ADJ[c.idx].slice(), q = T.portalDe(c.idx); if (q !== null) s.push(q); return s; });
+    return { DIST, CEL, PASO };
+  }
+  // prepara la geometría y la red del tablero que se está usando
+  function tablero() {
+    const m = T.mini ? 1 : 0; if (m === MINI) return; MINI = m;
+    if (!GEO[m]) GEO[m] = geometria(); DIST = GEO[m].DIST; CEL = GEO[m].CEL; PASO = GEO[m].PASO;
+    if (MODELO[m]) ({ W, EQ, PW, POL } = MODELO[m]);
+  }
 
   // ------------------------------------------------------------ pesos y tabla
   let W = null, PW = null, POL = null, EQ = null;
@@ -31,10 +43,11 @@
   // ------------------------------------------------------------ posición compacta vista por `yo`
   // 0-15 mías, 16-31 rivales
   class Pos {
-    constructor() { this.card = new Int8Array(32); this.lead = new Int8Array(32); this.cell = new Int16Array(32); this.kc = new Int8Array(32); this.kl = new Int8Array(32); this.bal = 1; }
+    constructor() { this.card = new Int8Array(32); this.lead = new Int8Array(32); this.cell = new Int16Array(32); this.kc = new Int8Array(32); this.kl = new Int8Array(32); this.bal = 1; this.cell.fill(-1); }
     copia() { const p = new Pos(); p.card.set(this.card); p.lead.set(this.lead); p.cell.set(this.cell); p.kc.set(this.kc); p.kl.set(this.kl); Object.assign(p, { yo: this.yo, turno: this.turno, movs: this.movs, cPid: this.cPid, cN: this.cN, res: this.res.slice(), sinC: this.sinC, bal: this.bal, media: this.media, ids: this.ids }); return p; }
   }
   function leer(game, yo) {
+    tablero();
     const p = new Pos(); p.yo = yo; p.bal = game.balizas().length ? 1 : 0; p.ids = {}; let m = 0, r = 16; const vistas = new Uint8Array(NC);
     game.s.pieces.forEach((x) => {
       const k = x.owner === yo ? m++ : r++; p.ids[x.id] = k; p.cell[k] = x.alive && x.cell != null ? x.cell : -1;
@@ -45,6 +58,8 @@
     const c = game.s.centro, pc = game.pieceAt(T.CENTER); p.cPid = pc ? p.ids[pc.id] : -1; p.cN = c && pc && c.pid === pc.id ? c.cuenta : 0;
     p.res = [game.s.players[yo].resUsed ? 0 : 1, game.s.players[1 - yo].resUsed ? 0 : 1];
     const kl = game.s.kills; p.sinC = game.s.turnNo - (kl.length ? kl[kl.length - 1].turn : 0);
+    // en el modo rápido no hay resurrección y las 8 criaturas del rival se conocen
+    if (game.rapido) { p.res = [0, 0]; const suyas = new Uint8Array(NC); game.s.pieces.forEach((x) => { if (x.owner !== yo) suyas[CID[x.card]] = 1; }); for (let b = 0; b < NC; b++) if (!suyas[b]) vistas[b] = 1; }
     // media de cada carta contra las que aún no he visto
     const media = new Float32Array(NC); let n = 0; for (let b = 0; b < NC; b++) if (!vistas[b]) n++;
     for (let a = 0; a < NC; a++) { let s = 0; for (let b = 0; b < NC; b++) if (!vistas[b]) s += PW[a * NC + b]; media[a] = n ? s / n : 0.5; } p.media = media;
@@ -107,7 +122,7 @@
   function trasPerder(p, i, j, cellR) { if (p.lead[i] === 1) return 0; let q = caer(p, i); if (cellR !== q.cell[j]) q = mover(q, j, cellR); if (q.lead[j] < 0) q.lead[j] = 0; q.sinC = 0; q.movs = 0; return V(q); }
 
   // ------------------------------------------------------------ movimientos
-  const OPC = { ruido: 0, eps: 0, busca: 0, peso: 0.5, rng: null };
+  const OPC = { ruido: 0, eps: 0, busca: 0, peso: 0.5, calma: 12, rng: null };
   const azar = () => (OPC.rng || Math.random)();
   function candidatos(game, yo) {
     const p = leer(game, yo), quedan = game.movsPorTurno() - p.mov1 - 1, out = [];
@@ -119,7 +134,6 @@
     return out;
   }
   // mirar un paso más: qué es lo mejor que puede hacer el rival después (con lo que sé de sus piezas)
-  const PASO = T.cells.map((c) => { const s = T.ADJ[c.idx].slice(), q = T.portalDe(c.idx); if (q !== null) s.push(q); return s; });
   function peorRespuesta(p) {
     const ocup = new Int8Array(NCEL).fill(-1); for (let i = 0; i < 32; i++) if (p.cell[i] >= 0) ocup[p.cell[i]] = i; let m = 1;
     for (let j = 16; j < 32; j++) { const c = p.cell[j]; if (c < 0) continue; for (const d of PASO[c]) { const i = ocup[d]; if (i >= 16) continue; let v;
@@ -128,6 +142,8 @@
     return m;
   }
   function elegirMovimiento(game, yo) {
+    // en el modo rápido, si pasa mucho sin combates, mueve como la difícil, que va a por el centro: así la partida no se atasca
+    if (game.rapido && OPC.calma) { const kl = game.s.kills; if (game.s.turnNo - (kl.length ? kl[kl.length - 1].turn : 0) >= OPC.calma) return IA.elegirMovimiento(game, yo, 'dificil'); }
     const l = candidatos(game, yo); if (!l.length) return null;
     if (OPC.busca) { const p = leer(game, yo); l.sort((a, b) => b.v - a.v); const quedan = game.movsPorTurno() - p.mov1 - 1; l.length = Math.min(l.length, OPC.busca);
       if (l.length > 1) l.forEach((m) => { const L = OPC.peso;
@@ -167,7 +183,7 @@
   function tabla(c, st, i, modo, l, ctx, extra) { if (l.length === 1) return [0, null]; const e = POL.get(hash(clave(c, st, i, modo, ctx, extra))); return e && e[0] < l.length ? e : null; }
   const est = { si: 0, no: 0 };
   function responderCombate(s) {
-    const q = s.prompt(); if (!q) return 0; const i = q.who, c = s.c;
+    tablero(); const q = s.prompt(); if (!q) return 0; const i = q.who, c = s.c;
     if (q.type === 'alux') { const e = tabla(c, s.st, i, 'x', [1, 2], null, null); return e ? e[0] : 1; }
     if (q.type === 'target') return objetivo(s, q).r;
     if (q.type !== 'choose') return IA.responderCombate(s, 'normal');
@@ -222,29 +238,42 @@
   // ------------------------------------------------------------ equipo, líder y colocación
   // equipo: valor aprendido de cada carta (temp > 0 da variedad); líder y orden: los que más valora la red
   function posInicial(yo, army, lider) {
-    const p = new Pos(); p.yo = yo; p.turno = 0; p.movs = 0; p.mov1 = 0; p.cPid = -1; p.cN = 0; p.res = [1, 1]; p.sinC = 0; p.ids = {};
+    tablero();
+    const p = new Pos(); p.yo = yo; p.turno = 0; p.movs = 0; p.mov1 = 0; p.cPid = -1; p.cN = 0; p.res = T.mini ? [0, 0] : [1, 1]; if (T.mini) p.bal = 0; p.sinC = 0; p.ids = {};
     p.media = new Float32Array(NC); for (let a = 0; a < NC; a++) { let s = 0; for (let b = 0; b < NC; b++) s += PW[a * NC + b]; p.media[a] = s / NC; }
-    for (let n = 0; n < 16; n++) { p.card[n] = CID[army[n]]; p.lead[n] = n === lider ? 1 : 0; p.cell[n] = T.SPAWNS[yo][n]; p.kl[n] = -1; p.card[16 + n] = -1; p.lead[16 + n] = -1; p.cell[16 + n] = T.SPAWNS[1 - yo][n]; }
+    for (let n = 0; n < army.length; n++) { p.card[n] = CID[army[n]]; p.lead[n] = n === lider ? 1 : 0; p.cell[n] = T.SPAWNS[yo][n]; p.kl[n] = -1; p.card[16 + n] = -1; p.lead[16 + n] = -1; p.cell[16 + n] = T.SPAWNS[1 - yo][n]; }
     return p;
   }
   const gum = () => -Math.log(-Math.log(azar() + 1e-12) + 1e-12);
-  function equipo(temp) { return D.CHARS.map((c, k) => [c.id, (EQ ? EQ.carta[k] : 0) / (temp || 1e-6) + gum()]).sort((a, b) => b[1] - a[1]).slice(0, 16).map((x) => x[0]); }
+  function equipo(temp) { tablero(); return D.CHARS.map((c, k) => [c.id, (EQ ? EQ.carta[k] : 0) / (temp || 1e-6) + gum()]).sort((a, b) => b[1] - a[1]).slice(0, 16).map((x) => x[0]); }
   // devuelve {army (en orden de casilla), leaderNum}
-  function preparar(yo, army, temp, pasos) {
-    army = army.slice(); for (let q = 15; q > 0; q--) { const k = Math.floor(azar() * (q + 1)); [army[q], army[k]] = [army[k], army[q]]; }
+  // mini: se prepara antes de crear la partida, así que aquí se pone un momento el tablero que toca
+  function preparar(yo, army, temp, pasos, mini) {
+    const antes = T.mini; if (mini != null) T.usar(mini);
+    try { return preparar0(yo, army, temp, pasos); } finally { T.usar(antes); }
+  }
+  function preparar0(yo, army, temp, pasos) {
+    tablero();
+    army = army.slice(); for (let q = army.length - 1; q > 0; q--) { const k = Math.floor(azar() * (q + 1)); [army[q], army[k]] = [army[k], army[q]]; }
     // líder: media en unas cuantas colocaciones, más lo aprendido de resultados
-    let b = 0, bv = -1e9; army.forEach((c, n) => { let s = 0; for (const h of [n, 0, 5, 8, 15]) { const a = army.slice();[a[n], a[h]] = [a[h], a[n]]; s += lg(V(posInicial(yo, a, h))) / 5; } const v = s + (EQ ? EQ.lider[CID[c]] : 0) + (temp || 0) * gum(); if (v > bv) { bv = v; b = n; } });
+    let b = 0, bv = -1e9; army.forEach((c, n) => { let s = 0; for (const h of T.mini ? [n, 0, 2, 4, 7] : [n, 0, 5, 8, 15]) { const a = army.slice();[a[n], a[h]] = [a[h], a[n]]; s += lg(V(posInicial(yo, a, h))) / 5; } const v = s + (EQ ? EQ.lider[CID[c]] : 0) + (temp || 0) * gum(); if (v > bv) { bv = v; b = n; } });
     let lider = b, v = V(posInicial(yo, army, lider));
-    for (let k = 0; k < (pasos == null ? 60 : pasos); k++) { const x = Math.floor(azar() * 16), y = Math.floor(azar() * 16); if (x === y) continue; const a = army.slice();[a[x], a[y]] = [a[y], a[x]]; const l = lider === x ? y : lider === y ? x : lider; const w = V(posInicial(yo, a, l)); if (w > v) { v = w; army = a; lider = l; } }
+    for (let k = 0; k < (pasos == null ? 60 : pasos); k++) { const x = Math.floor(azar() * army.length), y = Math.floor(azar() * army.length); if (x === y) continue; const a = army.slice();[a[x], a[y]] = [a[y], a[x]]; const l = lider === x ? y : lider === y ? x : lider; const w = V(posInicial(yo, a, l)); if (w > v) { v = w; army = a; lider = l; } }
     return { army: army, leaderNum: lider + 1 };
   }
 
   // ------------------------------------------------------------ carga en la web (solo cuando se elige este nivel)
-  let carga = null;
-  function cargar(url) { if (!carga) carga = fetch(url, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((j) => { cargarCombate(j.combate); cargarPesos(j.w); cargarEquipos(j.eq); API.info = j.info; return API; }).catch((e) => { carga = null; throw e; }); return carga; }
-  const lista = () => !!(W && PW);
+  // mini: la del modo rápido, que está en su propio archivo (la del juego completo la actualiza sola el entrenamiento)
+  const CARGA = {};
+  function cargar(url, mini) {
+    const m = mini ? 1 : 0;
+    if (!CARGA[m]) CARGA[m] = fetch(url, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((j) => { usarModelo(j, mini); return API; }).catch((e) => { CARGA[m] = null; throw e; });
+    return CARGA[m];
+  }
+  function usarModelo(j, mini) { cargarCombate(j.combate); cargarPesos(j.w); cargarEquipos(j.eq); API.info = j.info; MODELO[mini ? 1 : 0] = { W, EQ, PW, POL }; MINI = null; }
+  const lista = (mini) => !!MODELO[mini ? 1 : 0];
 
-  const API = { cargar, lista, posInicial, equipo, preparar, Pos, leer, V, rasgos, ND, NG, H, NC, CID, clase, cargarPesos, usarPesos, cargarCombate, cargarEquipos, candidatos, elegirMovimiento, resolverPendiente, responderCombate, OPC, est, hash, PW: () => PW, W: () => W, EQ: () => EQ, F0, G0 };
+  const API = { cargar, usarModelo, lista, posInicial, equipo, preparar, Pos, leer, V, rasgos, ND, NG, H, NC, CID, clase, cargarPesos, usarPesos, cargarCombate, cargarEquipos, candidatos, elegirMovimiento, resolverPendiente, responderCombate, OPC, est, hash, PW: () => PW, W: () => W, EQ: () => EQ, F0, G0 };
   G.IA2 = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
