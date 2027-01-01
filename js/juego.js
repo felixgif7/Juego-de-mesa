@@ -403,7 +403,7 @@
     start(hp) {
       this.newCombat();
       this.st = this.c.ok ? this.c.initial() : null;
-      if (this.st && hp) [0, 1].forEach((i) => { if (hp[i] != null) this.st[1 + i][IDX.HP] = Math.min(hp[i], this.c.S[i].maxhp); });
+      if (this.st && hp) [0, 1].forEach((i) => { if (hp[i] != null) this.st[1 + i][IDX.HP] = hp[i]; }); // la vida que le queda, aunque supere la de su carta (Simbiosis, Díada)
       this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
       this.result = null;
       this.q = null;
@@ -685,7 +685,7 @@
         // nuevo combate
         this.newCombat();
         this.st = this.c.ok ? this.c.initial() : null;
-        if (this.st && keep) { this.st[0] = keep.r + 1; this.st[1 + stay][IDX.HP] = Math.min(keep.hp, this.c.S[stay].maxhp); (keep.usos || []).forEach(([k, v]) => { this.st[1 + stay][k] = v; }); }
+        if (this.st && keep) { this.st[0] = keep.r + 1; this.st[1 + stay][IDX.HP] = keep.hp; (keep.usos || []).forEach(([k, v]) => { this.st[1 + stay][k] = v; }); }
         this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
         return yield* this.run();
       }
