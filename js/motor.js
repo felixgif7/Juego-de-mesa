@@ -8,7 +8,7 @@
 
   const RULES = {
     seki_mode: 'B', nummo_ignores_cap: true, alux_same: 'keep', inti_secondary: true, cf_elem: 'OSC',
-    ghular_limit: 1, inti_heal: 'max', mavka_all_prio: false, eclipse_start: 'next', endure_mode: 'first',
+    ghular_limit: 1, inti_heal: 'max', mavka_all_prio: false, eclipse_start: 'turno', endure_mode: 'first',
     ghular_amount: 'full', last_breath_dmg: 25, voragine_base: 'pt', wake_p: 1 / 6, wake_acts: true,
     esporas_turns: 2, rebobinar: 'siguiente'
   };
@@ -485,7 +485,8 @@
       } else if (kind === 'halfnext') {
         s[HN] = 1; this.L('El siguiente ataque de ' + nm + ' hará la mitad de daño.', 'st');
       } else if (kind === 'eclipse') {
-        if (RULES.eclipse_start === 'now') { s[ECK] = val; s[ECF] = 0; s[ECT] = 2; }
+        // Felix (1-ene-2027): bloquea los 2 próximos turnos del rival; si aún no ha actuado en esta ronda, esta ya cuenta
+        if (RULES.eclipse_start === 'now' || (RULES.eclipse_start === 'turno' && ctx.pos[tgt] === null)) { s[ECK] = val; s[ECF] = 0; s[ECT] = 2; }
         else { s[ECK] = val; s[ECF] = 1; s[ECT] = 2; }
         const mv = this.S[tgt].moves[val];
         this.L(nm + ' no podrá usar ' + (mv ? mv.name : 'ese movimiento') + ' durante 2 turnos.', 'st');
