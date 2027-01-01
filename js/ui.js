@@ -139,15 +139,16 @@
   $('a-pase').onchange = (e) => { S.pase = e.target.checked; guardarAjustes(); };
   // Felix (25-dic): dos modos de juego, con balizas y sin balizas
   function pintarModo() {
-    const du = !!S.duelo, marca = (id, si) => { $(id).classList.toggle('activo', si); $(id).setAttribute('aria-checked', String(si)); };
-    marca('m-balizas', !du && !!S.balizas); marca('m-clasico', !du && !S.balizas); marca('m-duelo', du);
+    const du = !!S.duelo, ra = !du && !!S.rapido, marca = (id, si) => { $(id).classList.toggle('activo', si); $(id).setAttribute('aria-checked', String(si)); };
+    marca('m-balizas', !du && !ra && !!S.balizas); marca('m-clasico', !du && !ra && !S.balizas); marca('m-rapido', ra); marca('m-duelo', du);
     $('cr-tiempo').hidden = du; $('cr-n-jugar').textContent = du ? '2' : '3'; // el Duelo no tiene tiempo por turno
     $('b-nueva').querySelector('span').textContent = du ? 'En este dispositivo, por turnos.' : 'En este dispositivo. Cada uno elige su ejército.';
-    $('m-nota').textContent = du ? 'Solo con cartas: sin tablero ni líder. Las criaturas pelean de una en una y gana quien deja al rival sin ninguna.' : S.balizas ? 'También gana quien empiece su turno con piezas en las 4 balizas doradas.' : 'Solo se gana derrotando al líder rival o aguantando 10 turnos en el centro.';
+    $('m-nota').textContent = du ? 'Solo con cartas: sin tablero ni líder. Las criaturas pelean de una en una y gana quien deja al rival sin ninguna.' : ra ? 'Más corta: 8 criaturas por jugador y un tablero más pequeño. Gana quien derrota al líder rival o aguanta 5 turnos en el centro con el suyo.' : S.balizas ? 'También gana quien empiece su turno con piezas en las 4 balizas doradas.' : 'Solo se gana derrotando al líder rival o aguantando 10 turnos en el centro.';
   }
-  $('m-balizas').onclick = () => { S.balizas = true; S.duelo = false; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-clasico').onclick = () => { S.balizas = false; S.duelo = false; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-duelo').onclick = () => { S.duelo = true; guardarAjustes(); pintarModo(); snd('sel'); };
+  $('m-balizas').onclick = () => { S.balizas = true; S.duelo = S.rapido = false; guardarAjustes(); pintarModo(); snd('sel'); };
+  $('m-clasico').onclick = () => { S.balizas = false; S.duelo = S.rapido = false; guardarAjustes(); pintarModo(); snd('sel'); };
+  $('m-rapido').onclick = () => { S.rapido = true; S.duelo = false; guardarAjustes(); pintarModo(); snd('sel'); };
+  $('m-duelo').onclick = () => { S.duelo = true; S.rapido = false; guardarAjustes(); pintarModo(); snd('sel'); };
   pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-amenazas').checked = S.amenazas !== false;
@@ -179,7 +180,7 @@
   // páginas a pantalla completa: Ajustes y Cómo se juega (se abren encima de la portada o de la partida)
   function abrirPagina(id) {
     snd('sel');
-    if (id === 'reglas') { if (game && game.duelo && (!$('duelo').hidden || !$('combate').hidden)) RG.tab = 'duelo'; else if (RG.tab === 'duelo') RG.tab = 'reglas'; pintarReglas(); }
+    if (id === 'reglas') { if (game && game.duelo && (!$('duelo').hidden || !$('combate').hidden)) RG.tab = 'duelo'; else if (game && game.rapido && !$('partida').hidden) RG.tab = 'rapido'; else if (RG.tab === 'duelo' || RG.tab === 'rapido') RG.tab = 'reglas'; pintarReglas(); }
     $(id).hidden = false; $(id).scrollTop = 0;
   }
   function cerrarPaginas() { $('ajustes').hidden = true; $('reglas').hidden = true; }
@@ -189,7 +190,7 @@
   $('rg-cerrar').onclick = () => { $('reglas').hidden = true; };
   const RG = { tab: 'reglas', filtro: 'Todos' };
   function pintarReglas() {
-    $('rg-reglas').hidden = RG.tab !== 'reglas'; $('rg-cartas').hidden = RG.tab !== 'cartas'; $('rg-duelo').hidden = RG.tab !== 'duelo';
+    $('rg-reglas').hidden = RG.tab !== 'reglas'; $('rg-cartas').hidden = RG.tab !== 'cartas'; $('rg-duelo').hidden = RG.tab !== 'duelo'; $('rg-rapido').hidden = RG.tab !== 'rapido';
     $('reglas').querySelectorAll('[data-rg]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rg === RG.tab)));
     // las condiciones del modo con balizas solo se marcan como activas si es el modo elegido
     const conB = game && !$('partida').hidden ? !!(game.balizas && game.balizas().length) : !!S.balizas;
@@ -223,7 +224,7 @@
   $('cr-volver').onclick = () => mostrar('inicio');
   $('b-nueva').onclick = () => { if (S.duelo) sorteoDuelo(null); else empezarEjercitos(); };
   $('b-rapida').onclick = () => {
-    EJ.ia = null; EJ.online = false;
+    EJ.ia = null; EJ.online = false; EJ.rapido = false;
     EJ.players = [0, 1].map((i) => ejercitoAzar('Jugador ' + (i + 1)));
     irSorteo();
   };
@@ -231,9 +232,9 @@
   $('b-online').onclick = () => abrirOnline();
   $('b-continuar-on').onclick = () => { const so = store.get(KEY_ON); if (so) volverSala(so); };
   $('b-ia').onclick = () => {
-    const ult = store.get('jdm-ia-nivel') || 'normal';
+    let ult = store.get('jdm-ia-nivel') || 'normal'; if ((S.duelo || S.rapido) && ult === 'maestra') ult = 'dificil'; // la Maestra solo ha aprendido el juego completo
     const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><b>' + t + '</b><small>' + d + '</small></button>';
-    dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.</p><div class="niveles-ia">' +
+    dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : S.rapido ? '<p>Elige la dificultad. Después eliges un equipo preparado, lo cambias o haces el tuyo. La máquina usa uno de los preparados.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div><label class="chk"><input type="checkbox" id="ia-azar"> Empezar ya con un equipo preparado</label>' : '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.</p><div class="niveles-ia">' +
       op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div>' +
       '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
       el.querySelector('.niveles-ia').onclick = (e) => {
@@ -244,7 +245,8 @@
         $('dialogo').hidden = true;
         if (S.duelo) { sorteoDuelo(nv); return; }
         if ($('ia-azar').checked) {
-          EJ.ia = nv; EJ.players = [ejercitoAzar('Jugador'), ejercitoMaquina(nv)];
+          EJ.ia = nv; EJ.online = false; EJ.rapido = !!S.rapido;
+          EJ.players = [EJ.rapido ? ejercitoPreparado('Jugador', 'normal') : ejercitoAzar('Jugador'), ejercitoMaquina(nv)];
           irSorteo();
         } else empezarEjercitos(nv);
       };
@@ -267,11 +269,13 @@
 
   // ------------------------------------------------------------------ ejército
   const EJ = { i: 0, players: [], sel: null, filtro: 'Todos' };
-  function nuevoJugador(name) { return { name: name, army: new Array(16).fill(null), leaderNum: null, ocult: {}, sukraX: null }; }
+  // criaturas por jugador: 16, u 8 en el modo rápido
+  const NP = () => (EJ.rapido ? 8 : 16);
+  function nuevoJugador(name) { return { name: name, army: new Array(NP()).fill(null), leaderNum: null, ocult: {}, sukraX: null }; }
   function ejercitoAzar(name) {
     const p = nuevoJugador(name);
-    p.army = J.randomArmy();
-    p.leaderNum = 1 + Math.floor(Math.random() * 16);
+    p.army = J.randomArmy(null, NP());
+    p.leaderNum = 1 + Math.floor(Math.random() * NP());
     completarExtras(p);
     return p;
   }
@@ -280,7 +284,15 @@
   if (window.IA2) window.IA2.OPC.busca = 16;
   const maestra = (nivel) => nivel === 'maestra' && window.IA2.lista();
   const nivelIA = (nivel) => (nivel === 'maestra' ? 'dificil' : nivel);
+  // modo rápido: uno de los equipos preparados, con las piezas barajadas
+  function ejercitoPreparado(name, nivel) {
+    const p = nuevoJugador(name), l = J.PREPARADOS[Math.floor(Math.random() * J.PREPARADOS.length)].army.slice();
+    for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+    p.army = l; p.leaderNum = window.IA.liderSugerido(l, nivelIA(nivel)); completarExtras(p);
+    return p;
+  }
   function ejercitoMaquina(nivel) {
+    if (EJ.rapido) return ejercitoPreparado('Máquina', nivel);
     const m = ejercitoAzar('Máquina');
     if (maestra(nivel)) { const z = window.IA2.preparar(1, window.IA2.equipo(0.08), 0.1, 60); m.army = z.army; m.leaderNum = z.leaderNum; m.ocult = {}; completarExtras(m); return m; }
     nivel = nivelIA(nivel);
@@ -290,7 +302,8 @@
     return m;
   }
   function completarExtras(p) {
-    const otra = (no) => { const l = D.CHARS.filter((c) => c.id !== no); return l[Math.floor(Math.random() * l.length)].id; };
+    // en el modo rápido el rival conoce tus 8 criaturas: la carta falsa de Ocultismo sale de tu propio equipo
+    const otra = (no) => { const l = D.CHARS.filter((c) => c.id !== no && (!EJ.rapido || no === 'sukra' || p.army.filter(Boolean).length < 2 || p.army.includes(c.id))); return l[Math.floor(Math.random() * l.length)].id; };
     p.army.forEach((c, k) => {
       if ((c === 'sango' || c === 'atar') && !p.ocult[k + 1]) p.ocult[k + 1] = otra(c);
     });
@@ -298,13 +311,17 @@
     if (p.army.includes('sukra') && !p.sukraX) p.sukraX = otra('sukra');
   }
   function empezarEjercitos(nivelIA) {
-    EJ.ia = nivelIA || null; EJ.online = false;
+    EJ.ia = nivelIA || null; EJ.online = false; EJ.rapido = !!S.rapido;
     EJ.players = [nuevoJugador(EJ.ia ? 'Jugador' : 'Jugador 1'), nuevoJugador(EJ.ia ? 'Máquina' : 'Jugador 2')];
     EJ.i = 0; EJ.sel = null;
     mostrar('ejercito'); renderEj();
   }
   function renderEj() {
-    const p = EJ.players[EJ.i];
+    const p = EJ.players[EJ.i], NT = NP();
+    $('ej-prep').hidden = !EJ.rapido;
+    if (EJ.rapido) $('ej-prep').innerHTML = '<span>Equipos preparados</span>' + J.PREPARADOS.map((e) => '<button data-prep="' + e.id + '" class="' + (e.army.every((id) => p.army.includes(id)) ? 'activo' : '') + '">' + esc(e.nombre) + '</button>').join('');
+    $('ej-max').textContent = NT; $('ej-tira').classList.toggle('ocho', NT === 8);
+    $('ej-ayuda').textContent = EJ.rapido ? 'Usa un equipo preparado, cámbialo o haz el tuyo con 8 criaturas. Pulsa la corona para elegir a tu líder. El rival verá qué criaturas llevas, pero no en qué pieza va cada una ni quién es tu líder.' : 'Toca una carta para añadirla y mantenla pulsada para verla en grande. Elige 16 criaturas y pulsa la corona para elegir a tu líder. Después las colocarás sobre tus piezas viendo el tablero.';
     $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : EJ.ia === 'maestra' ? 'maestra' : 'normal') + ')' : 'Ejército de ' + p.name;
     $('ej-titulo').style.color = '';
     $('ej-nombre').value = p.name;
@@ -360,14 +377,14 @@
         D.CHARS.map((c) => '<option value="' + c.id + '"' + (p.sukraX === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
     }
     $('ej-extra').innerHTML = extra;
-    const listo = n === 16 && p.leaderNum && p.army[p.leaderNum - 1];
-    $('ej-estado').textContent = n < 16 ? 'elige ' + (16 - n) + ' más' : (listo ? 'listo' : 'elige a tu líder con la corona');
+    const listo = n === NT && p.leaderNum && p.army[p.leaderNum - 1];
+    $('ej-estado').textContent = n < NT ? 'elige ' + (NT - n) + ' más' : (listo ? 'listo' : 'elige a tu líder con la corona');
     $('ej-listo').disabled = !listo;
     // el botón dice lo que falta (estudio de UX, 25-dic)
-    $('ej-listo').textContent = n < 16 ? (16 - n === 1 ? 'Falta 1 carta' : 'Faltan ' + (16 - n) + ' cartas') : listo ? 'Listo' : 'Elige a tu líder';
-    $('ej-listo2').disabled = !listo; $('ej-listo2').textContent = n === 16 && !listo ? 'Elige líder' : 'Listo';
-    $('ej-huecos').classList.toggle('pide-lider', n === 16 && !listo);
-    $('ej-tira').classList.toggle('pide-lider', n === 16 && !listo);
+    $('ej-listo').textContent = n < NT ? (NT - n === 1 ? 'Falta 1 carta' : 'Faltan ' + (NT - n) + ' cartas') : listo ? 'Listo' : 'Elige a tu líder';
+    $('ej-listo2').disabled = !listo; $('ej-listo2').textContent = n === NT && !listo ? 'Elige líder' : 'Listo';
+    $('ej-huecos').classList.toggle('pide-lider', n === NT && !listo);
+    $('ej-tira').classList.toggle('pide-lider', n === NT && !listo);
     $('ej-volver').hidden = !!EJ.online;
     // tira fija del móvil: las 16 miniaturas y la corona del líder
     $('ej-tira').innerHTML = p.army.map((id, k) => '<button class="et' + (id ? '' : ' vacio') + (p.leaderNum === k + 1 ? ' lider' : '') + '" data-et="' + k + '" title="' + esc('Pieza ' + (k + 1) + (id ? ': ' + D.BYID[id].name : '')) + '">' + (id ? '<img src="' + img(id, true) + '" alt="">' : '') + '<span>' + (k + 1) + '</span></button>').join('');
@@ -377,6 +394,12 @@
   $('ej-listo2').onclick = () => $('ej-listo').click();
   $('ej-tira').onclick = (e) => { if (e.target.closest('[data-et]')) listaEj(true); };
   $('ej-volver').onclick = () => mostrar('crear');
+  $('ej-prep').onclick = (e) => {
+    const b = e.target.closest('[data-prep]'); if (!b) return;
+    const q = J.PREPARADOS.find((x) => x.id === b.dataset.prep), p = EJ.players[EJ.i];
+    Object.assign(p, { army: q.army.slice(), leaderNum: q.lider ? q.army.indexOf(q.lider) + 1 : null, ocult: {}, sukraX: null });
+    EJ.sel = null; snd('sel'); renderEj(); toast('Equipo «' + q.nombre + '» listo para usar o cambiar');
+  };
   $('ej-filtros').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { EJ.filtro = b.dataset.f; renderEj(); } };
   $('ej-orden').onclick = (e) => { const b = e.target.closest('[data-o]'); if (b && b.dataset.o !== S.ordenEj) { S.ordenEj = b.dataset.o; guardarAjustes(); renderEj(); } };
   function toggleCarta(id) {
@@ -441,17 +464,17 @@
   function irColocar(sigue) {
     const p = EJ.players[EJ.i];
     CO.yo = EJ.online && ON ? ON.asiento : EJ.i;
-    CO.asig = new Array(16).fill(null); CO.sel = null; CO.sigue = sigue;
+    CO.asig = new Array(NP()).fill(null); CO.sel = null; CO.sigue = sigue;
     CO.lider = p.army[p.leaderNum - 1];
     CO.ocult = {}; Object.keys(p.ocult || {}).forEach((n) => { if (p.army[n - 1]) CO.ocult[p.army[n - 1]] = p.ocult[n]; });
     CO.titulo = EJ.online && ON ? 'Coloca tu ejército · sala ' + ON.code : 'Coloca el ejército de ' + p.name;
     // partida provisional solo para dibujar el tablero; el ejército del otro lado no se muestra
     const otro = ejercitoAzar('—');
     const jug = [0, 1].map((k) => (k === CO.yo ? { name: p.name, army: p.army.slice(), leaderNum: p.leaderNum, ocult: {}, sukraX: p.sukraX } : { name: otro.name, army: otro.army, leaderNum: otro.leaderNum, ocult: otro.ocult, sukraX: otro.sukraX }));
-    game = J.Game.create({ players: jug, first: CO.yo, theme: S.tema });
+    game = J.Game.create({ rapido: EJ.rapido, players: jug, first: CO.yo, theme: S.tema });
     game.s.reglas.tiempo = 0; CO.game = game;
     // el tablero de colocar muestra el modo elegido (Felix, 26-dic: salían balizas en el modo sin balizas)
-    game.s.reglas.balizas = EJ.online && ON ? !(ON.meta && ON.meta.balizas === false) : !!S.balizas;
+    if (!EJ.rapido) game.s.reglas.balizas = EJ.online && ON ? !(ON.meta && ON.meta.balizas === false) : !!S.balizas;
     sel = null; modo = null; CAIDA = null;
     CO.activo = true;
     mostrar('partida'); $('partida').classList.add('colocando'); $('p-colocar').hidden = false;
@@ -479,8 +502,8 @@
     }).join('');
     const n = CO.asig.filter(Boolean).length;
     const kl = CO.asig.indexOf(CO.lider);
-    $('co-estado').textContent = n < 16 ? 'Colocadas ' + n + ' de 16' : nueva() && kl >= 0 ? '♛ Tu líder va en la pieza ' + (kl + 1) : 'Todas colocadas';
-    $('co-listo').disabled = n < 16;
+    $('co-estado').textContent = n < NP() ? 'Colocadas ' + n + ' de ' + NP() : nueva() && kl >= 0 ? '♛ Tu líder va en la pieza ' + (kl + 1) : 'Todas colocadas';
+    $('co-listo').disabled = n < NP();
     renderTablero();
   }
   function coPieza(k) {
@@ -506,7 +529,7 @@
   $('co-cartas').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.co) { e.preventDefault(); coCarta(e.target.dataset.co); } };
   $('co-orden').onclick = () => { CO.asig = EJ.players[EJ.i].army.slice(); CO.sel = null; renderColocar(); };
   $('co-azar').onclick = () => { const l = EJ.players[EJ.i].army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; CO.sel = null; renderColocar(); };
-  $('co-vaciar').onclick = () => { CO.asig = new Array(16).fill(null); CO.sel = null; renderColocar(); };
+  $('co-vaciar').onclick = () => { CO.asig = new Array(NP()).fill(null); CO.sel = null; renderColocar(); };
   $('co-volver').onclick = () => { cerrarColocar(); mostrar('ejercito'); renderEj(); };
   $('co-listo').onclick = () => {
     if (!CO.activo || CO.asig.some((x) => !x)) return;
@@ -552,8 +575,8 @@
   }
 
   // ------------------------------------------------------------------ ejércitos guardados (5 espacios)
-  const KEY_EJS = 'jdm-ejercitos', N_EJS = 5;
-  const ejsGuardados = () => { const l = store.get(KEY_EJS); return Array.from({ length: N_EJS }, (_, k) => (l && l[k]) || null); };
+  const N_EJS = 5, claveEjs = () => (EJ.rapido ? 'jdm-ejercitos-8' : 'jdm-ejercitos');
+  const ejsGuardados = () => { const l = store.get(claveEjs()); return Array.from({ length: N_EJS }, (_, k) => (l && l[k]) || null); };
   function miniEjercito(e) {
     return '<div class="ejg-minis">' + e.army.map((id, k) => '<span class="ejg-m' + (e.leaderNum === k + 1 ? ' lider' : '') + '" title="' + esc((k + 1) + '. ' + D.BYID[id].name + (e.leaderNum === k + 1 ? ' (líder)' : '')) + '"><img src="' + img(id, true) + '" alt="" loading="lazy"></span>').join('') + '</div>';
   }
@@ -564,9 +587,9 @@
       '<div class="ejg-cab"><span class="ejg-n">' + (k + 1) + '</span>' + (e ? '<b>' + esc(e.nombre) + '</b><small>' + esc(new Date(e.fecha).toLocaleDateString(window.I18N && window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { day: 'numeric', month: 'short' })) + '</small>' : '<span class="nota">Espacio libre</span>') + '</div>' +
       (e ? miniEjercito(e) : '') +
       '<div class="ejg-bot">' + (e ? '<button class="primario mini-btn" data-cargar="' + k + '">Usar este ejército</button>' : '') +
-      '<button class="mini-btn" data-guardar="' + k + '"' + (completo ? '' : ' disabled title="Completa los 16 y elige líder para guardarlo"') + '>' + (e ? 'Sobrescribir con el actual' : 'Guardar el actual aquí') + '</button>' +
+      '<button class="mini-btn" data-guardar="' + k + '"' + (completo ? '' : ' disabled title="Completa los ' + NP() + ' y elige líder para guardarlo"') + '>' + (e ? 'Sobrescribir con el actual' : 'Guardar el actual aquí') + '</button>' +
       (e ? '<button class="mini-btn" data-borrar="' + k + '" aria-label="Borrar">Borrar</button>' : '') + '</div></li>';
-    dialogo('Mis ejércitos', (completo ? '' : '<p class="nota">Para guardar el ejército actual, completa los 16 huecos y elige a tu líder.</p>') + '<ol class="ejg-lista">' + l.map(fila).join('') + '</ol>', [{ t: 'Cerrar' }], (cuerpo) => {
+    dialogo('Mis ejércitos', (completo ? '' : '<p class="nota">Para guardar el ejército actual, completa los ' + NP() + ' huecos y elige a tu líder.</p>') + '<ol class="ejg-lista">' + l.map(fila).join('') + '</ol>', [{ t: 'Cerrar' }], (cuerpo) => {
       cuerpo.onclick = (ev) => {
         const c = ev.target.closest('[data-cargar]'), g = ev.target.closest('[data-guardar]'), b = ev.target.closest('[data-borrar]');
         if (c) {
@@ -580,12 +603,12 @@
             { t: 'Guardar', primario: true, fn: () => {
               const nombre = ($('ejg-nombre').value || '').trim() || 'Ejército ' + (k + 1);
               l[k] = { nombre: nombre, army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX, fecha: Date.now() };
-              store.set(KEY_EJS, l); toast('Guardado en el espacio ' + (k + 1)); abrirGuardados();
+              store.set(claveEjs(), l); toast('Guardado en el espacio ' + (k + 1)); abrirGuardados();
             } },
           ], () => { const i = $('ejg-nombre'); i.focus(); i.select(); i.onkeydown = (ev2) => { if (ev2.key === 'Enter') $('dl-botones').lastChild.click(); }; });
         } else if (b) {
           const k = +b.dataset.borrar;
-          dialogo('Borrar «' + l[k].nombre + '»', '<p>Se borrará este ejército guardado.</p>', [{ t: 'Cancelar', fn: abrirGuardados }, { t: 'Borrar', primario: true, fn: () => { l[k] = null; store.set(KEY_EJS, l); abrirGuardados(); } }]);
+          dialogo('Borrar «' + l[k].nombre + '»', '<p>Se borrará este ejército guardado.</p>', [{ t: 'Cancelar', fn: abrirGuardados }, { t: 'Borrar', primario: true, fn: () => { l[k] = null; store.set(claveEjs(), l); abrirGuardados(); } }]);
         }
       };
     });
@@ -598,9 +621,17 @@
   }
 
   // ------------------------------------------------------------------ sorteo
+  // modo rápido: las 8 criaturas de cada uno se enseñan antes de empezar, siempre en el orden de la lista general
+  // (nunca por número de pieza, que es secreto)
+  function htmlEquipo(nombre, army, k) {
+    return '<div class="eq-vista"><div class="eq-nom"><span class="bola" style="background:' + colorJ(k) + '"></span><span>' + esc(nombre) + '</span></div><div class="eq-cartas">' +
+      D.CHARS.filter((c) => army.includes(c.id)).map((c) => '<button data-ver="' + c.id + '" title="' + esc(c.name) + '"><img src="' + img(c.id, true) + '" alt="' + esc(c.name) + '"></button>').join('') + '</div></div>';
+  }
+  $('so-equipos').onclick = (e) => { const v = e.target.closest('[data-ver]'); if (v) verCarta(v.dataset.ver); };
   function irSorteo(alEmpezar) {
     mostrar('sorteo'); $('so-titulo').textContent = '¿Quién empieza?'; document.querySelector('#sorteo .dado-escena').hidden = false;
     const [a, b] = EJ.players;
+    $('so-equipos').innerHTML = EJ.rapido && !alEmpezar ? EJ.players.map((p, k) => htmlEquipo(p.name, p.army, k)).join('') : '';
     caraDado($('so-dado'), 0); $('so-dado').classList.remove('rueda', 'cae');
     $('so-texto').innerHTML = '<b>' + esc(a.name) + '</b>, ¿par o impar? Si aciertas, empiezas tú.';
     $('so-botones').innerHTML = '<button data-p="0" class="primario grande">Par</button><button data-p="1" class="primario grande">Impar</button>';
@@ -620,9 +651,9 @@
         $('so-botones').innerHTML = '<button class="primario" id="so-ir">Empezar la partida</button>';
         $('so-ir').onclick = () => {
           if (alEmpezar) { alEmpezar(first); return; }
-          game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: first, theme: S.tema });
+          game = J.Game.create({ rapido: EJ.rapido, players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: first, theme: S.tema });
           CBG = null; store.del(KEY_CB);
-          game.s.reglas.tiempo = S.tiempo; game.s.reglas.balizas = !!S.balizas;
+          game.s.reglas.tiempo = S.tiempo; if (!EJ.rapido) game.s.reglas.balizas = !!S.balizas;
           if (EJ.ia) game.s.ia = { jugador: 1, nivel: EJ.ia };
           sel = null; modo = null;
           guardarPartida();
@@ -688,7 +719,7 @@
     if (S.todo || game.s.over) return { card: p.card, leader: p.leader, own: p.owner === viewer(), all: true };
     const v = game.view(viewer(), pid);
     // «De memoria» (Felix, 25-dic): fuera del combate, el juego no recuerda por ti lo que has visto del rival
-    if (!v.own && S.memoria !== 'ayuda') return { card: null, leader: null, own: false };
+    if (!v.own && S.memoria !== 'ayuda' && !game.rapido) return { card: null, leader: null, own: false };
     return v;
   }
 
@@ -719,9 +750,11 @@
     const th = TEMAS[S.tema];
     let h = '<defs><filter id="sombra" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".6" stdDeviation=".6" flood-opacity=".55"/></filter></defs>';
     // base del tablero con el hueco de los lados recortado (Felix, 26-dic): a través se ve el fondo de la pantalla
+    if (T.mini) { const q = T.R[5] + 3; h += '<g id="t-raiz"><circle r="' + q + '" fill="' + th.borde + '"/>' + [[135, 225], [315, 405]].map(([a0, a1], i) => '<path d="' + T.anilloPath(q - 2, q - .6, a0 + .5, a1 - .5) + '" fill="' + colorJ(i) + '"/>').join(''); } else
     h += '<g id="t-raiz"><path fill-rule="evenodd" fill="' + th.borde + '" d="M0 -103A103 103 0 1 1 0 103A103 103 0 1 1 0 -103Z' + T.HUECOS.map(([k0, k1]) => T.anilloPath(T.R[5], T.R_HUECO, k0 * 5.625, k1 * 5.625)).join('') + '"/>';
     T.cells.forEach((c) => {
-      let fill = c.r < 5 ? th.anillos[c.r] : (c.spawn !== null ? th.spawn : th.lateral);
+      if (T.mini && c.r === 5) return; // modo rápido: sin anillo exterior
+      let fill = c.spawn !== null ? th.spawn : c.r < 5 ? th.anillos[c.r] : th.lateral;
       if (c.r === 0) h += '<circle class="casilla" data-cell="0" r="' + T.R[1] + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
       else h += '<path class="casilla" data-cell="' + c.idx + '" d="' + T.sectorPath(c) + '" fill="' + fill + '" stroke="' + th.linea + '"/>';
     });
@@ -739,7 +772,7 @@
       h += '<title>Portal: se pasa a la otra casilla del mismo color en un movimiento</title>';
     }));
     // anillo de tiempo del turno (segundo estudio de UX, fase A): se vacía en el sentido del reloj
-    h += '<circle id="t-anillo" r="101.6" fill="none" stroke-width="1.4" pathLength="100" transform="rotate(-90)" stroke-linecap="round" pointer-events="none" style="display:none"/>';
+    h += '<circle id="t-anillo" r="' + (T.mini ? 83.4 : 101.6) + '" fill="none" stroke-width="1.4" pathLength="100" transform="rotate(-90)" stroke-linecap="round" pointer-events="none" style="display:none"/>';
     h += '<g id="t-dinamico"></g></g>';
     $('tablero').innerHTML = h;
     $('tablero').style.display = usa3d() ? 'none' : '';
@@ -901,9 +934,10 @@
     if (mejorDest && (!mejor || dmDest <= dm + 1.2)) return mejorDest;
     return mejor;
   }
+  const anchoTab = () => (T.mini ? 170 : 208); // el tablero del modo rápido es más pequeño y se ve más grande
   function aplicarZoom() {
     ZM.s = Math.min(4, Math.max(1, ZM.s));
-    const w = 208 / ZM.s, lim = (208 - w) / 2;
+    const W0 = anchoTab(), w = W0 / ZM.s, lim = (W0 - w) / 2;
     ZM.x = Math.min(lim, Math.max(-lim, ZM.x)); ZM.y = Math.min(lim, Math.max(-lim, ZM.y));
     $('tablero').setAttribute('viewBox', (ZM.x - w / 2).toFixed(2) + ' ' + (ZM.y - w / 2).toFixed(2) + ' ' + w.toFixed(2) + ' ' + w.toFixed(2));
     if (!usa3d()) $('p-centrar').hidden = ZM.s <= 1.01;
@@ -950,7 +984,7 @@
       const dx = e.clientX - ZM.ini.x, dy = e.clientY - ZM.ini.y;
       if (!ZM.movido && Math.hypot(dx, dy) < 8) return;
       ZM.movido = true;
-      const upx = (208 / ZM.s) / $('tablero').getBoundingClientRect().width;
+      const upx = (anchoTab() / ZM.s) / $('tablero').getBoundingClientRect().width;
       ZM.x = ZM.ini.zx - dx * upx; ZM.y = ZM.ini.zy - dy * upx; aplicarZoom();
     }
   });
@@ -1020,10 +1054,12 @@
   }
   function elegirCartaNota(pid) {
     const p = game.piece(pid), n = notaDe(p) || {};
-    let filtro = n.card ? D.BYID[n.card].el : D.ELEMS[0];
+    const enJuego = (c) => !game.rapido || game.s.pieces.some((q) => q.owner === p.owner && q.card === c.id); // en el modo rápido, solo sus 8
+    const elems = D.ELEMS.filter((e) => D.CHARS.some((c) => c.el === e && enJuego(c)));
+    let filtro = n.card ? D.BYID[n.card].el : elems[0];
     const pintar = (el) => {
-      el.querySelector('#nc-filtros').innerHTML = D.ELEMS.map((e) => '<button class="mini-btn' + (e === filtro ? ' si' : '') + '" data-nc-f="' + esc(e) + '">' + chipEl(e) + esc(e) + '</button>').join('');
-      el.querySelector('#nc-lista').innerHTML = D.CHARS.filter((c) => c.el === filtro).map((c) => '<button class="carta-mini' + (c.id === n.card ? ' elegida' : '') + '" data-nc="' + c.id + '"><img src="' + img(c.id, true) + '" alt=""><div class="pie"><b>' + esc(c.name) + '</b></div></button>').join('');
+      el.querySelector('#nc-filtros').innerHTML = elems.map((e) => '<button class="mini-btn' + (e === filtro ? ' si' : '') + '" data-nc-f="' + esc(e) + '">' + chipEl(e) + esc(e) + '</button>').join('');
+      el.querySelector('#nc-lista').innerHTML = D.CHARS.filter((c) => c.el === filtro && enJuego(c)).map((c) => '<button class="carta-mini' + (c.id === n.card ? ' elegida' : '') + '" data-nc="' + c.id + '"><img src="' + img(c.id, true) + '" alt=""><div class="pie"><b>' + esc(c.name) + '</b></div></button>').join('');
     };
     dialogo('¿Qué carta crees que es la pieza ' + p.num + '?', '<p class="nota">Es solo una nota para ti: el juego no te dice si aciertas.</p><div class="np-filtros" id="nc-filtros"></div><div class="rejilla" id="nc-lista"></div>',
       [{ t: 'Borrar la nota de carta', fn: () => { guardarNota(pid, { card: null }); renderPartida(); } }, { t: 'Cancelar' }], (el) => {
@@ -1581,7 +1617,7 @@
     $('p-objetivos').hidden = fin;
     if (fin) return;
     // contador público de la casilla central (Felix, 23-dic: el líder que aguanta 10 turnos allí gana)
-    const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro(), max = J.CENTRO_TURNOS || 10;
+    const pcen = game.pieceAt(window.TABLERO.CENTER), ncen = game.turnosCentro(), max = (game.s.reglas && game.s.reglas.centro) || J.CENTRO_TURNOS || 10;
     $('p-centro').hidden = false;
     $('p-centro').classList.toggle('libre', !pcen);
     $('p-centro').innerHTML = pcen
@@ -1659,13 +1695,14 @@
     renderTablero(oculto);
     renderPulgar();
     if (oculto) { $('p-fichas').hidden = true; $('p-terminar').hidden = true; }
-    if (oculto) { $('p-ficha').className = 'ficha vacia'; $('p-ficha').innerHTML = ''; $('p-propio').innerHTML = ''; $('p-rival').innerHTML = ''; $('p-log').innerHTML = ''; return; }
+    if (oculto) { $('p-ficha').className = 'ficha vacia'; $('p-ficha').innerHTML = ''; $('p-propio').innerHTML = ''; $('p-rival').innerHTML = ''; $('p-eq-rival').innerHTML = ''; $('p-log').innerHTML = ''; return; }
     renderFicha();
     const yo = S.todo ? game.cur : viewer();
     $('p-t-propio').textContent = S.todo ? 'Ejército de ' + game.name(yo) : 'Tu ejército';
     $('p-t-rival').textContent = S.todo ? 'Ejército de ' + game.name(1 - yo) : (S.memoria === 'ayuda' ? 'Lo que sabes de ' : 'Piezas de ') + game.name(1 - yo);
     $('p-propio').innerHTML = mini(yo);
     $('p-rival').innerHTML = mini(1 - yo);
+    $('p-eq-rival').innerHTML = game.rapido && !game.s.over ? htmlEquipoRival(1 - yo) : '';
     const ultimos = game.s.log.slice(-80);
     let turnoAnt = null;
     $('p-log').innerHTML = ultimos.map((l) => {
@@ -1679,6 +1716,12 @@
     $('p-pasar').textContent = terminar ? 'Terminar turno' : 'Pasar turno';
     $('p-pasar').classList.toggle('primario', !!terminar);
   }
+  // modo rápido: qué 8 criaturas lleva el rival (públicas); apagadas, las que ya han caído
+  function htmlEquipoRival(o) {
+    const pz = game.s.pieces.filter((p) => p.owner === o);
+    return '<h4>Sus 8 criaturas</h4><div class="eq-cartas">' + D.CHARS.filter((c) => pz.some((p) => p.card === c.id)).map((c) => '<button data-ver="' + c.id + '" class="' + (pz.some((p) => p.card === c.id && !p.alive) ? 'caida' : '') + '" title="' + esc(c.name) + '"><img src="' + img(c.id, true) + '" alt="' + esc(c.name) + '"></button>').join('') + '</div>';
+  }
+  $('p-eq-rival').onclick = (e) => { const v = e.target.closest('[data-ver]'); if (v) verCarta(v.dataset.ver); };
   function mini(owner) {
     return game.s.pieces.filter((p) => p.owner === owner).map((p) => {
       const v = vista(p.id), nt = !v.card && p.alive ? notaDe(p) : null, nc = nt && nt.card;
@@ -1950,7 +1993,7 @@
         '<div class="vic-nombre"><span class="bola" style="background:' + colorJ(i) + '"></span>' + esc(game.name(i)) + '</div>' +
         '<div class="vic-carta"><img src="' + img(L.card) + '" alt="Líder: ' + esc(D.BYID[L.card].name) + '">' + (L.alive ? '' : '<span class="vic-sello">Caído</span>') + '</div>' +
         '<div class="vic-lider">Líder: <b>' + esc(D.BYID[L.card].name) + '</b> · pieza ' + L.num + '</div>' +
-        '<div class="vic-stats"><span><b>' + vivos(i) + '</b>/16 en pie</span><span><b>' + bajas(i) + '</b> derrotas causadas</span></div></div>';
+        '<div class="vic-stats"><span><b>' + vivos(i) + '</b>/' + game.s.pieces.filter((p) => p.owner === i).length + ' en pie</span><span><b>' + bajas(i) + '</b> derrotas causadas</span></div></div>';
     };
     const cuerpo = '<div class="victoria' + (empate ? ' empate' : '') + '">' + (empate ? '' : '<div class="confeti">' + Array.from({ length: 28 }, (_, k) => '<i style="--x:' + Math.round(Math.random() * 100) + '%;--d:' + (Math.random() * 1.2).toFixed(2) + 's;--c:' + ['#f0b93a', '#e9e4d8', colorJ(o.winner), '#9fd36b'][k % 4] + '"></i>').join('') + '</div>') +
       '<p class="vic-razon">' + esc(o.reason) + ' · ' + game.s.turnNo + (game.s.turnNo === 1 ? ' turno' : ' turnos') + '</p><div class="vic-lados">' + lado(0) + '<span class="vic-vs">VS</span>' + lado(1) + '</div>' +
@@ -1986,7 +2029,7 @@
   // revancha: mismos jugadores, mismos ejércitos y mismo líder; se vuelve a sortear quién empieza y a colocar
   function revancha() {
     const s = game.s;
-    EJ.online = false; EJ.ia = s.ia ? s.ia.nivel : null; tuto.activo = false;
+    EJ.online = false; EJ.ia = s.ia ? s.ia.nivel : null; EJ.rapido = !!game.rapido; tuto.activo = false;
     EJ.players = [0, 1].map((i) => {
       const pz = s.pieces.filter((p) => p.owner === i).sort((a, b) => a.num - b.num), ocult = {};
       pz.forEach((p) => { if (p.ocult) ocult[p.num] = p.ocult; });
@@ -2372,7 +2415,7 @@
       '<dl><dt>Daño causado</dt><dd>' + l.causado + '</dd><dt>Daño recibido</dt><dd>' + l.recibido + '</dd>' + (l.curado ? '<dt>Curación</dt><dd>' + l.curado + '</dd>' : '') +
       '<dt>Ataques</dt><dd>' + l.ataques + (l.fallos || l.inmune ? ' <small>(' + [l.fallos ? l.fallos + (l.fallos === 1 ? ' fallado' : ' fallados') : '', l.inmune ? l.inmune + ' sin efecto' : ''].filter(Boolean).join(', ') + ')</small>' : '') + '</dd></dl></div>';
     return '<div class="resumen"><div class="rs-meta">' + r.rondas + (r.rondas === 1 ? ' ronda' : ' rondas') + (r.relevos ? ' · ' + r.relevos + ' relevo(s)' : '') + '</div><div class="rs-lados">' + lado(r.lados[0]) + lado(r.lados[1]) + '</div>' +
-      (conVivos && r.vivos ? '<div class="rs-vivos">Tras el combate: ' + [0, 1].map((o) => '<span><span class="bola" style="background:' + colorJ(o) + '"></span>' + esc(game.name(o)) + ' <b>' + r.vivos[o] + '</b>/16</span>').join('') + '</div>' : '') + '</div>';
+      (conVivos && r.vivos ? '<div class="rs-vivos">Tras el combate: ' + [0, 1].map((o) => '<span><span class="bola" style="background:' + colorJ(o) + '"></span>' + esc(game.name(o)) + ' <b>' + r.vivos[o] + '</b>/' + game.s.pieces.filter((p) => p.owner === o).length + '</span>').join('') + '</div>' : '') + '</div>';
   }
   function verResumen(k) {
     const r = game.s.combates && game.s.combates[k]; if (!r) return;
@@ -2834,7 +2877,7 @@
       const fallo = (e) => { const x = $('on-error'); if (!x) { toast(e && e.message ? e.message : 'No se pudo conectar.'); return; } x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
       $('on-crear').onclick = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 12 : 0 }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 12 : 0, rapido: !S.duelo && !!S.rapido }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
       };
       const unir = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -2887,7 +2930,7 @@
   }
   const listosAmbos = () => ON.asientos[0] && ON.asientos[0].listo && ON.asientos[1] && ON.asientos[1].listo;
   function ejercitoOnline(mio) {
-    EJ.ia = null; EJ.online = true; EJ.sel = null; EJ.filtro = 'Todos';
+    EJ.ia = null; EJ.online = true; EJ.rapido = !!(ON.meta && ON.meta.rapido); EJ.sel = null; EJ.filtro = 'Todos';
     EJ.players = [nuevoJugador('Jugador'), nuevoJugador('Jugador')];
     EJ.i = ON.asiento;
     const p = EJ.players[EJ.i]; p.name = (mio && mio.nombre) || ON.nombre || 'Jugador';
@@ -2904,7 +2947,7 @@
     };
     let h = '<div class="sala-cod"><small>Código de la sala</small><b>' + esc(ON.code) + '</b><button class="mini-btn" id="sala-copiar">Copiar</button></div>' +
       '<p class="nota">Pásale este código a tu rival: abre esta misma web, entra en «Jugar online» › «Unirme a una sala» y lo escribe.</p>' +
-      (m ? '<p class="sala-modo">Modo: <b>' + (m.duelo ? (m.duelo === 3 ? 'Duelo con 3 criaturas' : 'Duelo con 6 criaturas') : m.balizas === false ? 'sin balizas' : 'con balizas') + '</b></p>' : '') +
+      (m ? '<p class="sala-modo">Modo: <b>' + (m.duelo ? (m.duelo === 3 ? 'Duelo con 3 criaturas' : 'Duelo con 6 criaturas') : m.rapido ? 'rápido' : m.balizas === false ? 'sin balizas' : 'con balizas') + '</b></p>' : '') +
       '<ul class="sala-jug"><li><span class="bola" style="background:' + colorJ(0) + '"></span>' + estado(0) + '</li><li><span class="bola" style="background:' + colorJ(1) + '"></span>' + estado(1) + '</li></ul>';
     let bot = '';
     if (!m) h = '<p>Conectando con la sala…</p>';
@@ -2922,6 +2965,7 @@
     $('so-titulo').textContent = m && listosAmbos() ? '¿Quién empieza?' : 'Sala online';
     document.querySelector('#sorteo .dado-escena').hidden = !(m && listosAmbos());
     $('so-texto').innerHTML = h;
+    $('so-equipos').innerHTML = m && m.rapido && listosAmbos() && A.every((a) => ejercitoValido(a.ejercito, 8)) ? [0, 1].map((k) => htmlEquipo(A[k].nombre || 'Jugador', A[k].ejercito.army, k)).join('') : '';
     $('so-botones').innerHTML = bot + '<button id="sala-salir">Salir de la sala</button>';
     if (!ON.dadoVisto) { caraDado($('so-dado'), 0); }
     const cp = $('sala-copiar'); if (cp) cp.onclick = () => { try { navigator.clipboard.writeText(ON.code); toast('Código copiado'); } catch (e) { /* nada */ } };
@@ -2941,10 +2985,10 @@
     snd('dado'); let n = 0; const tick = setInterval(() => { caraDado(d, 1 + Math.floor(Math.random() * 6)); if (++n > 11) { clearInterval(tick); d.classList.remove('rueda'); void d.offsetWidth; d.classList.add('cae'); snd('dadoCae'); caraDado(d, v); } }, 85);
   }
   // valida un ejército que llega de la sala (datos de otro jugador)
-  function ejercitoValido(e) {
-    if (!e || !Array.isArray(e.army) || e.army.length !== 16) return false;
-    if (new Set(e.army).size !== 16 || !e.army.every((id) => D.BYID[id])) return false;
-    if (!(e.leaderNum >= 1 && e.leaderNum <= 16)) return false;
+  function ejercitoValido(e, n) {
+    if (!e || !Array.isArray(e.army) || e.army.length !== n) return false;
+    if (new Set(e.army).size !== n || !e.army.every((id) => D.BYID[id])) return false;
+    if (!(e.leaderNum >= 1 && e.leaderNum <= n)) return false;
     return true;
   }
   function empezarOnline(silencioso) {
@@ -2952,13 +2996,14 @@
     const A = ON.asientos;
     if (!listosAmbos() || ON.meta.apuesta == null) return;
     if (ON.meta.duelo) { empezarDueloOnline(); return; }
-    if (!ejercitoValido(A[0].ejercito) || !ejercitoValido(A[1].ejercito)) { toast('El ejército de un jugador no es válido.'); return; }
+    const rap = !!ON.meta.rapido; EJ.rapido = rap;
+    if (!ejercitoValido(A[0].ejercito, rap ? 8 : 16) || !ejercitoValido(A[1].ejercito, rap ? 8 : 16)) { toast('El ejército de un jugador no es válido.'); return; }
     const jug = [0, 1].map((k) => { const e = A[k].ejercito; return { name: String(A[k].nombre || ('Jugador ' + (k + 1))).slice(0, 20), army: e.army.slice(), leaderNum: e.leaderNum, ocult: Object.assign({}, e.ocult || {}), sukraX: D.BYID[e.sukraX] ? e.sukraX : null }; });
     jug.forEach((p) => Object.keys(p.ocult).forEach((n) => { if (!D.BYID[p.ocult[n]]) delete p.ocult[n]; }));
     if (jug[0].name === jug[1].name) jug[1].name += ' (2)';
-    game = J.Game.create({ players: jug, first: primeroSala(), theme: S.tema, semilla: ON.meta.semilla });
+    game = J.Game.create({ rapido: rap, players: jug, first: primeroSala(), theme: S.tema, semilla: ON.meta.semilla });
     game.s.online = { code: ON.code, asiento: ON.asiento };
-    game.s.reglas.balizas = ON.meta.balizas !== false; // lo elige quien crea la sala
+    if (!rap) game.s.reglas.balizas = ON.meta.balizas !== false; // lo elige quien crea la sala
     sel = null; modo = null; sesion = null;
     // ponerse al día con lo que ya se jugó
     const hechas = [];
@@ -2980,7 +3025,7 @@
   const DU = window.DUELO, cargadas = [];
   function guardarDuelo() { if (!game || !game.duelo || esOnline()) return; if (game.s.over) store.del(KEY_DU); else store.set(KEY_DU, game.guardado()); }
   function sorteoDuelo(nivel) {
-    EJ.online = false; EJ.ia = nivel;
+    EJ.online = false; EJ.ia = nivel; EJ.rapido = false;
     EJ.players = nivel ? [{ name: 'Jugador' }, { name: 'Máquina' }] : [{ name: 'Jugador 1' }, { name: 'Jugador 2' }];
     const nombres = EJ.players.map((p) => p.name);
     irSorteo((first) => abrirDuelo(new DU.Duelo({ n: 6, sel: 'doce', semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
@@ -3161,7 +3206,7 @@
     return c;
   }
   function tutoEmpezar() {
-    EJ.ia = 'facil';
+    EJ.ia = 'facil'; EJ.rapido = false;
     EJ.players = [ejercitoAzar('Jugador'), ejercitoAzar('Máquina')];
     EJ.players[1].leaderNum = window.IA.liderSugerido(EJ.players[1].army);
     game = J.Game.create({ players: EJ.players.map((p) => ({ name: p.name, army: p.army, leaderNum: p.leaderNum, ocult: p.ocult, sukraX: p.sukraX })), first: 0, theme: S.tema });

@@ -9,6 +9,15 @@
   const COLORS = ['#d23a2f', '#2a5bd7'];
   const CENTRO_TURNOS = 10;
   const ZONA_TURNO = 30;
+  // Modo rápido con tablero (Felix, 1-ene-2027): 8 criaturas, sin anillo exterior, portales, balizas, resurrección ni
+  // zona al descubierto; el líder gana con 5 turnos seguidos en el centro
+  const reglasRapido = () => ({ movs: 2, rapido: true, centro: 5, zona: null, portales: false, balizas: false, tiempo: 120 });
+  // equipos preparados del modo rápido: se pueden usar tal cual, cambiar o no usar
+  const PREPARADOS = [
+    { id: 'asalto', nombre: 'Asalto', army: ['orbak', 'danica', 'lampades', 'nummo', 'nusku', 'pitsen', 'tydrion', 'ekim'] },
+    { id: 'muro', nombre: 'Muro', army: ['ghular', 'inti', 'zuyin', 'astrion', 'onibi', 'ovda', 'keto', 'hesper'] },
+    { id: 'trampa', nombre: 'Trampa', army: ['vetal', 'vayrion', 'hyades', 'mahuika', 'seki', 'polevic', 'yara', 'nixie'] },
+  ];
   const rnd = (n, rng) => Math.floor((rng || Math.random)() * n);
   // generador pseudoaleatorio con semilla (mulberry32): en una partida online los dos dispositivos sacan las mismas tiradas
   function rngSemilla(seed) {
@@ -25,10 +34,11 @@
   class Game {
     static create(setup) {
       const g = new Game();
+      T.usar(!!setup.rapido);
       g.s = {
         v: 1, theme: setup.theme || 'grafito', hide: setup.hide !== false,
         players: setup.players.map((p, i) => ({ name: p.name || ('Jugador ' + (i + 1)), color: COLORS[i], sukraX: p.sukraX || null, resUsed: false })),
-        reglas: setup.reglas !== undefined ? setup.reglas : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' }, portales: true, balizas: true, tiempo: 120 }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
+        reglas: setup.reglas !== undefined ? setup.reglas : setup.rapido ? reglasRapido() : { movs: 2, zona: { desde: ZONA_TURNO, modo: 'pos' }, portales: true, balizas: true, tiempo: 120 }, turno: { movs: [], combate: false }, pieces: [], know: [{}, {}], cur: setup.first || 0, turnNo: 1, kills: [], log: [], over: null, lastMove: null, pending: [],
       };
       setup.players.forEach((p, i) => {
         p.army.forEach((card, n) => {
@@ -40,7 +50,8 @@
       if (setup.semilla != null) g.rng = rngSemilla(setup.semilla);
       return g;
     }
-    static load(s) { const g = new Game(); g.s = s; return g; }
+    static load(s) { const g = new Game(); g.s = s; T.usar(g.rapido); return g; }
+    get rapido() { return !!(this.s.reglas && this.s.reglas.rapido); }
 
     get cur() { return this.s.cur; }
     piece(id) { return this.s.pieces.find((p) => p.id === id); }
@@ -218,7 +229,7 @@
       if (p.alive && p.leader && p.cell === T.CENTER) {
         const pl = this.s.players[p.owner];
         const fallen = this.fallen(p.owner).filter((f) => !f.leader);
-        if (!pl.resUsed && fallen.length && this.freeSpawns(p.owner).length) {
+        if (!this.rapido && !pl.resUsed && fallen.length && this.freeSpawns(p.owner).length) {
           this.s.pending.push({ type: 'resurrect', player: p.owner });
         }
       }
@@ -284,6 +295,10 @@
         this.s.over = { winner: p.owner, reason: 'El líder de ' + this.name(p.owner) + ' ha resistido ' + objetivo + ' turnos en el centro.', centro: true };
         this.learn(1 - p.owner, p.id, { card: p.card, fake: false, leader: true, how: 'centro' });
         this.addLog(this.s.over.reason, -1, T.CENTER);
+      } else if (this.rapido && this.s.centro.cuenta === objetivo && !p.leader && !this.s.over) {
+        // en el modo rápido su dueño dice si es el líder: si no lo es, la partida sigue
+        this.learn(1 - p.owner, p.id, { leader: false });
+        this.addLog('La pieza ' + p.num + ' de ' + this.name(p.owner) + ' lleva ' + objetivo + ' turnos en el centro, pero no es su líder.', -1, T.CENTER);
       }
     }
     // casillas de baliza de la partida (Felix, 24-dic); las reglas de prueba pueden dar otras
@@ -695,13 +710,13 @@
   }
 
   // ------------------------------------------------------------------ ayudas para crear ejércitos
-  function randomArmy(rng) {
+  function randomArmy(rng, n) {
     const ids = D.CHARS.map((c) => c.id);
     for (let q = ids.length - 1; q > 0; q--) { const k = rnd(q + 1, rng); [ids[q], ids[k]] = [ids[k], ids[q]]; }
-    return ids.slice(0, 16);
+    return ids.slice(0, n || 16);
   }
 
-  const API = { Game, CombatSession, randomArmy, COLORS, rngSemilla, CENTRO_TURNOS, ZONA_TURNO };
+  const API = { PREPARADOS, Game, CombatSession, randomArmy, COLORS, rngSemilla, CENTRO_TURNOS, ZONA_TURNO };
   G.JUEGO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

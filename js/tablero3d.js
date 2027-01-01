@@ -85,24 +85,27 @@
       return g;
     }
 
+    const radioExt = () => (T.mini ? T.R[5] : 100);
     function construirTablero(tema) {
       if (grupoTablero) { scene.remove(grupoTablero); grupoTablero.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
       mallaCasilla.length = 0;
+      const mini = !!T.mini, RE = radioExt(); // modo rápido: sin anillo exterior
       const g = new THREE.Group();
       const mat = (hex, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: col(hex), roughness: 0.62, metalness: 0.05, envMapIntensity: 0.35 }, extra || {}));
       // base y canto
       // (Felix, 26-dic): el hueco de los lados atraviesa el tablero y deja ver el fondo de la pantalla
       const formaHueco = ([k0, k1]) => formaCasilla(T.R[5] + HUECO / 2, T.R_HUECO - HUECO / 2, k0 * 5.625, k1 * 5.625, HUECO / 2);
       const circulo = (r) => { const sh = new THREE.Shape(); for (let i = 0; i <= 192; i++) { const p = pf(r, (360 * i) / 192); i ? sh.lineTo(p.x, p.y) : sh.moveTo(p.x, p.y); } return sh; };
-      const conHuecos = (sh) => { T.HUECOS.forEach((h) => sh.holes.push(new THREE.Path(formaHueco(h).getPoints()))); return sh; };
-      const base = new THREE.Mesh(extruir(conHuecos(circulo(106)), 7, 0), mat(tema.borde, { roughness: 0.45, metalness: 0.25 }));
+      const conHuecos = (sh) => { if (!mini) T.HUECOS.forEach((h) => sh.holes.push(new THREE.Path(formaHueco(h).getPoints()))); return sh; };
+      const base = new THREE.Mesh(extruir(conHuecos(circulo(RE + 6)), 7, 0), mat(tema.borde, { roughness: 0.45, metalness: 0.25 }));
       base.position.y = -7; base.receiveShadow = true; base.castShadow = true; g.add(base);
       // relleno blanco entre casillas: las líneas de separación quedan macizas, casi a ras
-      const fondo = new THREE.Mesh(extruir(conHuecos(circulo(100 + HUECO / 2)), SUP - 0.08, 0), mat('#f7f6f2', { roughness: 0.7 }));
+      const fondo = new THREE.Mesh(extruir(conHuecos(circulo(RE + HUECO / 2)), SUP - 0.08, 0), mat('#f7f6f2', { roughness: 0.7 }));
       fondo.receiveShadow = true; g.add(fondo);
       const mats = {};
       T.cells.forEach((c) => {
-        const hex = c.r < 5 ? tema.anillos[c.r] : (c.spawn !== null ? tema.spawn : tema.lateral);
+        if (mini && c.r === 5) return;
+        const hex = c.spawn !== null ? tema.spawn : c.r < 5 ? tema.anillos[c.r] : tema.lateral;
         mats[hex] = mats[hex] || mat(hex);
         let forma;
         if (c.r === 0) { forma = new THREE.Shape(); forma.absarc(0, 0, T.R[1] - HUECO / 2, 0, Math.PI * 2, false); }
@@ -144,7 +147,7 @@
       grupoBalizas.visible = !!(datos.balizas && datos.balizas.length); g.add(grupoBalizas);
       // franja de color de cada zona de aparición en el canto
       [[0, 135, 225], [1, 315, 405]].forEach(([p, a0, a1]) => {
-        const m = new THREE.Mesh(extruir(formaSector(102.2, 104.6, a0 + 0.5, a1 - 0.5), 0.6, 0.2), mat(COLORES[p], { roughness: 0.3, metalness: PAL.metal, envMapIntensity: 1 }));
+        const m = new THREE.Mesh(extruir(formaSector(RE + 2.2, RE + 4.6, a0 + 0.5, a1 - 0.5), 0.6, 0.2), mat(COLORES[p], { roughness: 0.3, metalness: PAL.metal, envMapIntensity: 1 }));
         m.position.y = 0.2; g.add(m);
       });
       scene.add(g); grupoTablero = g;
@@ -308,8 +311,8 @@
     const elevBase = () => (PREF.elev != null ? PREF.elev : camera.aspect < 0.7 ? 0.62 : 0.56);
     const zoomBase = () => (PREF.cerca ? (camera.aspect < 0.7 ? 0.8 : 0.86) : 1);
     const OBJETIVO = new THREE.Vector3(0, 0, 6);
-    const objZ = () => (PREF.cerca ? (camera.aspect < 0.7 ? 34 : 26) : 6);
-    let ancho = 1, alto = 1, distBase = 230;
+    const objZ = () => (PREF.cerca ? (camera.aspect < 0.7 ? 34 : 26) : 6) * radioExt() / 100;
+    let ancho = 1, alto = 1, distBase = 230, miniCam = !!T.mini;
     function colocarCamara() {
       const d = distBase * cam.zoom;
       const z = new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.elev), Math.sin(cam.elev), Math.cos(cam.yaw) * Math.cos(cam.elev));
@@ -321,9 +324,9 @@
     function ajustarDistancia() {
       // la menor distancia con la que todo el canto del tablero cabe en pantalla
       const zoom = cam.zoom; cam.zoom = 1; const cercaAntes = PREF.cerca; PREF.cerca = false;
-      const borde = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; borde.push(new THREE.Vector3(Math.cos(a) * 107, 0, Math.sin(a) * 107)); }
+      const borde = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; borde.push(new THREE.Vector3(Math.cos(a) * (radioExt() + 7), 0, Math.sin(a) * (radioExt() + 7))); }
       const limX = camera.aspect < 1 ? 1.06 : 0.97; // en vertical se recortan un poco los lados para ganar tamaño
-      for (distBase = 120; distBase < 900; distBase += 4) {
+      for (distBase = 90; distBase < 900; distBase += 4) {
         colocarCamara(); camera.updateMatrixWorld();
         if (borde.every((p) => { const q = p.clone().project(camera); return Math.abs(q.x) < limX && q.y < 0.95 && q.y > -0.97; })) break;
       }
@@ -489,7 +492,7 @@
     return {
       setColores,
       lienzo,
-      setTema(t) { temaActual = t; construirTablero(t); },
+      setTema(t) { temaActual = t; construirTablero(t); if (miniCam !== !!T.mini) { miniCam = !!T.mini; if (ancho > 1) ajustarDistancia(); } },
       setVista,
       update,
       pedir,

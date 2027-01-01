@@ -1179,3 +1179,20 @@ body:has(#duelo:not([hidden])) #cb-menu{display:inline-grid;place-items:center;p
   .du-minis{grid-template-columns:repeat(var(--n),minmax(0,min(60px,20dvh)));justify-content:start}
 }
 body:has(#duelo:not([hidden])) .b-sonido,body:has(#duelo:not([hidden])) #b-modo{display:none}
+
+/* modo rápido con tablero (1-ene-2027) */
+.ej-prep{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+.ej-prep[hidden]{display:none}
+.ej-prep span{font-weight:700;font-size:14px;margin-right:2px}
+.ej-prep button{padding:6px 12px;border-radius:999px}
+.ej-prep button.activo{background:var(--acento);color:var(--sobre-acento,#111)}
+.ej-tira.ocho,body.ui-nueva .ej-tira.ocho{grid-template-columns:repeat(8,minmax(0,1fr))}
+.so-equipos{display:grid;gap:10px;width:min(100%,520px);margin:16px auto 0}
+.so-equipos:empty{display:none}
+.eq-nom{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;margin-bottom:4px}
+.eq-cartas{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.eq-cartas button{padding:0;min-height:0;border:0;border-radius:6px;overflow:hidden;background:var(--bg3);aspect-ratio:var(--ar)}
+.eq-cartas img{width:100%;height:100%;object-fit:cover;display:block}
+.eq-cartas .caida{opacity:.35;filter:grayscale(1)}
+#p-eq-rival h4{margin:12px 0 6px}
+#p-eq-rival:empty{display:none}

@@ -551,7 +551,7 @@
   pat(R('El líder de ' + N + ' ha resistido (\\d+) turnos en el centro\\. · (\\d+) turnos?'), (m, a, n, t) => J(a) + "'s leader held the centre for " + n + ' turns. · ' + t + (t === '1' ? ' turn' : ' turns'));
   pat(R('Coloca el ejército de ' + N), (m, a) => 'Place ' + J(a) + "'s army");
   pat(R('Coloca tu ejército · sala ' + N), (m, a) => 'Place your army · room ' + a);
-  pat(R('Colocadas (\\d+) de 16'), 'Placed $1 of 16');
+  pat(R('Colocadas (\\d+) de (\\d+)'), 'Placed $1 of $2');
   pat(R('Ver lo que ve el rival \\(' + N + '\\)'), (m, a) => 'See what your rival sees (' + J(a) + ')');
   pat(R('Ver tu carta real \\(' + N + '\\)'), (m, a) => 'See your real card (' + J(a) + ')');
   pat(R('Pieza (\\d+) \\(sin carta\\)'), 'Piece $1 (no card)');
@@ -760,6 +760,25 @@
   ex({ 'Ver resumen del combate': 'See combat summary', 'Toca una pieza para ver su carta.': 'Tap a piece to see its card.', 'Ver en 2D': 'View in 2D', 'Ver en 3D': 'View in 3D', 'Silenciar': 'Mute', 'Activar el sonido': 'Turn sound on', 'Elige líder': 'Choose leader', 'Inmunes a': 'Immune to', 'Ángulo de la cámara 3D': '3D camera angle', 'bajo': 'low', 'alto': 'high', 'Cámara 3D cercana a tu lado del tablero': '3D camera close to your side of the board', 'En la partida también puedes cambiar el ángulo deslizando dos dedos hacia arriba o hacia abajo (con el ratón, arrastrando en vertical).': 'In the game you can also change the angle by sliding two fingers up or down (with the mouse, by dragging vertically).', 'Restablecer cámara': 'Reset camera', 'SUBVEX: 48 criaturas, un líder secreto': 'SUBVEX: 48 creatures, one secret leader', 'Informe de errores': 'Error report', 'Si algo falla, el juego lo apunta aquí. Puedes copiarlo y enviármelo.': 'If something fails, the game notes it here. You can copy it and send it.', 'Ver errores': 'See errors', 'No hay ningún error apuntado.': 'No errors recorded.', 'Copiar': 'Copy', 'Copiado': 'Copied', 'Borrar': 'Delete', 'Ver ficha ▴': 'See card ▴', 'Momentos clave': 'Key moments', 'Primera caída': 'First fall', 'Última caída': 'Last fall', 'Revancha': 'Rematch', 'Cartas inmunes a los ataques de cada tipo por su elemento': 'Cards immune to each attack type because of their element',
     'Toca dos piezas para intercambiar sus cartas. Mantén pulsada una carta para verla en grande.': 'Tap two pieces to swap their cards. Hold a card to see it large.' });
   pat(/^♛ Tu líder va en la pieza (\d+)$/, '♛ Your leader is on piece $1');
+  // modo rápido con tablero (1-ene-2027)
+  ex({ 'Rápido': 'Quick', 'rápido': 'quick', 'Modo rápido': 'Quick mode', 'Equipos preparados': 'Ready-made teams', 'Asalto': 'Assault', 'Muro': 'Wall', 'Trampa': 'Trap', 'Sus 8 criaturas': 'Their 8 creatures',
+    'Más corta: 8 criaturas por jugador y un tablero más pequeño. Gana quien derrota al líder rival o aguanta 5 turnos en el centro con el suyo.': 'Shorter: 8 creatures each and a smaller board. Win by defeating the rival leader or by holding the centre with yours for 5 turns.',
+    'Elige la dificultad. Después eliges un equipo preparado, lo cambias o haces el tuyo. La máquina usa uno de los preparados.': 'Choose the difficulty. Then pick a ready-made team, change it or build your own. The computer uses one of the ready-made teams.',
+    'Empezar ya con un equipo preparado': 'Start now with a ready-made team',
+    'Usa un equipo preparado, cámbialo o haz el tuyo con 8 criaturas. Pulsa la corona para elegir a tu líder. El rival verá qué criaturas llevas, pero no en qué pieza va cada una ni quién es tu líder.': 'Use a ready-made team, change it or build your own with 8 creatures. Tap the crown to choose your leader. Your rival will see which creatures you have, but not which piece each one is or who your leader is.',
+    'Completa los 8 y elige líder para guardarlo': 'Fill all 8 and choose a leader to save it',
+    'Para guardar el ejército actual, completa los 8 huecos y elige a tu líder.': 'To save the current army, fill the 8 slots and choose your leader.',
+    'Ocho criaturas por jugador, un líder secreto y el tablero sin el anillo exterior. Los combates son como en el juego normal.': 'Eight creatures each, one secret leader and the board without its outer ring. Combats work as in the normal game.',
+    'Cada uno usa un equipo preparado, lo cambia o hace el suyo con ocho criaturas distintas.': 'Each player uses a ready-made team, changes it or builds their own with eight different creatures.',
+    'El rival ve tus ocho criaturas antes de empezar, pero no qué pieza es cada una ni quién es tu líder.': 'Your rival sees your eight creatures before the start, but not which piece each one is or who your leader is.',
+    'Las ocho piezas empiezan en las casillas claras del borde, en el lado de cada jugador.': "The eight pieces start on the light spaces at the edge, on each player's side.",
+    'Aguanta en el centro.': 'Hold the centre.', 'Qué cambia': 'What changes',
+    'Si tu líder empieza cinco turnos seguidos tuyos en la casilla central, ganas. Si otra pieza llega a cinco, se sabe que no es el líder y la partida sigue.': 'If your leader starts five of your turns in a row on the central space, you win. If another piece reaches five, everyone learns it is not the leader and the game goes on.',
+    'No hay pasillos, portales, balizas ni resurrección, y el líder no se descubre en su zona.': 'There are no corridors, portals, beacons or resurrection, and the leader is not exposed in its zone.',
+    'Las cartas que combaten quedan a la vista hasta el final.': 'Cards that fight stay visible until the end.',
+    'Una criatura que huye vuelve a una de sus casillas de salida que esté libre.': 'A creature that flees returns to one of its free starting spaces.' });
+  pat(R('La pieza (\\d+) de ' + N + ' lleva (\\d+) turnos en el centro, pero no es su líder\\.'), (m, x, a, n) => J(a) + "'s piece " + x + ' has held the centre for ' + n + ' turns, but it is not their leader.');
+  pat(/^Equipo «(.+)» listo para usar o cambiar$/, (m, a) => 'Team “' + I.t(a) + '” ready to use or change');
   // Duelo: modo solo con cartas (31-dic)
   ex({ 'Duelo': 'Duel', 'Criaturas': 'Creatures', '6 por jugador': '6 each', '3 para empezar': '3 to start with',
     'Solo con cartas: sin tablero ni líder. Las criaturas pelean de una en una y gana quien deja al rival sin ninguna.': 'Cards only: no board and no leader. Creatures fight one at a time and you win by leaving the rival with none.',

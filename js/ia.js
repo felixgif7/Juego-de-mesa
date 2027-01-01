@@ -13,8 +13,9 @@
   const prob = (a, b) => (a && b && P[a] && P[a][b] != null ? P[a][b] : 0.5);
 
   // distancias en casillas (BFS sobre las conexiones del tablero)
-  const DIST = {};
+  let DIST = {}, DIST_MINI = false;
   function dist(a) {
+    if (DIST_MINI !== !!T.mini) { DIST = {}; DIST_MINI = !!T.mini; } // el modo rápido usa otro tablero
     if (DIST[a]) return DIST[a];
     const d = new Array(T.cells.length).fill(99); d[a] = 0; const q = [a];
     while (q.length) { const c = q.shift(); (T.MOVES || T.ADJ)[c].forEach((n) => { if (d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); } }); }
@@ -33,7 +34,9 @@
   function posiblesRival(game, yo) {
     const vistas = new Set();
     game.alivePieces(1 - yo).concat(game.fallen(1 - yo)).forEach((x) => { const v = game.view(yo, x.id); if (v.card && !v.fake) vistas.add(v.card); });
-    return Object.keys(P).filter((id) => !vistas.has(id));
+    // en el modo rápido las 8 criaturas del rival se conocen desde el principio (no qué pieza es cada una)
+    const base = game.rapido ? game.s.pieces.filter((x) => x.owner !== yo).map((x) => x.card) : Object.keys(P);
+    return base.filter((id) => P[id] && !vistas.has(id));
   }
   let CACHE_POS = null;
   function mediaContra(game, yo, mia, inversa) {
@@ -107,6 +110,11 @@
     // casilla central: quién está y cuántos turnos lleva (regla de los 10 turnos)
     const pc = game.pieceAt(T.CENTER), cuentaC = game.turnosCentro ? game.turnosCentro() : 0;
     const enemigoEnCentro = pc && pc.owner !== yo ? pc : null;
+    // modo rápido: con 5 turnos en el centro hay que correr a echar a quien esté allí, y con pocas piezas ir a por el centro
+    const RAP = !!game.rapido, obC = (game.s.reglas && game.s.reglas.centro) || 10;
+    const urge = RAP && enemigoEnCentro && cuentaC >= obC - 1 && game.view(yo, enemigoEnCentro.id).leader !== false;
+    const fin = RAP && rivales.length <= 2;
+    const parada = RAP && turnosSinCombate(game) > 24; // nadie ataca: el líder se atreve a ir al centro
     todas.forEach((mv) => {
       const p = game.piece(mv.pid);
       const vm = valorMio(p);
@@ -116,9 +124,9 @@
         const g = pGana(game, yo, p, e);
         v = g * valorRival(game, yo, e) - (1 - g) * vm + W.atk + prisa * W.prisa;
         // la pieza rival del centro puede ser su líder a punto de ganar
-        if (enemigoEnCentro && e.id === enemigoEnCentro.id && game.view(yo, e.id).leader !== false) v += g * W.presion * (2 + cuentaC * 1.5);
+        if (enemigoEnCentro && e.id === enemigoEnCentro.id && game.view(yo, e.id).leader !== false) { v += g * W.presion * (2 + cuentaC * 1.5); if (RAP && cuentaC >= obC - 3) v += g * 50 * cuentaC / obC + (p.leader ? 0 : 5); }
         // el líder no se arriesga salvo que sea casi seguro
-        if (p.leader && g < W.liderG) v -= 40;
+        if (p.leader && g < W.liderG && !(urge && e.id === enemigoEnCentro.id) && !(fin && g > 0.55)) v -= 40;
         // difícil: quitar de en medio a una pieza que amenaza a otra mía (sobre todo al líder)
         if (W.amenaza) {
           let am = 0;
@@ -132,7 +140,7 @@
         if (p.leader) {
           // el líder busca el centro: para resucitar si tiene caídas y para ganar aguantando allí 10 turnos
           const dc = dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell];
-          if (caidas && !pl.resUsed) v += dc * 1.2;
+          if (caidas && !pl.resUsed && !RAP) v += dc * 1.2;
           v += dc * W.lcentro * (1 - Math.min(1, antes + despues));
           if (p.cell === T.CENTER) v -= W.quedarse * (1 + cuentaC);
           // reglas de prueba: el líder que sigue en su zona de aparición a partir del turno X se revela o cae
@@ -144,7 +152,10 @@
           }
           if (!dc) v -= 0.3;
           const cerca = rivales.reduce((m, e) => Math.min(m, dist(mv.cell)[e.cell]), 99);
-          if (cerca <= 2) v -= (3 - cerca) * W.lejos;
+          if (cerca <= 2 && !fin) v -= (3 - cerca) * W.lejos;
+          if (fin) { const pm = rivales.reduce((m, e) => Math.max(m, pPierde(game, yo, p, e)), 0); if (pm <= 0.5) v += dc * 6 + (antes < despues ? (despues - antes) * vm * 0.95 : 0); if (p.cell === T.CENTER && pm <= 0.5) v -= 20; }
+          if (urge && dc > 0) v += 30;
+          if (parada) v += p.cell === T.CENTER ? -45 : dc * 30;
         } else {
           // avanza hacia piezas rivales que le convienen (o hacia el centro si no hay)
           let obj = 0;
@@ -177,7 +188,7 @@
           // reglas de prueba: entrar en la zona rival descubre a su líder si está allí
           if (game.s.reglas && game.s.reglas.infiltra && T.cells[mv.cell].spawn === 1 - yo && T.cells[p.cell].spawn !== 1 - yo && !rivales.some((e) => game.view(yo, e.id).leader === true)) v += 1.5;
           // si el rival ocupa el centro, ir a por él cuanto más tiempo lleve
-          if (enemigoEnCentro && game.view(yo, enemigoEnCentro.id).leader !== false) v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.presion * 0.25 * (1 + cuentaC / 2);
+          if (enemigoEnCentro && game.view(yo, enemigoEnCentro.id).leader !== false) v += (dist(T.CENTER)[p.cell] - dist(T.CENTER)[mv.cell]) * W.presion * 0.25 * (1 + cuentaC / 2) * (RAP ? 3 : 1);
           // una pieza mía que no es el líder deja libre el centro para que entre mi líder (los líderes ganan allí)
           if (p.cell === T.CENTER) v += W.dejar;
           // sale de la zona de aparición

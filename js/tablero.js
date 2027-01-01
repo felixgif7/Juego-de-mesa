@@ -96,7 +96,20 @@
     return polar((rIn(c) + R[c.r + 1]) / 2, c.am);
   }
 
-  const API = { N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, BALIZAS, at, SPAWNS, spawnCell, sectorPath, anilloPath, center, polar, rIn, R_HUECO, HUECOS, CENTER: 0 };
+  // Modo rápido (Felix, 1-ene-2027): el mismo tablero sin el anillo exterior. Cada jugador sale de 8 casillas del quinto
+  // anillo (las marcadas en la corona del tablero físico). Solo hay una partida de tablero a la vez: la partida elige
+  // su tablero al crearse o cargarse, con usar(true) o usar(false).
+  const SIN_EXT = ADJ.map((l, i) => (cells[i].r === 5 ? [] : l.filter((x) => cells[x].r < 5)));
+  const SPAWNS_R = [[], []];
+  for (let n = 0; n < 8; n++) { SPAWNS_R[0].push(at(4, 19 - n)); SPAWNS_R[1].push(at(4, 3 - n)); }
+  const SPAWN_DE = [cells.map((c) => c.spawn), cells.map((c) => (SPAWNS_R[0].includes(c.idx) ? 0 : SPAWNS_R[1].includes(c.idx) ? 1 : null))];
+  function usar(mini) {
+    mini = !!mini; if (API.mini === mini) return;
+    API.mini = mini; API.ADJ = mini ? SIN_EXT : ADJ; API.MOVES = mini ? SIN_EXT : MOVES; API.CARRIL = mini ? cells.map(() => []) : CARRIL; API.SPAWNS = mini ? SPAWNS_R : SPAWNS;
+    cells.forEach((c, i) => { c.spawn = SPAWN_DE[mini ? 1 : 0][i]; });
+  }
+
+  const API = { mini: false, usar, N, R, cells, ADJ, CARRIL, MOVES, PORTALES, portalDe, BALIZAS, at, SPAWNS, spawnCell, sectorPath, anilloPath, center, polar, rIn, R_HUECO, HUECOS, CENTER: 0 };
   G.TABLERO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
