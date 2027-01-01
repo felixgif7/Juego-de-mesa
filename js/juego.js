@@ -417,12 +417,13 @@
       this.usosCombate = {}; // movimientos de un uso por combate ya gastados (pieza:movimiento)
       this.spdMods = (opts && opts.spdMods) || [0, 0];
       this.duelo = !!(opts && opts.duelo); // modo solo con cartas: redondeo a 5 y vida conservada
-      this.start(opts && opts.hp);
+      this.start(opts && opts.hp, opts && opts.gastado);
     }
-    start(hp) {
+    start(hp, gastado) {
       this.newCombat();
       this.st = this.c.ok ? this.c.initial() : null;
       if (this.st && hp) [0, 1].forEach((i) => { if (hp[i] != null) this.st[1 + i][IDX.HP] = hp[i]; }); // la vida que le queda, aunque supere la de su carta (Simbiosis, Díada)
+      if (this.st && gastado) gastado.forEach((k, i) => { if (k == null) return; this.st[1 + i][k] = 1; this.c.L(this.c.S[i].name + ' ya ha gastado su habilidad en este duelo.', 'ab'); });
       this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
       this.result = null;
       this.q = null;

@@ -10,8 +10,11 @@
   const SERPIENTE = [0, 1, 1, 0, 0, 1];
   const SERPIENTE12 = [0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0]; // con 12 cartas a la vista cada uno elige las seis suyas
 
+  // habilidades de un solo uso: si ya se han gastado, no vuelven mientras la criatura siga en la mesa (Felix, 1-ene)
+  const IDX = G.MOTOR.IDX, UN_USO = { wagyla: IDX.HITR, rahu: IDX.RED, ghular: IDX.GREG };
+
   class Duelo {
-    // cfg: { sel: 'doce' (12 cartas al azar a la vista y se elige la que se quiera; Felix, 1-ene) | nada (una pareja por elemento, lo anterior), n (6 o 3), semilla, nombres: [a, b], first, ia: nivel|null, online: {code, asiento}|null }
+    // cfg: { sel: 'doce' (12 cartas al azar a la vista y se elige la que se quiera; Felix, 1-ene) | nada (una pareja por elemento, lo anterior), n (6 o 3), semilla, gasta (las habilidades de un solo uso no se recuperan; sin él, como antes, para poder seguir duelos ya guardados), nombres: [a, b], first, ia: nivel|null, online: {code, asiento}|null }
     constructor(cfg) {
       this.duelo = true; this.cfg = cfg; this.acts = [];
       this.rng = J.rngSemilla(cfg.semilla);
@@ -91,14 +94,17 @@
       if (this.falta.length) return;
       this.fase = 'combate'; this.s.turnNo++;
       const pz = [0, 1].map((o) => this.piece(this.en[o]));
-      this.ses = new J.CombatSession(this, pz[0], pz[1], { rng: this.rng, duelo: true, hp: pz.map((p) => p.hp) });
+      this.ses = new J.CombatSession(this, pz[0], pz[1], { rng: this.rng, duelo: true, hp: pz.map((p) => p.hp), gastado: pz.map((p) => (this.cfg.gasta && p.gast ? UN_USO[p.card] : null)) });
     }
     applyCombat(sess) {
       const code = sess.result.code, A = sess.pieces;
       const cae = [code === 'B' || code === 'D', code === 'A' || code === 'D'];
       [0, 1].forEach((i) => {
         if (cae[i]) { this.s.kills.push({ turn: this.s.turnNo, killer: A[1 - i].id, victimOwner: A[i].owner }); A[i].alive = false; A[i].hp = 0; if (!cae[1 - i]) A[1 - i].kos++; }
-        else if (sess.st) A[i].hp = Math.max(0, sess.st[1 + i][0]); // la ganadora conserva solo la vida
+        else if (sess.st) { // la ganadora conserva la vida y no recupera su habilidad de un solo uso
+          A[i].hp = Math.max(0, sess.st[1 + i][0]);
+          if (this.cfg.gasta && UN_USO[A[i].card] && sess.st[1 + i][UN_USO[A[i].card]]) A[i].gast = 1;
+        }
       });
       this.ses = null;
       const v = [this.vivas(0).length, this.vivas(1).length];
@@ -139,7 +145,7 @@
     }
   }
 
-  const API = { Duelo, MAZO, FUERA };
+  const API = { UN_USO, Duelo, MAZO, FUERA };
   G.DUELO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -312,7 +312,7 @@
     'formando su ejército…': 'building their army…',
     'Código de la sala': 'Room code',
     'Copiar': 'Copy',
-    'Pásale este código a tu rival: abre esta misma web, entra en «Jugar online» › «Unirme a una sala» y lo escribe.': 'Give this code to your rival: they open this same website, go to «Play online» › «Join a room» and type it.',
+    'Pásale este código a tu rival: abre esta misma web, entra en «Jugar» › «Online» › «Unirme a una sala» y lo escribe.': 'Give this code to your rival: they open this same website, go to «Play» › «Online» › «Join a room» and type it.',
     'Conectando con la sala…': 'Connecting to the room…',
     'Sala online': 'Online room',
     'Salir de la sala': 'Leave the room',
@@ -383,6 +383,12 @@
   const R = (s) => new RegExp('^' + s + '$');
   pat(R('Turno de ' + N), (m, a) => J(a) + "'s turn");
   pat(R('Pasa el dispositivo a ' + N + '\\. Su ejército quedará a la vista\\.'), (m, a) => 'Hand the device to ' + J(a) + '. Their army will be visible.');
+  ex({ '¿Contra quién quieres jugar?': 'Who do you want to play against?', 'Después eliges el modo y la dificultad.': 'You choose the mode and the difficulty next.',
+    'Elige el modo': 'Choose the mode', 'Crear una sala: elige el modo': 'Create a room: choose the mode', 'Tu rival ya ha elegido el modo y te ha dado un código.': 'Your rival has already chosen the mode and given you a code.',
+    'Si se acaba, el turno pasa al rival. No corre durante los combates ni en el Duelo.': "If it runs out, the turn goes to the rival. It doesn't run during fights or in Duel mode.",
+    'Revelación: toca la pieza enemiga que quieres ver.': 'Revelación: tap the enemy piece you want to see.' });
+  pat(R('Pasa el dispositivo a ' + N + '\\. El otro jugador no debe mirar\\.'), (m, a) => 'Hand the device to ' + J(a) + '. The other player must not look.');
+  pat(R('Revelación de ' + N), (m, a) => J(a) + "'s Revelación");
   pat(R('Pasa el dispositivo a ' + N), (m, a) => 'Hand the device to ' + J(a));
   pat(R('\\. Su ejército quedará a la vista\\.'), '. Their army will be visible.');
   pat(R('Le toca a ' + N + '\\. Espera un momento\\.'), (m, a) => 'It is ' + J(a) + "'s turn. Wait a moment.");
@@ -631,6 +637,8 @@
   pat(R('Espejo de ' + N + ': el efecto rebota\\.'), "$1's Mirror: the effect bounces back.");
   pat(R(N + ' es inmune a bajadas de precisión\\.'), '$1 is immune to accuracy drops.');
   pat(R('La precisión de ' + N + ' baja a (\\d)/6\\.'), "$1's accuracy drops to $2/6.");
+  pat(R(N + ' ya ha gastado su habilidad en este duelo\\.'), '$1 has already spent its ability in this duel.');
+  ex({ 'Habilidad gastada': 'Ability spent' });
   pat(R(N + ' es inmune a la inmovilización\\.'), '$1 cannot be immobilised.');
   pat(R(N + ' queda inmovilizado\\.'), '$1 is immobilised.');
   pat(R(N + ' pierde 50 SPD \\((\\d+)\\)\\.'), '$1 loses 50 SPD ($2).');
@@ -799,7 +807,7 @@
     'Quien gana el dado elige una, el rival elige dos, y así de dos en dos hasta que cada uno tiene seis. La última es para quien empezó.': 'Whoever wins the die roll picks one, the rival picks two, and so on two at a time until each has six. The last one goes to whoever started.',
     'Los dos equipos quedan a la vista. Cada uno elige en secreto con quién empieza.': 'Both teams stay visible. Each player secretly chooses who starts.',
     'Se pelea como en el juego normal.': 'Fights work as in the normal game.',
-    'La que gana sigue en la mesa y conserva solo la vida que le queda. Todo lo demás empieza de cero en cada combate.': 'The winner stays on the table and keeps only its remaining HP. Everything else starts from zero in each fight.',
+    'La que gana sigue en la mesa con la vida que le queda. Si ya ha gastado una habilidad de una sola vez (Wagyla, Rahu o Ghular), no la recupera. Todo lo demás empieza de cero en cada combate.': 'The winner stays on the table with its remaining HP. If it has already spent a one-time ability (Wagyla, Rahu or Ghular), it does not get it back. Everything else starts from zero in each fight.',
     'Quien pierde elige la siguiente viendo a quién se enfrenta.': 'The loser picks the next creature knowing who it will face.',
     'Si caen las dos a la vez, los dos vuelven a elegir en secreto. Si eran las dos últimas, es empate.': 'If both fall at once, both players choose in secret again. If they were the last two, it is a draw.',
     'Los números se redondean hacia abajo, de 5 en 5: 37,5 pasa a 35.': 'Numbers are rounded down in steps of 5: 37.5 becomes 35.',

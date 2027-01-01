@@ -137,18 +137,29 @@
   pintarPiezasAjuste();
   $('a-pase').checked = S.pase; $('a-todo').checked = S.todo;
   $('a-pase').onchange = (e) => { S.pase = e.target.checked; guardarAjustes(); };
-  // Felix (25-dic): dos modos de juego, con balizas y sin balizas
-  function pintarModo() {
-    const du = !!S.duelo, ra = !du && !!S.rapido, marca = (id, si) => { $(id).classList.toggle('activo', si); $(id).setAttribute('aria-checked', String(si)); };
-    marca('m-balizas', !du && !ra && !!S.balizas); marca('m-clasico', !du && !ra && !S.balizas); marca('m-rapido', ra); marca('m-duelo', du);
-    $('cr-tiempo').hidden = du; $('cr-n-jugar').textContent = du ? '2' : '3'; // el Duelo no tiene tiempo por turno
-    $('b-nueva').querySelector('span').textContent = du ? 'En este dispositivo, por turnos.' : 'En este dispositivo. Cada uno elige su ejército.';
-    $('m-nota').textContent = du ? 'Solo con cartas: sin tablero ni líder. Las criaturas pelean de una en una y gana quien deja al rival sin ninguna.' : ra ? 'Más corta: 8 criaturas por jugador y un tablero más pequeño. Gana quien derrota al líder rival o aguanta 5 turnos en el centro con el suyo.' : S.balizas ? 'También gana quien empiece su turno con piezas en las 4 balizas doradas.' : 'Solo se gana derrotando al líder rival o aguantando 10 turnos en el centro.';
+  // crear partida (Felix, 1-ene): primero contra quién se juega y después el modo; al pulsar el modo se sigue adelante
+  const CREAR = { quien: null };
+  const QUIEN = { ia: 'Contra la máquina', dos: 'Dos jugadores', online: 'Jugar online' };
+  function pasoCrear(quien) {
+    CREAR.quien = quien;
+    $('cr-quien').hidden = !!quien; $('cr-modos').hidden = !quien;
+    $('cr-titulo').textContent = quien ? QUIEN[quien] : 'Crear partida';
+    $('cr-unirse').hidden = quien !== 'online'; $('cr-tiempo').hidden = quien === 'online'; // online siempre son 2 minutos
+    $('cr-modos-tit').textContent = quien === 'online' ? 'Crear una sala: elige el modo' : 'Elige el modo';
+    pintarModo(); window.scrollTo(0, 0);
   }
-  $('m-balizas').onclick = () => { S.balizas = true; S.duelo = S.rapido = false; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-clasico').onclick = () => { S.balizas = false; S.duelo = S.rapido = false; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-rapido').onclick = () => { S.rapido = true; S.duelo = false; guardarAjustes(); pintarModo(); snd('sel'); };
-  $('m-duelo').onclick = () => { S.duelo = true; S.rapido = false; guardarAjustes(); pintarModo(); snd('sel'); };
+  function pintarModo() {
+    const du = !!S.duelo, ra = !du && !!S.rapido, marca = (id, si) => $(id).classList.toggle('activo', si); // el último que se jugó
+    marca('m-balizas', !du && !ra && !!S.balizas); marca('m-clasico', !du && !ra && !S.balizas); marca('m-rapido', ra); marca('m-duelo', du);
+  }
+  function elegirModo(m) {
+    if (m === 'balizas' || m === 'clasico') S.balizas = m === 'balizas';
+    S.rapido = m === 'rapido'; S.duelo = m === 'duelo'; guardarAjustes(); pintarModo(); snd('sel');
+    if (CREAR.quien === 'ia') elegirNivel();
+    else if (CREAR.quien === 'online') abrirOnline('crear');
+    else if (S.duelo) sorteoDuelo(null); else empezarEjercitos();
+  }
+  ['balizas', 'clasico', 'rapido', 'duelo'].forEach((m) => { $('m-' + m).onclick = () => elegirModo(m); });
   pintarModo();
   $('a-tiempo').value = String(S.tiempo); $('a-tiempo').onchange = (e) => { S.tiempo = +e.target.value; guardarAjustes(); };
   $('a-amenazas').checked = S.amenazas !== false;
@@ -176,7 +187,7 @@
   $('a-zurdo').checked = !!S.zurdo; $('a-zurdo').onchange = (e) => { S.zurdo = e.target.checked; guardarAjustes(); aplicarUi(); };
   aplicarUi();
   $('a-todo').onchange = (e) => { S.todo = e.target.checked; guardarAjustes(); if (game) renderPartida(); };
-  $('b-jugar').onclick = () => { snd('sel'); mostrar('crear'); };
+  $('b-jugar').onclick = () => { snd('sel'); pasoCrear(null); mostrar('crear'); };
   // páginas a pantalla completa: Ajustes y Cómo se juega (se abren encima de la portada o de la partida)
   function abrirPagina(id) {
     snd('sel');
@@ -221,17 +232,14 @@
     const f = e.target.closest('[data-rf]'); if (f) { RG.filtro = f.dataset.rf; pintarReglas(); return; }
     const v = e.target.closest('[data-ver]'); if (v) verCarta(v.dataset.ver);
   });
-  $('cr-volver').onclick = () => mostrar('inicio');
-  $('b-nueva').onclick = () => { if (S.duelo) sorteoDuelo(null); else empezarEjercitos(); };
-  $('b-rapida').onclick = () => {
-    EJ.ia = null; EJ.online = false; EJ.rapido = false;
-    EJ.players = [0, 1].map((i) => ejercitoAzar('Jugador ' + (i + 1)));
-    irSorteo();
-  };
+  $('cr-volver').onclick = () => { if (CREAR.quien) pasoCrear(null); else mostrar('inicio'); };
+  $('b-nueva').onclick = () => { snd('sel'); pasoCrear('dos'); };
+  $('b-ia').onclick = () => { snd('sel'); pasoCrear('ia'); };
+  $('b-online').onclick = () => { snd('sel'); pasoCrear('online'); };
+  $('b-unirse').onclick = () => abrirOnline('unir');
   $('b-tuto').onclick = () => { EJ.online = false; tutoEmpezar(); };
-  $('b-online').onclick = () => abrirOnline();
   $('b-continuar-on').onclick = () => { const so = store.get(KEY_ON); if (so) volverSala(so); };
-  $('b-ia').onclick = () => {
+  function elegirNivel() {
     let ult = store.get('jdm-ia-nivel') || 'normal'; if (S.duelo && ult === 'maestra') ult = 'dificil'; // la Maestra no ha aprendido el Duelo
     const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><b>' + t + '</b><small>' + d + '</small></button>';
     dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : S.rapido ? '<p>Elige la dificultad. Después eliges un equipo preparado, lo cambias o haces el tuyo. La máquina usa uno de los preparados.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div><label class="chk"><input type="checkbox" id="ia-azar"> Empezar ya con un equipo preparado</label>' : '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.</p><div class="niveles-ia">' +
@@ -251,7 +259,7 @@
         } else empezarEjercitos(nv);
       };
     });
-  };
+  }
   $('b-continuar').onclick = () => {
     const sv = store.get(KEY_PART);
     if (!sv) return;
@@ -683,12 +691,13 @@
   // partida online: game.s.online = { code, asiento }
   const esOnline = () => !!(game && game.s.online);
   const yoOn = () => game.s.online.asiento;
-  const viewer = () => (esOnline() ? yoOn() : esIA() ? 1 - IAJ() : game.cur);
+  const viewer = () => (modo && modo.combate ? modo.dueno : esOnline() ? yoOn() : esIA() ? 1 - IAJ() : game.cur);
   const usaPase = () => S.pase && !S.todo && !esIA() && !esOnline();
   // quién controla a cada jugador en este dispositivo: 'local', 'ia' o 'remoto'
   const controlador = (j) => (esOnline() ? (j === yoOn() ? 'local' : 'remoto') : esIA() && j === IAJ() ? 'ia' : 'local');
   // de quién es la decisión que se espera ahora en el tablero
   function quienDecide() {
+    if (modo && modo.combate) return modo.dueno;
     const pd = game.s.pending[0];
     if (pd) return pd.type === 'flee' ? game.piece(pd.piece).owner : pd.player;
     return game.cur;
@@ -701,7 +710,7 @@
   const RITMO = { pensar: 750, mostrar: 650 };
   function jugarIA() {
     clearTimeout(jugarIA.t);
-    if (!game || !turnoIA() || !$('combate').hidden) return;
+    if (!game || !turnoIA() || !$('combate').hidden || sesion) return;
     const g = game;
     jugarIA.t = setTimeout(() => {
       if (game !== g || !turnoIA() || !$('combate').hidden) return;
@@ -1546,6 +1555,7 @@
   function clickModo(cell, pid) {
     if (modo.tipo === 'huida' && modo.celdas.includes(cell)) { modo = null; resolverPend(cell); return; }
     if (modo.tipo === 'res-casilla' && modo.celdas.includes(cell)) { const p = modo.pid; modo = null; resolverPend({ piece: p, cell: cell }); return; }
+    if (modo.combate) { if (pid && modo.candidatos.includes(pid)) modo.elige(pid); return; }
     if (modo.tipo === 'revelar' && pid && modo.candidatos.includes(pid)) {
       const who = modo.pid; modo = null;
       const r = game.doReveal(who, pid);
@@ -1667,6 +1677,7 @@
   }
   function renderPartida(oculto) {
     if (!game || game.duelo) return;
+    if (!(modo && modo.combate)) { document.body.classList.remove('eligiendo'); $('p-elige').hidden = true; }
     ajustarHoja();
     if (DOCK && DOCK.abierta) { if (oculto || CO.activo) cerrarDock(); else requestAnimationFrame(() => pintarDock()); }
     { const sp = sel && game ? game.piece(sel) : null; // resumen de la pieza elegida en la hoja cerrada
@@ -1693,7 +1704,7 @@
     if (aus) $('p-desconexion').innerHTML = '<b>' + esc(game.name(1 - yoOn())) + ' se ha desconectado.</b><div>La sala ' + esc(ON.code || '') + ' sigue abierta: si vuelve, la partida sigue donde estaba. Si sales, puedes volver desde la portada.</div><div class="botones"><button id="p-esperar">Esperar</button><button id="p-salir-sala">Salir</button></div>';
     const av = textoEstado();
     $('p-aviso').hidden = !av;
-    if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
+    if (av) $('p-aviso').innerHTML = esc(av) + (modo && modo.tipo === 'revelar' && !modo.combate ? '<div class="botones"><button id="p-cancelar">Cancelar</button></div>' : '');
     const cb = $('p-cancelar'); if (cb) cb.onclick = () => { modo = null; renderPartida(); };
     renderTablero(oculto);
     renderPulgar();
@@ -2008,7 +2019,7 @@
     const opFin = [{ t: 'Ver el tablero', fn: () => { sel = null; renderPartida(); } }];
     if (nueva() && !esOnline()) opFin.push({ t: 'Revancha', fn: revancha });
     dialogo(t, cuerpo, opFin.concat([
-      { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('crear'); } },
+      { t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); pasoCrear(null); mostrar('crear'); } },
     ]));
     renderPartida();
     $('dialogo').classList.add('es-victoria');
@@ -2042,6 +2053,25 @@
   }
 
   // ------------------------------------------------------------------ combate
+  // Revelación de Nixie en combate (Felix, 1-ene): la pieza se elige en el tablero, no en una lista
+  function revelarEnTablero(s, q, own) {
+    if (modo && modo.combate && modo.q === q) { $('combate').hidden = true; return; }
+    const empezar = () => {
+      if (sesion !== s || s.prompt() !== q) return;
+      const fuera = () => { modo = null; document.body.classList.remove('eligiendo'); $('p-elige').hidden = true; $('combate').hidden = false; renderPartida(); };
+      sel = null;
+      modo = { tipo: 'revelar', combate: true, q: q, dueno: own, candidatos: q.candidates.slice(), texto: 'Revelación: toca la pieza enemiga que quieres ver.',
+        elige: (pid) => {
+          fuera(); if (sesion !== s || s.prompt() !== q) return;
+          const p = game.piece(pid); responder(pid);
+          dialogo('Revelación', '<p>La pieza ' + p.num + ' del rival es:</p><img class="carta-grande" src="' + img(p.card) + '" alt="' + esc(D.BYID[p.card].name) + '">', [{ t: 'Entendido', primario: true }]);
+        }, fuera: fuera };
+      document.body.classList.add('eligiendo'); $('p-elige').textContent = modo.texto; $('p-elige').hidden = false;
+      $('combate').hidden = true; renderPartida();
+    };
+    if (usaPase() && !q._visto) pase('Revelación de ' + game.name(own), 'Pasa el dispositivo a ' + game.name(own) + '. El otro jugador no debe mirar.', 'Combate', () => { q._visto = true; empezar(); });
+    else empezar();
+  }
   function abrirCombate(s) {
     sesion = s;
     SND.musica('combate');
@@ -2273,6 +2303,7 @@
       if (v[IDX.ECK] >= 0) chips.push('<span class="chip mal">Eclipse: ' + esc((real.moves[v[IDX.ECK]] || {}).name || '') + '</span>');
       if (v[IDX.SH]) chips.push('<span class="chip bien">Refracción</span>');
       if (v[IDX.FURY]) chips.push('<span class="chip bien">Furia +' + 40 * v[IDX.FURY] + '</span>');
+      const unUso = s.duelo && game.cfg.gasta && !real.transformed && window.DUELO.UN_USO[p.card]; if (unUso && real.ab && v[unUso]) chips.push('<span class="chip mal">Habilidad gastada</span>');
       if (v[IDX.HN]) chips.push('<span class="chip mal">Próximo ataque a la mitad</span>');
       const base = D.BYID[p.card];
       if (real.transformed) chips.push('<span class="chip">Transformado en ' + esc(real.copiedFrom) + '</span>');
@@ -2564,6 +2595,7 @@
         pase('Elección secreta de ' + nombre, 'Pasa el dispositivo a ' + nombre + ' (' + criatura + '). El otro jugador no debe mirar.', 'Combate', () => { q._visto = true; renderCombate(); });
         return;
       }
+      if (q.type === 'target' && q.sp === 'revelacion') { pq.innerHTML = ''; revelarEnTablero(s, q, own); return; }
       const zonas = zonasActivas(who, q, false);
       let notaPre = '';
       if (PRE && (PRE.s !== s || PRE.c !== s.c)) PRE = null;
@@ -2862,7 +2894,8 @@
   }
 
   // ---------------------------------------------------------------- vestíbulo
-  async function abrirOnline() {
+  // que: 'crear' una sala con el modo ya elegido o 'unir' a la de otro
+  async function abrirOnline(que) {
     dialogo('Jugar online', '<p class="nota">Conectando…</p>', [{ t: 'Cancelar' }]);
     const ok = await OL.disponible();
     if ($('dialogo').hidden) return;
@@ -2872,20 +2905,21 @@
     }
     const nom = (store.get('jdm-nombre') || '');
     dialogo('Jugar online', '<label class="campo">Tu nombre<input id="on-nombre" maxlength="20" value="' + esc(nom) + '" placeholder="Jugador"></label>' +
-      '<div class="on-opciones"><div class="on-op"><h4>Crear una sala</h4><p class="nota">Te doy un código para que se lo pases a tu rival.</p><button class="primario" id="on-crear">Crear sala</button></div>' +
-      '<div class="on-op"><h4>Unirme a una sala</h4><input id="on-codigo" maxlength="8" placeholder="Código" autocomplete="off" spellcheck="false"><button id="on-unir">Unirme</button></div></div><p class="aviso-mov" id="on-error" hidden></p>',
+      (que === 'crear' ? '<p class="nota">Te doy un código para que se lo pases a tu rival.</p><button class="primario" id="on-crear">Crear sala</button>'
+        : '<label class="campo">Código<input id="on-codigo" maxlength="8" placeholder="Código" autocomplete="off" spellcheck="false"></label><button class="primario" id="on-unir">Unirme</button>') + '<p class="aviso-mov" id="on-error" hidden></p>',
     [{ t: 'Cancelar' }], (el) => {
       let nomFijo = null; // si se cierra la ventana mientras se conecta, el nombre ya está leído
       const nombre = () => { if (nomFijo) return nomFijo; const i = $('on-nombre'); const v = ((i && i.value) || '').trim().slice(0, 20) || 'Jugador'; store.set('jdm-nombre', v); nomFijo = v; return v; };
       const fallo = (e) => { const x = $('on-error'); if (!x) { toast(e && e.message ? e.message : 'No se pudo conectar.'); return; } x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
-      $('on-crear').onclick = async () => {
+      if (que === 'crear') $('on-crear').onclick = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 12 : 0, rapido: !S.duelo && !!S.rapido }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 13 : 0, rapido: !S.duelo && !!S.rapido }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
       };
       const unir = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
         const cod = $('on-codigo').value; nombre(); try { const r = await OL.unirse(cod, nombre()); $('dialogo').hidden = true; entrarSala(r.code, r.asiento, nombre()); } catch (e) { fallo(e); }
       };
+      if (que === 'crear') return;
       $('on-unir').onclick = unir;
       $('on-codigo').onkeydown = (e) => { if (e.key === 'Enter') unir(); };
     });
@@ -2949,7 +2983,7 @@
       return '<b>' + esc(a.nombre || 'Jugador') + '</b>' + (k === ON.asiento ? ' <small>(tú)</small>' : '') + ' · ' + (a.listo ? '<span class="on-listo">' + (ON.meta && ON.meta.duelo ? 'listo' : 'ejército listo') + '</span>' : '<span class="pp-dim">' + (ON.meta && ON.meta.duelo ? 'entrando…' : 'formando su ejército…') + '</span>');
     };
     let h = '<div class="sala-cod"><small>Código de la sala</small><b>' + esc(ON.code) + '</b><button class="mini-btn" id="sala-copiar">Copiar</button></div>' +
-      '<p class="nota">Pásale este código a tu rival: abre esta misma web, entra en «Jugar online» › «Unirme a una sala» y lo escribe.</p>' +
+      '<p class="nota">Pásale este código a tu rival: abre esta misma web, entra en «Jugar» › «Online» › «Unirme a una sala» y lo escribe.</p>' +
       (m ? '<p class="sala-modo">Modo: <b>' + (m.duelo ? (m.duelo === 3 ? 'Duelo con 3 criaturas' : 'Duelo con 6 criaturas') : m.rapido ? 'rápido' : m.balizas === false ? 'sin balizas' : 'con balizas') + '</b></p>' : '') +
       '<ul class="sala-jug"><li><span class="bola" style="background:' + colorJ(0) + '"></span>' + estado(0) + '</li><li><span class="bola" style="background:' + colorJ(1) + '"></span>' + estado(1) + '</li></ul>';
     let bot = '';
@@ -3031,7 +3065,7 @@
     EJ.online = false; EJ.ia = nivel; EJ.rapido = false;
     EJ.players = nivel ? [{ name: 'Jugador' }, { name: 'Máquina' }] : [{ name: 'Jugador 1' }, { name: 'Jugador 2' }];
     const nombres = EJ.players.map((p) => p.name);
-    irSorteo((first) => abrirDuelo(new DU.Duelo({ n: 6, sel: 'doce', semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
+    irSorteo((first) => abrirDuelo(new DU.Duelo({ n: 6, sel: 'doce', gasta: true, semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
   }
   // las cartas de los equipos se van cargando desde el principio, para que ninguna salga en blanco
   function precargarDuelo(d) { cargadas.length = 0; const ids = d.mesa ? d.mesa.map((c) => c.id) : d.pares.flatMap((x) => x.cartas); [img, (id) => img(id, true), imgG, imgV].forEach((u) => ids.forEach((id) => { const im = new Image(); im.src = u(id); cargadas.push(im); })); }
@@ -3042,7 +3076,7 @@
   function empezarDueloOnline() {
     const nombres = [0, 1].map((k) => String(ON.asientos[k].nombre || ('Jugador ' + (k + 1))).slice(0, 20));
     if (nombres[0] === nombres[1]) nombres[1] += ' (2)';
-    const d = new DU.Duelo({ n: ON.meta.duelo === 3 ? 3 : 6, sel: ON.meta.duelo === 12 ? 'doce' : undefined, semilla: ON.meta.semilla, nombres: nombres, first: primeroSala(), online: { code: ON.code, asiento: ON.asiento } });
+    const d = new DU.Duelo({ n: ON.meta.duelo === 3 ? 3 : 6, sel: ON.meta.duelo >= 12 ? 'doce' : undefined, gasta: ON.meta.duelo >= 13,  semilla: ON.meta.semilla, nombres: nombres, first: primeroSala(), online: { code: ON.code, asiento: ON.asiento } });
     game = d;
     try { while (ON.recibidas[ON.n + 1]) { aplicarSil(limpiaAcc(ON.recibidas[ON.n + 1])); ON.n++; } } catch (e) { console.error(e); desincronizada(); }
     abrirDuelo(d); procesar();
@@ -3170,7 +3204,7 @@
     const mejor = g.s.pieces.slice().sort((a, b) => b.kos - a.kos)[0];
     const n = g.s.turnNo, op = [];
     if (!esOnline()) op.push({ t: 'Revancha', fn: () => sorteoDuelo(g.cfg.ia) });
-    op.push({ t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); mostrar('crear'); } });
+    op.push({ t: 'Nueva partida', primario: true, fn: () => { if (esOnline()) salirOnline(); game = null; refrescarInicio(); pasoCrear(null); mostrar('crear'); } });
     dialogo(t, '<div class="victoria du-fin"><p class="vic-razon">' + esc(o.reason) + (n ? ' · ' + n + (n === 1 ? ' combate' : ' combates') : '') + '</p>' + duEquipos(null) +
       (mejor && mejor.kos > 1 ? '<p class="du-mejor">La mejor: <b>' + esc(D.BYID[mejor.card].name) + '</b> · ' + mejor.kos + ' victorias</p>' : '') + '</div>', op, (el) => { el.onclick = null; });
     $('dialogo').classList.add('es-victoria');
@@ -3302,7 +3336,7 @@
       if (!$('reglas').hidden || !$('ajustes').hidden) { cerrarPaginas(); return; }
       if (mano) { $('mano').hidden = true; return; }
       if (DOCK.abierta && !cb && !dlg) { cerrarDock(); return; }
-      if (!cb && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; cerrarPetalos(); renderPartida(); }
+      if (!cb && !sesion && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; cerrarPetalos(); renderPartida(); }
       return;
     }
     if (k === ' ' || k === 'Enter') {
