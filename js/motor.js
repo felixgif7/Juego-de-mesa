@@ -479,9 +479,12 @@
       } else if (kind === 'spd') {
         s[SPD] += val; this.L(nm + ' pierde 50 SPD (' + s[SPD] + ').', 'st');
       } else if (kind === 'noatk') {
-        s[NOA] |= 2; this.L(nm + ' no podrá atacar el turno que viene.', 'st');
+        // Felix (1-ene-2027): si aún no ha actuado en esta ronda, el bloqueo vale ya (bit 1); si no, en la siguiente (bit 2)
+        if (ctx.pos[tgt] === null) { s[NOA] |= 1; this.L(nm + ' no puede atacar este turno.', 'st'); }
+        else { s[NOA] |= 2; this.L(nm + ' no podrá atacar el turno que viene.', 'st'); }
       } else if (kind === 'nm1') {
-        s[NM1] |= 2; this.L(nm + ' no podrá usar su movimiento 1 el turno que viene.', 'st');
+        if (ctx.pos[tgt] === null) { s[NM1] |= 1; this.L(nm + ' no puede usar su movimiento 1 este turno.', 'st'); }
+        else { s[NM1] |= 2; this.L(nm + ' no podrá usar su movimiento 1 el turno que viene.', 'st'); }
       } else if (kind === 'halfnext') {
         s[HN] = 1; this.L('El siguiente ataque de ' + nm + ' hará la mitad de daño.', 'st');
       } else if (kind === 'eclipse') {

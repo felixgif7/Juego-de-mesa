@@ -49,7 +49,7 @@
     'Su potencia es su vida actual.': 'Its power equals its current HP.',
     'Cura 20 HP. 2 usos.': 'Heals 20 HP. 2 uses.',
     'Anula la habilidad del rival.': "Cancels the rival's ability.",
-    'El rival no puede usar su movimiento 1 el próximo turno.': 'The rival cannot use its move 1 next turn.',
+    'El rival no puede usar su movimiento 1 en su próximo turno.': 'The rival cannot use its move 1 on its next turn.',
     'Ignora cualquier aumento de defensa o reducción de daño del rival.': "Ignores any defence boost or damage reduction of the rival.",
     'Si el rival tiene más de 100 HP, hace 120 PT.': 'If the rival has more than 100 HP, it deals 120 PT.',
     'Último Aliento: si es derrotado, inflige 25 PT al rival.': 'Last Breath: if defeated, it deals 25 PT to the rival.',
@@ -98,7 +98,7 @@
     'Si el rival falla un ataque o usa un movimiento de carga, su ataque aumenta 40 PT.': 'If the rival misses an attack or uses a charging move, its attack grows by 40 PT.',
     'El rival debe repetir el último movimiento que usó.': 'The rival must repeat the last move it used.',
     'El rival pierde 10 HP al final de cada turno.': 'The rival loses 10 HP at the end of each turn.',
-    'Tira un dado: si sale par, el rival no ataca el siguiente turno.': 'Rolls a die: on an even roll, the rival cannot attack next turn.',
+    'Tira un dado: si sale par, el rival no ataca en su siguiente turno.': 'Rolls a die: on an even roll, the rival cannot attack on its next turn.',
     'Recupera el 50 % del daño infligido con ataques de tipo.': 'Recovers 50 % of the damage dealt with type attacks.',
     'Marcaje: el rival no puede ocultarse ni cambiar de posición con aliados.': 'Marking: the rival cannot hide or swap places with allies.',
     'Revela una carta del rival a tu elección. Un uso.': 'Reveals one rival card of your choice. One use.',
@@ -633,6 +633,7 @@
   pat(R(N + ' es inmune a la inmovilización\\.'), '$1 cannot be immobilised.');
   pat(R(N + ' queda inmovilizado\\.'), '$1 is immobilised.');
   pat(R(N + ' pierde 50 SPD \\((\\d+)\\)\\.'), '$1 loses 50 SPD ($2).');
+  pat(R(N + ' no puede usar su movimiento 1 este turno\\.'), '$1 cannot use its move 1 this turn.');
   pat(R(N + ' no podrá atacar el turno que viene\\.'), '$1 will not be able to attack next turn.');
   pat(R(N + ' no podrá usar su movimiento 1 el turno que viene\\.'), '$1 will not be able to use its move 1 next turn.');
   pat(R('El siguiente ataque de ' + N + ' hará la mitad de daño\\.'), "$1's next attack will deal half damage.");
