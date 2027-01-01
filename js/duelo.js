@@ -8,15 +8,20 @@
   const MAZO = D.CHARS.filter((c) => !FUERA.includes(c.id));
   // orden de elección en serpiente: A, B, B, A, A, B
   const SERPIENTE = [0, 1, 1, 0, 0, 1];
+  const SERPIENTE12 = [0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0]; // con 12 cartas a la vista cada uno elige las seis suyas
 
   class Duelo {
-    // cfg: { n (6 o 3), semilla, nombres: [a, b], first, ia: nivel|null, online: {code, asiento}|null }
+    // cfg: { sel: 'doce' (12 cartas al azar a la vista y se elige la que se quiera; Felix, 1-ene) | nada (una pareja por elemento, lo anterior), n (6 o 3), semilla, nombres: [a, b], first, ia: nivel|null, online: {code, asiento}|null }
     constructor(cfg) {
       this.duelo = true; this.cfg = cfg; this.acts = [];
       this.rng = J.rngSemilla(cfg.semilla);
       const baraja = (l) => { l = l.slice(); for (let q = l.length - 1; q > 0; q--) { const k = Math.floor(this.rng() * (q + 1)); [l[q], l[k]] = [l[k], l[q]]; } return l; };
       const n = cfg.n === 3 ? 3 : 6;
-      this.pares = baraja(D.ELEMS).slice(0, n).map((el, k) => ({
+      if (cfg.sel === 'doce') {
+        this.mesa = baraja(MAZO).slice(0, 12).sort((a, b) => D.ELEMS.indexOf(a.el) - D.ELEMS.indexOf(b.el)).map((c) => ({ id: c.id, de: null, orden: null }));
+        this.turnos = SERPIENTE12.map((x) => (cfg.first + x) % 2);
+      }
+      this.pares = this.mesa ? [] : baraja(D.ELEMS).slice(0, n).map((el, k) => ({
         el: el, cartas: baraja(MAZO.filter((c) => c.el === el)).slice(0, 2).map((c) => c.id), elige: (cfg.first + SERPIENTE[k]) % 2, sel: null }));
       this.s = { duelo: true, players: cfg.nombres.map((x) => ({ name: x })), pieces: [], ia: cfg.ia ? { jugador: 1, nivel: cfg.ia } : null, online: cfg.online || null,
         turnNo: 0, kills: [], log: [], pending: [], over: null };
@@ -41,11 +46,12 @@
 
     // ---------------------------------------------------------------- acciones
     // quién decide ahora (fuera del combate)
-    decide() { return this.s.over ? null : this.fase === 'elige' ? this.pares[this.k].elige : this.fase === 'entra' ? this.falta[0] : null; }
+    decide() { return this.s.over ? null : this.fase === 'elige' ? (this.mesa ? this.turnos[this.k] : this.pares[this.k].elige) : this.fase === 'entra' ? this.falta[0] : null; }
     vale(a) {
       if (this.s.over) return false;
       if (a.t === 'abandona') return a.j === 0 || a.j === 1;
-      if (a.t === 'par') return this.fase === 'elige' && (a.k === 0 || a.k === 1);
+      if (a.t === 'carta') return this.fase === 'elige' && !!this.mesa && !!this.mesa[a.k] && this.mesa[a.k].de === null;
+      if (a.t === 'par') return this.fase === 'elige' && !this.mesa && (a.k === 0 || a.k === 1);
       if (a.t === 'entra') { const p = this.piece(a.pid); return this.fase === 'entra' && !!p && p.alive && p.owner === this.falta[0]; }
       const q = this.ses && this.ses.prompt();
       if (a.t === 'resp') return !!q && q.type !== 'end';
@@ -56,10 +62,18 @@
       if (!this.vale(a)) throw new Error('Duelo: acción no válida ' + JSON.stringify(a));
       this.acts.push(a);
       if (a.t === 'par') this.elegir(a.k);
+      else if (a.t === 'carta') this.coger(a.k);
       else if (a.t === 'entra') { this.falta.shift(); this.en[this.piece(a.pid).owner] = a.pid; this.entrar(); }
       else if (a.t === 'resp') this.ses.answer(a.v);
       else if (a.t === 'fin') { this.ses.answer(0); this.applyCombat(this.ses); }
       else if (a.t === 'abandona') { this.ses = null; this.fin(1 - a.j, this.name(a.j) + ' abandona.'); }
+    }
+    equipo(o) { return this.mesa ? this.mesa.filter((c) => c.de === o).sort((a, b) => a.orden - b.orden).map((c) => c.id) : this.pares.filter((x) => x.sel !== null).map((x) => x.cartas[o === x.elige ? x.sel : 1 - x.sel]); }
+    coger(k) {
+      const c = this.mesa[k]; c.de = this.turnos[this.k]; c.orden = this.k;
+      if (++this.k < this.turnos.length) return;
+      [0, 1].forEach((o) => this.equipo(o).forEach((id, q) => this.s.pieces.push({ id: 1 + o * 10 + q, owner: o, num: q + 1, el: D.BYID[id].el, card: id, hp: null, alive: true, leader: false, ocult: null, uses: {}, cell: -1, kos: 0 })));
+      this.pedir([this.cfg.first, 1 - this.cfg.first]);
     }
     elegir(k) {
       const p = this.pares[this.k]; p.sel = k;
@@ -83,7 +97,7 @@
       const code = sess.result.code, A = sess.pieces;
       const cae = [code === 'B' || code === 'D', code === 'A' || code === 'D'];
       [0, 1].forEach((i) => {
-        if (cae[i]) { A[i].alive = false; A[i].hp = 0; if (!cae[1 - i]) A[1 - i].kos++; }
+        if (cae[i]) { this.s.kills.push({ turn: this.s.turnNo, killer: A[1 - i].id, victimOwner: A[i].owner }); A[i].alive = false; A[i].hp = 0; if (!cae[1 - i]) A[1 - i].kos++; }
         else if (sess.st) A[i].hp = Math.max(0, sess.st[1 + i][0]); // la ganadora conserva solo la vida
       });
       this.ses = null;
@@ -99,6 +113,13 @@
       const yo = this.s.ia.jugador, nivel = this.s.ia.nivel, az = (l) => l[Math.floor(Math.random() * l.length)];
       const torpe = nivel === 'facil' && Math.random() < 0.6;
       const prob = (a, b) => { const p = IA.prob(a, b); return p == null ? 0.5 : p; };
+      if (this.fase === 'elige' && this.mesa) {
+        const libres = this.mesa.map((c, k) => [c, k]).filter((x) => x[0].de === null); if (torpe) return { t: 'carta', k: az(libres)[1] };
+        // cada carta vale lo bien que le va contra las del rival y contra las que aún le pueden tocar
+        const dif = nivel === 'dificil';
+        const v = (x) => { let t = 0, w = 0; this.mesa.forEach((c) => { if (c.id === x || c.de === yo) return; t += prob(x, c.id); w++; }); return w ? t / w : 0.5; };
+        return { t: 'carta', k: libres.map((l) => [v(l[0].id) + (dif ? 0 : Math.random() * 0.1), l[1]]).sort((a, b) => b[0] - a[0])[0][1] };
+      }
       if (this.fase === 'elige') {
         const par = this.pares[this.k]; if (torpe) return { t: 'par', k: az([0, 1]) };
         // cada carta vale lo bien que le va contra el mazo del modo y contra lo que ya tiene el rival

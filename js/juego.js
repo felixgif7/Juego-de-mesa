@@ -453,7 +453,8 @@
         represalia(i) {
           // «en el turno anterior»: el último turno del rival o el último propio (un aliado que atacó y cayó)
           const me = self.pieces[i], t = self.g.s.turnNo;
-          return self.g.s.kills.some((k) => k.turn >= t - 2 && k.turn < t && k.victimOwner === me.owner);
+          // en el Duelo cada turno es un combate: cuenta solo el combate anterior
+          return self.g.s.kills.some((k) => k.turn >= t - (self.g.duelo ? 1 : 2) && k.turn < t && k.victimOwner === me.owner);
         },
         useGameMove(i, m) { self.pendingUses.push([i, m.sp, !!m.combate && !m.game]); },
       };

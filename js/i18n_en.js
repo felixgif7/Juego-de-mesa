@@ -772,9 +772,10 @@
     'En este modo no se puede huir.': 'You cannot flee in this mode.', 'Caen a la vez las dos últimas criaturas.': 'The last two creatures fall at once.', 'Tras 100 rondas no cae ninguna: caen las dos.': 'After 100 rounds neither falls: both do.',
     'listo': 'ready', 'entrando…': 'joining…', 'Duelo con 3 criaturas': 'Duel with 3 creatures', 'Duelo con 6 criaturas': 'Duel with 6 creatures', 'Menú': 'Menu', 'Tú': 'You',
     'Duelo: solo con cartas': 'Duel: cards only', 'Preparación': 'Setup', 'Los combates': 'The fights', 'Cartas': 'Cards',
-    'Cada jugador tiene seis criaturas, una de cada elemento, que pelean de una en una. Gana quien deja al rival sin criaturas. No hay tablero, líder ni cambios de criatura.': 'Each player has six creatures, one of each element, fighting one at a time. You win by leaving the rival with no creatures. There is no board, no leader and no swapping.',
-    'De cada elemento salen dos cartas al azar. Uno elige una y la otra es para el rival.': 'Two random cards of each element are shown. One player picks one and the other goes to the rival.',
-    'Quien gana el dado elige en el primer elemento, el rival en el segundo y el tercero, y así hasta que cada uno ha elegido tres veces.': 'Whoever wins the die roll picks in the first element, the rival in the second and third, and so on until each has picked three times.',
+    'Cada jugador tiene seis criaturas, que pelean de una en una. Gana quien deja al rival sin criaturas. No hay tablero, líder ni cambios de criatura.': 'Each player has six creatures, fighting one at a time. You win by leaving the rival with no creatures. There is no board, no leader and no swapping.',
+    'Se ponen 12 cartas al azar boca arriba.': '12 random cards are placed face up.',
+    'Elige una criatura.': 'Pick a creature.', 'Elige dos criaturas.': 'Pick two creatures.',
+    'Quien gana el dado elige una, el rival elige dos, y así de dos en dos hasta que cada uno tiene seis. La última es para quien empezó.': 'Whoever wins the die roll picks one, the rival picks two, and so on two at a time until each has six. The last one goes to whoever started.',
     'Los dos equipos quedan a la vista. Cada uno elige en secreto con quién empieza.': 'Both teams stay visible. Each player secretly chooses who starts.',
     'Se pelea como en el juego normal.': 'Fights work as in the normal game.',
     'La que gana sigue en la mesa y conserva solo la vida que le queda. Todo lo demás empieza de cero en cada combate.': 'The winner stays on the table and keeps only its remaining HP. Everything else starts from zero in each fight.',
@@ -783,7 +784,10 @@
     'Los números se redondean hacia abajo, de 5 en 5: 37,5 pasa a 35.': 'Numbers are rounded down in steps of 5: 37.5 becomes 35.',
     'Cuando Wagyla aguanta el primer golpe, se queda con 5 HP.': 'When Wagyla endures the first hit, it is left with 5 HP.',
     'No se usan Khepri, Nixie, Alfred, Sukra, Naga, Luís y Giru.': 'Khepri, Nixie, Alfred, Sukra, Naga, Luís and Giru are not used.',
-    'No se aplican Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango y Atar) ni la habilidad de Chaak. Represalia (Pitsen) hace siempre 50.': "Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango and Atar) and Chaak's ability do not apply. Represalia (Pitsen) always deals 50." });
+    'No se aplican Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango y Atar) ni la habilidad de Chaak. Represalia (Pitsen) hace 100 si en el combate anterior cayó una criatura tuya.': "Conmutación (Hesper), Suplantación (Ekim), Ocultismo (Sango and Atar) and Chaak's ability do not apply. Represalia (Pitsen) deals 100 if one of your creatures fell in the previous fight." });
+  pat(/^Elección (\d+) de (\d+)$/, 'Pick $1 of $2');
+  pat(/^(.+): elige una criatura\.$/, (m, a) => I.t(a) + ': pick a creature.');
+  pat(/^(.+): elige dos criaturas\.$/, (m, a) => I.t(a) + ': pick two creatures.');
   pat(/^quedan (\d+)$/, '$1 left');
   pat(/^(\d) de (\d)$/, '$1 of $2');
   pat(/^HP (\d+) de (\d+)$/, 'HP $1 of $2');

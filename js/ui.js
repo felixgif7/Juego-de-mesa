@@ -2743,7 +2743,7 @@
     if (!game || game.s.over) return false;
     const rival = 1 - yoOn();
     if (a.t === 'abandona') return a.j === rival;
-    if (a.t === 'par' || a.t === 'entra') return !!game.duelo && game.decide() === rival && game.vale(a);
+    if (a.t === 'par' || a.t === 'carta' || a.t === 'entra') return !!game.duelo && game.decide() === rival && game.vale(a);
     if (a.t === 'resp') { const q = sesion && sesion.prompt(); return !!q && q.type !== 'end' && sesion.owner(q.who) === rival; }
     if (a.t === 'fin') { const q = sesion && sesion.prompt(); return !!q && q.type === 'end' && game.cur === rival; }
     if (sesion) return false;
@@ -2774,7 +2774,7 @@
         if (ON !== O || game !== g0) return;
         mover(a.pid, a.cell);
       } else if (a.t === 'resp') responder(a.v);
-      else if (a.t === 'par' || a.t === 'entra') jugarDuelo(a);
+      else if (a.t === 'par' || a.t === 'carta' || a.t === 'entra') jugarDuelo(a);
       else if (a.t === 'fin' && game.duelo) seguirCombate(sesion, null);
       else if (a.t === 'abandona' && game.duelo) { game.apply(a); trasAccion({ type: 'over' }); }
       else if (a.t === 'fin') {
@@ -2834,7 +2834,7 @@
       const fallo = (e) => { const x = $('on-error'); if (!x) { toast(e && e.message ? e.message : 'No se pudo conectar.'); return; } x.textContent = e && e.message ? e.message : 'No se pudo conectar.'; x.hidden = false; el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); };
       $('on-crear').onclick = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 6 : 0 }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
+        nombre(); try { const r = await OL.crear(nombre(), { balizas: !!S.balizas, duelo: S.duelo ? 12 : 0 }); $('dialogo').hidden = true; entrarSala(r.code, 0, nombre()); } catch (e) { fallo(e); }
       };
       const unir = async () => {
         el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -2983,10 +2983,10 @@
     EJ.online = false; EJ.ia = nivel;
     EJ.players = nivel ? [{ name: 'Jugador' }, { name: 'Máquina' }] : [{ name: 'Jugador 1' }, { name: 'Jugador 2' }];
     const nombres = EJ.players.map((p) => p.name);
-    irSorteo((first) => abrirDuelo(new DU.Duelo({ n: 6, semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
+    irSorteo((first) => abrirDuelo(new DU.Duelo({ n: 6, sel: 'doce', semilla: Math.floor(Math.random() * 4294967296), nombres: nombres, first: first, ia: nivel })));
   }
   // las cartas de los equipos se van cargando desde el principio, para que ninguna salga en blanco
-  function precargarDuelo(d) { cargadas.length = 0; d.pares.forEach((x) => x.cartas.forEach((id) => [img(id), img(id, true), imgG(id), imgV(id)].forEach((u) => { const im = new Image(); im.src = u; cargadas.push(im); }))); }
+  function precargarDuelo(d) { cargadas.length = 0; const ids = d.mesa ? d.mesa.map((c) => c.id) : d.pares.flatMap((x) => x.cartas); [img, (id) => img(id, true), imgG, imgV].forEach((u) => ids.forEach((id) => { const im = new Image(); im.src = u(id); cargadas.push(im); })); }
   function abrirDuelo(d) { game = d; sel = null; modo = null; CBG = null; sesion = null; precargarDuelo(d); $('combate').hidden = true; seguirDuelo(true); }
   function continuarDuelo() {
     try { abrirDuelo(DU.Duelo.load(store.get(KEY_DU))); } catch (e) { console.error(e); store.del(KEY_DU); refrescarInicio(); toast('No se ha podido recuperar ese duelo.'); }
@@ -2994,7 +2994,7 @@
   function empezarDueloOnline() {
     const nombres = [0, 1].map((k) => String(ON.asientos[k].nombre || ('Jugador ' + (k + 1))).slice(0, 20));
     if (nombres[0] === nombres[1]) nombres[1] += ' (2)';
-    const d = new DU.Duelo({ n: ON.meta.duelo === 3 ? 3 : 6, semilla: ON.meta.semilla, nombres: nombres, first: primeroSala(), online: { code: ON.code, asiento: ON.asiento } });
+    const d = new DU.Duelo({ n: ON.meta.duelo === 3 ? 3 : 6, sel: ON.meta.duelo === 12 ? 'doce' : undefined, semilla: ON.meta.semilla, nombres: nombres, first: primeroSala(), online: { code: ON.code, asiento: ON.asiento } });
     game = d;
     try { while (ON.recibidas[ON.n + 1]) { aplicarSil(limpiaAcc(ON.recibidas[ON.n + 1])); ON.n++; } } catch (e) { console.error(e); desincronizada(); }
     abrirDuelo(d); procesar();
@@ -3029,6 +3029,7 @@
     accion(a);
     const par = a.t === 'par' ? game.pares[game.k] : null;
     game.apply(a);
+    if (a.t === 'carta') snd('sel');
     if (!par) { seguirDuelo(); return; }
     guardarDuelo(); snd('sel');
     const g = game; pintarDuelo(par);
@@ -3040,6 +3041,13 @@
   // los dos equipos en dos filas; mientras se elige, las parejas sin repartir se ven atenuadas
   function duEquipos(par, solo) {
     const g = game, arriba = esOnline() ? yoOn() : 0;
+    if (g.mesa) {
+      const f = (o) => '<div class="du-fila"><div class="du-nom">' + duBola(o) + '<b>' + esc(duNombre(o)) + '</b></div><div class="du-minis" style="--n:6">' + g.equipo(o).map((id) => {
+        const p = g.s.pieces.find((y) => y.owner === o && y.card === id);
+        return '<button class="du-mini' + (p && !p.alive ? ' caida' : '') + '" data-ver="' + id + '" aria-label="' + esc(D.BYID[id].name) + (p && !p.alive ? ' (caída)' : '') + '"><img src="' + img(id, true) + '" alt="">' + (p && p.alive && p.hp != null ? '<span>' + p.hp + '</span>' : '') + '</button>';
+      }).join('') + '</div></div>';
+      return '<div class="du-equipos">' + (solo != null ? f(solo) : f(arriba) + f(1 - arriba)) + '</div>';
+    }
     const fila = (o) => '<div class="du-fila"><div class="du-nom">' + duBola(o) + '<b>' + esc(duNombre(o)) + '</b></div><div class="du-minis" style="--n:' + g.pares.length + '">' + g.pares.map((x) => {
       const dado = x.sel !== null, id = dado ? x.cartas[o === x.elige ? x.sel : 1 - x.sel] : x.cartas[o === arriba ? 0 : 1];
       const p = g.s.pieces.find((y) => y.owner === o && y.card === id);
@@ -3051,7 +3059,14 @@
   function pintarDuelo(par) {
     const g = game; if (!g || !g.duelo) return;
     const caja = $('du-cuerpo'); let h = '';
-    if (par || g.fase === 'elige') {
+    if (g.fase === 'elige' && g.mesa) {
+      // las 12 cartas a la vista; las ya elegidas se quedan en su sitio con el nombre de quien las tiene
+      const o = g.decide(), mio = controlador(o) === 'local', seguidas = g.turnos[g.k + 1] === o && g.turnos[g.k - 1] !== o;
+      h += '<p class="du-paso"><small>Elección ' + (g.k + 1) + ' de ' + g.turnos.length + '</small></p>';
+      h += mio ? '<p class="du-texto">' + duBola(o) + '<span>' + esc((duNombre(o) === 'Tú' ? 'E' : g.name(o) + ': e') + (seguidas ? 'lige dos criaturas.' : 'lige una criatura.')) + '</span></p>' : duEspera(esIA() ? 'Elige la máquina' : 'Elige ' + g.name(o));
+      h += '<div class="du-mesa">' + g.mesa.map((x, k) => { const c = D.BYID[x.id];
+        return '<button class="du-cand' + (x.de === null ? '' : ' cogida') + '" ' + (x.de === null ? 'data-m="' + k + '"' : 'data-ver="' + x.id + '"') + ' aria-label="' + esc(c.name) + (x.de === null ? '' : ', ' + esc(duNombre(x.de))) + '"><img src="' + img(x.id) + '" alt=""><span><b>' + esc(c.name) + '</b><small>' + (x.de === null ? (c.hp == null ? 'copia al rival' : 'HP ' + c.hp) : duBola(x.de) + esc(duNombre(x.de))) + '</small></span></button>'; }).join('') + '</div>';
+    } else if (par || g.fase === 'elige') {
       const x = par || g.pares[g.k], o = x.elige, mio = controlador(o) === 'local';
       h += '<p class="du-paso">' + chipEl(x.el) + '<b>' + esc(x.el) + '</b><small>' + (g.pares.indexOf(x) + 1) + ' de ' + g.pares.length + '</small></p>';
       h += par ? '<p class="du-texto">&nbsp;</p>' : mio ? '<p class="du-texto">' + duBola(o) + '<span>' + esc(duNombre(o) === 'Tú' ? 'Elige una. La otra es para tu rival.' : g.name(o) + ', elige una. La otra es para tu rival.') + '</span></p>' : duEspera(esIA() ? 'Elige la máquina' : 'Elige ' + g.name(o));
@@ -3077,6 +3092,7 @@
   $('du-cuerpo').onclick = (e) => {
     const g = game; if (!g || !g.duelo || g.s.over) return;
     const elegir = (id, a) => { snd('carta'); dialogo(D.BYID[id].name, '<img class="carta-grande" src="' + imgG(id) + '" alt="Carta de ' + esc(D.BYID[id].name) + '">', [{ t: 'Volver' }, { t: 'Elegir esta carta', primario: true, fn: () => { if (game === g && controlador(g.decide()) === 'local') jugarDuelo(a); } }]); };
+    const m = e.target.closest('[data-m]'); if (m) { const id = g.mesa[+m.dataset.m].id; if (controlador(g.decide()) === 'local') elegir(id, { t: 'carta', k: +m.dataset.m }); else verCarta(id); return; }
     const k = e.target.closest('[data-k]'), p = e.target.closest('[data-pid]'), v = e.target.closest('[data-ver]');
     if (k) { const x = g.pares[g.k], id = x.cartas[+k.dataset.k]; if (controlador(x.elige) === 'local') elegir(id, { t: 'par', k: +k.dataset.k }); else verCarta(id); }
     else if (p) elegir(g.piece(+p.dataset.pid).card, { t: 'entra', pid: +p.dataset.pid });
