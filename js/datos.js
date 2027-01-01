@@ -30,7 +30,7 @@
     C('ekim', 'Ekim', OSC, 'Explorador 7', 75, 105, 'acc_down5', 'Baja la precisión del rival a 5/6.',
       [M('Suplantación', 'board', { sp: 'suplantacion', combate: true, txt: 'Cambia la carta enemiga por otra. Un uso por combate.' }),
        M('Acecho', 'atk', { pw: 50, el: 'C' })], true),
-    C('orbak', 'Orbak', OSC, 'Atacante 1', 30, 130, 'acc_immune', 'Inmune a bajadas de precisión.',
+    C('orbak', 'Orbak', OSC, 'Atacante 1', 30, 130, 'immob_immune', 'Inmune a inmovilizarse.',
       [M('Devorasombras', 'atk', { pw: 140, acc: 4, el: 'T' }), M('Exánime', 'atk', { pw: 30, el: 'C' })]),
     C('erebion', 'Erebion', OSC, 'Atacante 2', 45, 110, 'immob_immune', 'Inmune a inmovilizarse.',
       [M('Tinieblas', 'atk', { pw: 90, el: 'T' }), M('Apócrifo', 'atk', { pw: 40, hits: 2, acc: 5, el: 'C', txt: 'Golpea 2 veces, 5/6 cada golpe.' })]),
