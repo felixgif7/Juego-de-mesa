@@ -39,7 +39,7 @@ module.exports={IDS,clave,okey,especial,opciones,jugar,env,D,Combat,Dice,IDX};
 if(require.main===module){
   const J=require('../js/juego.js');const [,,K,NK,N,out]=process.argv;const R=J.rngSemilla(77+ +K);Math.random=R;
   require('../js/ia_tabla.js');require('../js/tablero.js');const fs=require('fs');
-  fs.writeFileSync('../js/_ia_p.js',fs.readFileSync('../js/ia.js','utf8').replace('const IA = {','const IA = { puntuar,'));const IA=require('../js/_ia_p.js');
+  fs.writeFileSync('../js/_ia_p'+K+'.js',fs.readFileSync('../js/ia.js','utf8').replace('const IA = {','const IA = { puntuar,'));const IA=require('../js/_ia_p'+K+'.js');
   const pares=[];IDS.forEach((a,i)=>IDS.forEach((b,j)=>{if(j>=i)pares.push([a,b]);}));
   const PW={},POL=[];const comp={g:0,n:0,nul:0};
   pares.forEach(([a,b],pi)=>{if(pi%NK!=K)return;
@@ -57,5 +57,5 @@ if(require.main===module){
     for(let n=0;n<60;n++){const z=n%2;const r=jugar(c,(i,...x)=>i===z?greedy(i,...x):heur(i,...x),R);comp.n++;comp.g+=r==='D'||r==='NULO'?.5:(r==='A')===(z===0)?1:0;}
     for(const[k,q]of Q){let v=0,b=0;q.forEach((e,z)=>{v+=e[1];if(e[0]>q[b][0])b=z;});if(v>=Math.max(12,N/400))POL.push([k,b,+q[b][0].toFixed(3),v]);}
   });
-  fs.unlinkSync('../js/_ia_p.js');fs.writeFileSync(out,JSON.stringify({PW,POL}));console.log(K,'aprendida contra reglas a mano',(100*comp.g/comp.n).toFixed(1)+'%',comp.n,'situaciones',POL.length);
+  fs.unlinkSync('../js/_ia_p'+K+'.js');fs.writeFileSync(out,JSON.stringify({PW,POL}));console.log(K,'aprendida contra reglas a mano',(100*comp.g/comp.n).toFixed(1)+'%',comp.n,'situaciones',POL.length);
 }
