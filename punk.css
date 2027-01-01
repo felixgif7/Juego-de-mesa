@@ -103,7 +103,16 @@ button.primario:disabled::before{filter:grayscale(1);opacity:.55}
 #inicio .portada-sec{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
 #inicio .b-jugar{font-size:46px;min-height:72px;padding:9px 30px 7px;margin:4px 22px 18px;letter-spacing:.03em}
 body[data-pant=inicio]{padding-bottom:0}
-body[data-pant=inicio] #fondo{display:none}
+/* portada: el tablero entero pintado a brocha, con un color del logo por cuarto, girando muy despacio detrás de las cartas */
+body[data-pant=inicio] #fondo{--t:max(118vh,min(112vw,1750px))}
+body[data-pant=inicio] #fondo i{inset:auto;width:var(--t);height:var(--t);left:calc(50% - var(--t)/2);top:calc(47% - var(--t)/2);animation:tablero-gira 260s linear infinite;will-change:transform}
+body[data-pant=inicio] #fondo .ft{background:conic-gradient(from 45deg,#306db4 0 25%,#3d8b68 0 50%,#d1483d 0 75%,#7a509e 0);-webkit-mask:url(img/punk/tab_t.webp) center/100% 100% no-repeat;mask:url(img/punk/tab_t.webp) center/100% 100% no-repeat;opacity:.9}
+body[data-pant=inicio] #fondo .fl{opacity:.5;-webkit-mask:url(img/punk/tab_l.webp) center/100% 100% no-repeat;mask:url(img/punk/tab_l.webp) center/100% 100% no-repeat}
+/* en oscuro el logo no lleva placas: se despeja el fondo detrás de él */
+html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:50%;--ly:16%;--lw:min(54vw,330px);-webkit-mask:radial-gradient(ellipse var(--lw) calc(var(--lw)*.5) at var(--lx) var(--ly),transparent 62%,#000);mask:radial-gradient(ellipse var(--lw) calc(var(--lw)*.5) at var(--lx) var(--ly),transparent 62%,#000)}
+@media(max-height:520px) and (orientation:landscape){body[data-pant=inicio] #fondo i{left:calc(72% - var(--t)/2)}html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:24%;--ly:25%;--lw:26vw}}
+@keyframes tablero-gira{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){body[data-pant=inicio] #fondo i{animation:none}}
 body[data-pant=inicio] .b-sonido{bottom:auto;top:10px;left:auto;right:12px}
 body[data-pant=inicio] .b-modo{right:60px}
 @media(max-height:520px) and (orientation:landscape){

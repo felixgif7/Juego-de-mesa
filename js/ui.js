@@ -897,8 +897,6 @@
     $('tablero').style.display = usa3d() ? 'none' : '';
     $('tablero3d').hidden = !usa3d();
     $('p-centrar').hidden = !(usa3d() && b3d && b3d.tocada && b3d.tocada()); $('p-zoom').hidden = usa3d(); if (!usa3d()) aplicarZoom();
-    $('p-vista').textContent = usa3d() ? 'Vista 2D' : 'Vista 3D';
-    $('p-vista').hidden = !HAY3D;
     if (usa3d()) {
       // si el móvil quitó el contexto 3D, se rehace el tablero en lugar de dejar la pantalla vacía
       if (b3d && b3d.perdido && b3d.perdido()) { b3d.destruir(); b3d = null; }
@@ -2105,8 +2103,7 @@
       { t: 'Cómo se juega', fn: () => abrirPagina('reglas') },
       { t: 'Ajustes', fn: () => abrirPagina('ajustes') },
     ];
-    if (nueva() && HAY3D) opc.push({ t: usa3d() ? 'Ver en 2D' : 'Ver en 3D', fn: () => $('p-vista').onclick() });
-    if (nueva()) opc.push({ t: SND.conf && SND.conf.mudo ? 'Activar el sonido' : 'Silenciar', fn: () => $('b-sonido').click() });
+    if (HAY3D) opc.push({ t: usa3d() ? 'Ver en 2D' : 'Ver en 3D', fn: () => $('p-vista').onclick() });
     opc.push({ t: esOnline() ? 'Salir de la sala' : 'Salir al inicio', fn: salirAlInicio });
     if (game && !game.s.over) opc.push({ t: 'Abandonar la partida', peligro: true, fn: () => $('p-abandonar').onclick() });
     dialogo('Menú', '<p class="nota">' + (esOnline() ? 'Si sales, puedes volver a la sala desde la portada.' : 'Si sales, la partida queda guardada y puedes continuarla desde la portada.') + '</p>', opc);
@@ -3320,7 +3317,7 @@
     const quien = esOnline() ? yoOn() : esIA() ? 1 - IAJ() : null, g = game;
     const abandona = (j) => { if (game !== g || g.s.over) return; accion({ t: 'abandona', j: j }); clearTimeout(cbA.t); g.apply({ t: 'abandona', j: j }); trasAccion({ type: 'over' }); };
     const opc = [{ t: 'Seguir jugando', primario: true }, { t: 'Cómo se juega', fn: () => abrirPagina('reglas') }, { t: 'Ajustes', fn: () => abrirPagina('ajustes') },
-      { t: SND.conf && SND.conf.mudo ? 'Activar el sonido' : 'Silenciar', fn: () => $('b-sonido').click() }, { t: esOnline() ? 'Salir de la sala' : 'Salir al inicio', fn: salirDuelo }];
+      { t: esOnline() ? 'Salir de la sala' : 'Salir al inicio', fn: salirDuelo }];
     if (!g.s.over) opc.push({ t: 'Abandonar la partida', peligro: true, fn: () => dialogo('Abandonar la partida', quien === null ? '<p>¿Quién abandona?</p>' : '<p>' + esc(g.name(quien)) + ' perderá la partida.</p>',
       quien === null ? [{ t: 'Seguir jugando', primario: true }, { t: g.name(0), fn: () => abandona(0) }, { t: g.name(1), fn: () => abandona(1) }] : [{ t: 'Seguir jugando' }, { t: 'Abandonar', primario: true, fn: () => abandona(quien) }]) });
     dialogo('Menú', '<p class="nota">' + (esOnline() ? 'Si sales, puedes volver a la sala desde la portada.' : 'Si sales, la partida queda guardada y puedes continuarla desde la portada.') + '</p>', opc);
