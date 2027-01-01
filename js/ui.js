@@ -501,7 +501,7 @@
   }
   function cerrarColocar() {
     if (!CO.activo) return;
-    CO.activo = false; CO.sel = null;
+    coSuelta(false); CO.activo = false; CO.sel = null; coEtiqueta([]);
     if (game === CO.game) { game = null; sel = null; }
     CO.game = null;
     $('partida').classList.remove('colocando'); $('p-colocar').hidden = true;
@@ -511,37 +511,138 @@
     const p = EJ.players[EJ.i];
     sel = CO.sel && CO.sel.tipo === 'pieza' ? piezaCo(CO.sel.k).id : null;
     $('co-titulo').textContent = CO.titulo;
-    $('co-cartas').innerHTML = p.army.map((id) => {
+    // las cartas sin pieza (la mano) van delante; las colocadas solo se atenúan cuando queda alguna por colocar
+    const faltan = p.army.some((id) => !CO.asig.includes(id)), dx = $('co-cartas').scrollLeft;
+    $('co-cartas').classList.toggle('faltan', faltan);
+    $('co-cartas').innerHTML = p.army.slice().sort((a, b) => CO.asig.includes(a) - CO.asig.includes(b)).map((id) => {
       const c = D.BYID[id], k = CO.asig.indexOf(id);
-      return '<div class="carta-mini' + (k >= 0 ? ' puesta' : '') + (CO.sel && CO.sel.tipo === 'carta' && CO.sel.id === id ? ' sel' : '') + '" data-co="' + id + '" data-num="' + (k + 1) + '" role="button" tabindex="0">' +
+      return '<div class="carta-mini' + (k >= 0 ? ' puesta' : '') + (CO.sel && (CO.sel.tipo === 'carta' ? CO.sel.id === id : CO.sel.k === k) ? ' sel' : '') + '" data-co="' + id + '" data-num="' + (k + 1) + '" role="button" tabindex="0">' +
         (id === CO.lider ? '<span class="corona-l" title="Líder">♛</span>' : '') + '<img src="' + img(id, true) + '" alt=""><div class="pie"><b>' + esc(c.name) + '</b>' + esc(c.rol) + '</div></div>';
     }).join('');
     const n = CO.asig.filter(Boolean).length;
     const kl = CO.asig.indexOf(CO.lider);
     $('co-estado').textContent = n < NP() ? 'Colocadas ' + n + ' de ' + NP() : nueva() && kl >= 0 ? '♛ Tu líder va en la pieza ' + (kl + 1) : 'Todas colocadas';
     $('co-listo').disabled = n < NP();
+    $('co-cartas').scrollLeft = dx;
+    if (CO.sel && CO.sel.tipo === 'pieza') coALaVista(CO.asig[CO.sel.k]);
     renderTablero();
+    coEtiqueta(CO.sel && CO.sel.tipo === 'pieza' ? [CO.sel.k] : []);
   }
+  // en la tira del móvil, la carta de la pieza elegida se desliza hasta verse
+  function coALaVista(id) {
+    const t = $('co-cartas'), el = id && t.querySelector('[data-co="' + id + '"]'); if (!el || t.scrollWidth <= t.clientWidth + 1) return;
+    const r = el.getBoundingClientRect(), q = t.getBoundingClientRect();
+    if (r.left < q.left || r.right > q.right) t.scrollLeft += r.left - q.left - (q.width - r.width) / 2;
+  }
+  // Felix (1-ene): al cambiar piezas solo se notaba con el líder; ahora cada pieza tocada enseña la carta que lleva
+  function coEtiqueta(ks, ms) {
+    document.querySelectorAll('.co-etq').forEach((x) => x.remove()); clearTimeout(coEtiqueta.t);
+    if (!CO.activo) return;
+    const caja = document.querySelector('#partida .tablero-caja'), q = caja.getBoundingClientRect();
+    ks.forEach((k) => {
+      const id = CO.asig[k], pt = posPantalla(piezaCo(k).cell); if (!pt) return;
+      const el = document.createElement('div'); el.className = 'co-etq' + (ms ? ' cambio' : '');
+      el.innerHTML = (id ? '<img src="' + img(id, true) + '" alt="">' : '') + '<b>' + (k + 1) + '</b> <span>' + (id ? esc(D.BYID[id].name) : 'vacía') + '</span>';
+      caja.appendChild(el);
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.left = Math.max(4, Math.min(q.width - w - 4, pt.x - q.left - w / 2)) + 'px';
+      el.style.top = Math.max(4, pt.y - q.top - h - 20) + 'px';
+    });
+    // si dos etiquetas se pisan, la segunda sube por encima de la primera
+    const es = [...caja.querySelectorAll('.co-etq')];
+    if (es.length === 2) { const a = es[0].getBoundingClientRect(), b = es[1].getBoundingClientRect(); if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) es[1].style.top = Math.max(4, a.top - q.top - b.height - 4) + 'px'; }
+    if (ms) coEtiqueta.t = setTimeout(() => coEtiqueta([]), ms);
+  }
+  // pone una carta en una pieza; si la carta venía de otra, las dos se intercambian
+  function coPoner(id, k) {
+    const j = CO.asig.indexOf(id);
+    if (j === k) { CO.sel = null; renderColocar(); return; }
+    if (j >= 0) CO.asig[j] = CO.asig[k];
+    CO.asig[k] = id; CO.sel = null; snd('mover'); renderColocar(); coEtiqueta(j >= 0 ? [k, j] : [k], 1800);
+  }
+  function coQuitar(k) { CO.asig[k] = null; CO.sel = null; snd('sel'); renderColocar(); $('co-cartas').scrollLeft = 0; } // la carta suelta queda la primera de la mano
   function coPieza(k) {
     const s = CO.sel;
-    if (s && s.tipo === 'carta') {
-      const j = CO.asig.indexOf(s.id);
-      if (j >= 0) CO.asig[j] = CO.asig[k];
-      CO.asig[k] = s.id; CO.sel = null; snd('sel');
-    } else if (s && s.tipo === 'pieza') {
-      if (s.k === k) CO.asig[k] = null;
-      else { [CO.asig[s.k], CO.asig[k]] = [CO.asig[k], CO.asig[s.k]]; snd('mover'); }
-      CO.sel = null;
-    } else { CO.sel = { tipo: 'pieza', k: k }; snd('sel'); }
-    renderColocar();
+    if (s && s.tipo === 'carta') { coPoner(s.id, k); return; }
+    if (s && s.k === k) { CO.sel = null; renderColocar(); return; }
+    if (s && CO.asig[s.k]) { coPoner(CO.asig[s.k], k); return; }
+    if (s && CO.asig[k]) { coPoner(CO.asig[k], s.k); return; }
+    CO.sel = { tipo: 'pieza', k: k }; snd('sel'); renderColocar();
   }
   function coCarta(id) {
     const s = CO.sel;
-    if (s && s.tipo === 'pieza') { const j = CO.asig.indexOf(id); if (j >= 0) CO.asig[j] = CO.asig[s.k]; CO.asig[s.k] = id; CO.sel = null; snd('sel'); }
-    else CO.sel = s && s.tipo === 'carta' && s.id === id ? null : { tipo: 'carta', id: id };
+    if (s && s.tipo === 'pieza') { coPoner(id, s.k); return; }
+    CO.sel = s && s.tipo === 'carta' && s.id === id ? null : { tipo: 'carta', id: id };
     renderColocar();
   }
-  $('co-cartas').onclick = (e) => { if (PULS.largo) { PULS.largo = false; return; } const c = e.target.closest('[data-co]'); if (c) coCarta(c.dataset.co); };
+  // Felix (1-ene): arrastrar una carta hasta una pieza, de una pieza a otra, o de la pieza a la mano (la pieza queda vacía)
+  const COD = { ptr: null, id: null, k: null, activo: false, x0: 0, y0: 0, dest: null, t: null, fin: 0 };
+  function coCerca(x, y, r) {
+    let mejor = null, dm = r;
+    for (let k = 0; k < NP(); k++) { const q = posPantalla(piezaCo(k).cell); if (!q) continue; const d = Math.hypot(q.x - x, q.y - (usa3d() ? 7 : 0) - y); if (d < dm) { dm = d; mejor = k; } }
+    return mejor;
+  }
+  const coSobreMano = (x, y) => { const r = $('p-colocar').getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+  function coEmpieza(e, id, k) { clearTimeout(COD.t); Object.assign(COD, { ptr: e.pointerId, id: id, k: k, activo: false, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, dest: null, tipo: e.pointerType }); }
+  function coSaca() {
+    if (COD.activo || !COD.id) return;
+    COD.activo = true; COD.antes = CO.sel; COD.lejos = false; clearTimeout(PULS.t); CO.sel = null; coEtiqueta([]); snd('carta'); // sin redibujar: si desaparece lo que toca el dedo, el móvil corta el gesto
+    if (S.vibrar && navigator.vibrate) try { navigator.vibrate(8); } catch (er) { /* nada */ }
+    const g = document.createElement('div'); g.className = 'co-fantasma'; g.innerHTML = '<img src="' + img(COD.id, true) + '" alt="">' + (COD.id === CO.lider ? '<span>♛</span>' : '');
+    document.body.appendChild(g); document.body.classList.add('co-arrastra'); COD.g = g; coMueve(COD.x, COD.y);
+  }
+  function coMueve(x, y) {
+    COD.x = x; COD.y = y; if (!COD.activo) return; if (Math.hypot(x - COD.x0, y - COD.y0) >= 8) COD.lejos = true;
+    COD.g.style.left = x + 'px'; COD.g.style.top = y + 'px';
+    const d = coSobreMano(x, y) ? null : coCerca(x, y, 44), mano = COD.k != null && coSobreMano(x, y);
+    $('p-colocar').classList.toggle('recibe', mano);
+    if (d !== COD.dest) { COD.dest = d; coEtiqueta(d == null || d === COD.k ? [] : [d]); }
+  }
+  function coSuelta(ok) {
+    clearTimeout(COD.t); const c = Object.assign({}, COD); COD.ptr = null; COD.id = null; COD.activo = false;
+    if (!c.activo) return false;
+    c.g.remove(); document.body.classList.remove('co-arrastra'); $('p-colocar').classList.remove('recibe'); COD.fin = performance.now();
+    if (!CO.activo) return true;
+    if (ok && c.k != null && !c.lejos) { CO.sel = c.antes; coPieza(c.k); } // un toque lento, sin moverse, es un toque
+    else if (ok && c.dest != null) coPoner(c.id, c.dest);
+    else if (ok && c.k != null && coSobreMano(c.x, c.y)) coQuitar(c.k);
+    else renderColocar();
+    return true;
+  }
+  const cajaCo = document.querySelector('#partida .tablero-caja');
+  cajaCo.addEventListener('pointerdown', (e) => {
+    if (!CO.activo || e.button > 0 || e.target.closest('button')) return;
+    if (COD.ptr !== null) { coSuelta(false); COD.ptr = null; return; } // segundo dedo: girar o ampliar
+    const k = coCerca(e.clientX, e.clientY, e.pointerType === 'mouse' ? 20 : 26); if (k == null) return;
+    e.stopPropagation(); if (e.pointerType === 'mouse') e.preventDefault();
+    coEmpieza(e, CO.asig[k], k);
+    if (CO.asig[k]) COD.t = setTimeout(coSaca, 320);
+  }, true);
+  cajaCo.addEventListener('click', (e) => { if (CO.activo && e.timeStamp - COD.fin < 80 && !e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  $('co-cartas').addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('[data-co]'); if (!c || !CO.activo || e.button > 0) return;
+    const k = CO.asig.indexOf(c.dataset.co); coEmpieza(e, c.dataset.co, null); COD.carta = k;
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (COD.ptr !== e.pointerId) return;
+    if (!COD.activo) {
+      const dx = Math.abs(e.clientX - COD.x0), dy = Math.abs(e.clientY - COD.y0);
+      if (Math.hypot(dx, dy) < 8) return;
+      // con el dedo, a lo largo de la tira se desliza la lista; hacia el tablero se saca la carta
+      if (COD.k == null && e.pointerType !== 'mouse' && ($('co-cartas').scrollWidth > $('co-cartas').clientWidth + 1 ? dx > dy : dy > dx)) { COD.ptr = null; COD.id = null; return; }
+      if (!COD.id) return;
+      COD.x = e.clientX; COD.y = e.clientY; coSaca();
+    }
+    coMueve(e.clientX, e.clientY);
+  });
+  document.addEventListener('pointerup', (e) => {
+    if (COD.ptr !== e.pointerId) return;
+    const k = COD.k, id = COD.id; if (coSuelta(true)) return;
+    if (k == null && id && CO.activo) { if (PULS.largo) PULS.largo = false; else coCarta(id); return; } // el toque se atiende aquí: en 3D algunos móviles no mandan el «click»
+    if (k != null && CO.activo) { COD.fin = performance.now(); coPieza(k); }
+  });
+  document.addEventListener('pointercancel', (e) => { if (COD.ptr === e.pointerId) coSuelta(false); });
+  $('co-cartas').onclick = (e) => { if (e.detail) return; const c = e.target.closest('[data-co]'); if (c) coCarta(c.dataset.co); };
   $('co-cartas').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.co) { e.preventDefault(); coCarta(e.target.dataset.co); } };
   $('co-orden').onclick = () => { CO.asig = EJ.players[EJ.i].army.slice(); CO.sel = null; renderColocar(); };
   $('co-azar').onclick = () => { const l = EJ.players[EJ.i].army.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } CO.asig = l; CO.sel = null; renderColocar(); };
@@ -1821,13 +1922,13 @@
     const p = EJ.players[EJ.i];
     const cartas = p.army.map((id, k) => id ? { card: id, num: k + 1, lider: p.leaderNum === k + 1 } : null).filter(Boolean);
     if (!cartas.length) return;
-    verMano('Ejército de ' + p.name, cartas);
+    if (nueva()) abrirManoEj('Ejército de ' + p.name, cartas); else verMano('Ejército de ' + p.name, cartas);
   };
-  $('mano-cerrar').onclick = () => { $('mano').hidden = true; };
-  $('mano').addEventListener('click', (e) => { if (e.target.id === 'mano') $('mano').hidden = true; });
+  $('mano-cerrar').onclick = () => { $('mano').hidden = true; cerrarDock(); };
+  $('mano').addEventListener('click', (e) => { if (e.target.id === 'mano' && !DOCK.lista) $('mano').hidden = true; });
   // Felix (26-dic): en la partida (interfaz nueva), la mano se queda debajo del tablero y se sigue jugando.
   // Al deslizar el dedo (o pasar el ratón) se levanta la carta que hay debajo; tocar la carta levantada la amplía.
-  var DOCK = { abierta: false, cartas: [], alza: -1, x0: 0, x0p: 0, y0: 0, abajo: false, previa: -1, movido: false, paso: 0, cw: 0, quien: null };
+  var DOCK = { abierta: false, cartas: [], alza: -1, x0: 0, x0p: 0, y0: 0, abajo: false, previa: -1, movido: false, paso: 0, cw: 0, quien: null, lista: null };
   const usaDock = () => nueva() && game && !$('partida').hidden && !CO.activo;
   function cartasMano(yo) { return game.s.pieces.filter((p) => p.owner === yo).sort((a, b) => a.num - b.num).map((p) => ({ card: p.card, num: p.num, muerta: !p.alive, lider: p.leader })); }
   function abrirDock() {
@@ -1837,16 +1938,28 @@
     $('mano-dock').hidden = false;
     requestAnimationFrame(() => pintarDock(true));
   }
+  // Felix (1-ene): la mano de la pantalla de ejército funciona como la de la partida
+  function abrirManoEj(titulo, cartas) {
+    DOCK.lista = cartas; DOCK.abierta = true; DOCK.alza = -1;
+    $('mano-tit').textContent = titulo; $('mano-cartas').innerHTML = ''; manoGeo = null;
+    $('mano').appendChild($('mano-dock')); // su sitio normal es la pantalla de la partida, que ahora está oculta
+    $('mano').hidden = false; document.body.classList.add('mano-ej'); $('mano-dock').hidden = false; snd('carta');
+    requestAnimationFrame(() => { if (!DOCK.lista) return; pintarDock(true); dockAlzar(0); });
+  }
   function cerrarDock() {
     if (!DOCK || !DOCK.abierta) return;
+    if (DOCK.lista) { DOCK.lista = null; $('mano').hidden = true; $('partida').appendChild($('mano-dock')); document.body.classList.remove('mano-ej'); }
     $('md-grande').hidden = true;
     DOCK.abierta = false; $('mano-dock').hidden = true; document.body.classList.remove('con-mano');
   }
   function pintarDock(nuevo) {
-    if (!DOCK.abierta || !game) return;
-    const quien = S.todo ? game.cur : viewer();
-    if (quien !== DOCK.quien) { DOCK.quien = quien; nuevo = true; }
-    DOCK.cartas = cartasMano(DOCK.quien);
+    if (!DOCK.abierta || (!game && !DOCK.lista)) return;
+    if (DOCK.lista) DOCK.cartas = DOCK.lista;
+    else {
+      const quien = S.todo ? game.cur : viewer();
+      if (quien !== DOCK.quien) { DOCK.quien = quien; nuevo = true; }
+      DOCK.cartas = cartasMano(DOCK.quien);
+    }
     const cont = $('md-cartas');
     const n = DOCK.cartas.length, W = cont.clientWidth || innerWidth, H = cont.clientHeight || 150;
     const cw = Math.min((H / 1.397) * 0.9, W / 3.2); DOCK.cw = cw;
@@ -1880,7 +1993,8 @@
     const g = $('md-grande');
     if (k < 0 || !DOCK.cartas[k]) { g.hidden = true; return; }
     const r = $('md-cartas').getBoundingClientRect(), c = DOCK.cartas[k];
-    const h = Math.max(160, Math.min(r.top - 14, (innerWidth * 0.94) / 0.716, 900)), w = h * 0.716;
+    const techo = DOCK.lista ? document.querySelector('#mano .mano-cab').getBoundingClientRect().bottom + 2 : 0; // sin tapar «Cerrar»
+    const h = Math.max(160, Math.min(r.top - 14 - techo, (innerWidth * 0.94) / 0.716, 900)), w = h * 0.716;
     const cx = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, r.left + r.width / 2));
     Object.assign(g.style, { width: w.toFixed(0) + 'px', left: (cx - w / 2).toFixed(0) + 'px', top: Math.max(6, r.top - 8 - h).toFixed(0) + 'px' });
     const im = g.querySelector('img'), u = imgG(c.card);
@@ -2808,7 +2922,7 @@
   })();
 
   // acceso para pruebas automáticas
-  window.__jdm = { get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), pos: (c) => posPantalla(c), prever: (i, o) => prever(i, o), preverEn: (ses, i, o) => prever(i, o, ses), get sesion() { return sesion; }, ritmo: RITMO, get on() { return ON; } };
+  window.__jdm = { get co() { return CO; }, get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), pos: (c) => posPantalla(c), prever: (i, o) => prever(i, o), preverEn: (ses, i, o) => prever(i, o, ses), get sesion() { return sesion; }, ritmo: RITMO, get on() { return ON; } };
 
 
   // ------------------------------------------------------------------ partidas online (salas con código)
@@ -3348,7 +3462,7 @@
     if (k === 'Escape') {
       if (dlg) { $('dialogo').hidden = true; return; }
       if (!$('reglas').hidden || !$('ajustes').hidden) { cerrarPaginas(); return; }
-      if (mano) { $('mano').hidden = true; return; }
+      if (mano) { $('mano').hidden = true; cerrarDock(); return; }
       if (DOCK.abierta && !cb && !dlg) { cerrarDock(); return; }
       if (!cb && !sesion && game && sel !== null && !$('partida').hidden) { sel = null; modo = null; cerrarPetalos(); renderPartida(); }
       return;
