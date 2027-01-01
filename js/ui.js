@@ -2118,7 +2118,7 @@
   function motivoNo(i, mi, q) {
     const c = sesion.c, st = sesion.st, me = st[1 + i], op = st[2 - i], X = c.S[i], Y = c.S[1 - i], m = X.moves[mi];
     if (q.options.some((o) => o.forced)) return 'Rebobinar obliga a ' + X.name + ' a repetir su último ataque.';
-    if (me[IDX.CHG]) return X.name + ' está cargando un ataque y este turno tiene que lanzarlo.';
+    if (me[IDX.CHG] && q.options.some((o) => o.o && o.o[0] === 'fire')) return X.name + ' está cargando un ataque y este turno tiene que lanzarlo.';
     if (q.mode === 'fprio' || q.mode === 'jump') {
       if (!m.prio) return 'En este momento solo puedes adelantarte con un ataque con prioridad, y ' + m.name + ' no la tiene. Si no quieres adelantarte, pulsa «' + (q.mode === 'fprio' ? 'No usar prioridad' : 'Esperar') + '».';
       if (Y.ab === 'ignore_prio') return Y.name + ' anula la prioridad de tus ataques.';
@@ -2143,7 +2143,7 @@
     const el = c.elemOf(i, m);
     if ((m.kind === 'atk' || m.kind === 'charge' || m.kind === 'status') && m.sp !== 'refraccion' && c.immune([st[1], st[2]], 1 - i, el) && !(m.kind !== 'status' && X.ab === 'break_imm'))
       return Y.name + ' es inmune a los ataques de tipo ' + el + ': ' + m.name + ' no le hará nada.';
-    if (m.prio && Y.ab === 'prio_immune' && (m.kind === 'atk' || m.kind === 'status')) return Y.name + ' es inmune a los ataques con prioridad: ' + m.name + ' no le hará nada.';
+    if (m.prio && Y.ab === 'prio_immune' && m.kind === 'atk') return Y.name + ' es inmune a los ataques con prioridad: ' + m.name + ' no le hará nada.';
     if (m.kind === 'status' && Y.ab === 'status_immune' && m.sp !== 'refraccion') return Y.name + ' es inmune a los movimientos de estado: ' + m.name + ' no le hará nada.';
     if (m.sp === 'simbiosis' && st[1 + i][IDX.HP] < X.maxhp) return 'Simbiosis falla si ' + X.name + ' no tiene toda la vida.';
     return null;

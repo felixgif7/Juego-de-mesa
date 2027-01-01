@@ -116,7 +116,7 @@
       [M('Piedra, papel, tijera', 'status', { prio: true, sp: 'ppt', txt: 'Prioridad. Quien pierda cae. Solo contra Naturaleza y Acuático, y nunca contra el líder. Empate: se repite.' }),
        M('Huida', 'flee', { txt: 'Abandona el combate y vuelve a una casilla de aparición libre.' })], true),
     C('pitsen', 'Pitsen', NAT, 'Mixto 9', 80, 60, 'heal_block', 'Si el rival tiene más HP que Pitsen, no puede usar movimientos de curación.',
-      [M('Represalia', 'atk', { pw: 50, el: 'T', sp: 'represalia', txt: 'Si el rival derrotó a una pieza aliada en el turno anterior, hace 100 PT.' }),
+      [M('Represalia', 'atk', { pw: 50, el: 'T', sp: 'represalia', txt: 'Si el rival derrotó a una pieza aliada en el turno anterior (tuyo o del rival), hace 100 PT.' }),
        M('Filo Nenúfar', 'atk', { pw: 40, el: 'C' })]),
     C('alux', 'Alux', NAT, 'Especial 2', 50, 60, 'type_shift', 'Si quiere, cambia de tipo al azar en cada ronda (tira el dado).',
       [M('Simbiosis', 'status', { prio: true, sp: 'simbiosis', txt: 'Intercambia la vida con el rival. Falla si Alux no está al 100 %.' }), M('Latigazos', 'atk', { pw: 50, el: 'C' })]),

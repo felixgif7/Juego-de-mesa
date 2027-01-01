@@ -451,8 +451,9 @@
         canFlee(i) { return self.g.freeSpawns(self.owner(i)).length > 0; },
         isLeader(j) { return self.pieces[j].leader; },
         represalia(i) {
-          const me = self.pieces[i], t = self.g.s.turnNo - 1;
-          return self.g.s.kills.some((k) => k.turn === t && k.victimOwner === me.owner);
+          // «en el turno anterior»: el último turno del rival o el último propio (un aliado que atacó y cayó)
+          const me = self.pieces[i], t = self.g.s.turnNo;
+          return self.g.s.kills.some((k) => k.turn >= t - 2 && k.turn < t && k.victimOwner === me.owner);
         },
         useGameMove(i, m) { self.pendingUses.push([i, m.sp, !!m.combate && !m.game]); },
       };
@@ -604,6 +605,7 @@
           const af = yield { type: 'choose', who: F, mode: 'free', options: of, text: 'El rival ha anunciado ' + ol[al].label + '. Elige tu movimiento.' };
           const oo = []; oo[L] = ol[al].o; oo[F] = of[af].o;
           out = yield* this.attempt((d) => c.resolve(st, oo[0], oo[1], d));
+          if (out[0] === 'S') this.applyReveals(out.reveal);
         } else {
           const sides = [st[1], st[2]];
           const fp = this.opts(st, F, null, (o) => c.hasPrio(sides, F, o));
@@ -674,13 +676,15 @@
         this.combatCell = this.pieces[1].cell;
         const stay = sw.sp === 'relevo' ? 1 - i : i;
         const keep = this.st ? { r: this.st[0], hp: this.st[1 + stay][IDX.HP] } : null;
+        // el combate sigue: los usos por combate ya gastados no se recuperan (Cambiaformas sí, porque pasa a ser otra criatura)
+        if (keep && !this.c.S[stay].transformed) keep.usos = [IDX.U0, IDX.U1, IDX.GREG].map((k) => [k, this.st[1 + stay][k]]);
         this.c.L('Entra un nuevo combatiente; el combate sigue.', 'round');
         yield { type: 'end', swap: true };
         this.history.push({ pieces: old, log: this.c.log });
         // nuevo combate
         this.newCombat();
         this.st = this.c.ok ? this.c.initial() : null;
-        if (this.st && keep) { this.st[0] = keep.r + 1; this.st[1 + stay][IDX.HP] = Math.min(keep.hp, this.c.S[stay].maxhp); }
+        if (this.st && keep) { this.st[0] = keep.r + 1; this.st[1 + stay][IDX.HP] = Math.min(keep.hp, this.c.S[stay].maxhp); (keep.usos || []).forEach(([k, v]) => { this.st[1 + stay][k] = v; }); }
         this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
         return yield* this.run();
       }

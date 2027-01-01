@@ -244,8 +244,8 @@
     const sides = [st[1], st[2]];
     const el = c.elemOf ? c.elemOf(i, m) : m.el;
     const inmune = (m.kind === 'atk' || m.kind === 'charge' || m.kind === 'status') && m.sp !== 'refraccion' && c.immune(sides, 1 - i, el) && !(m.kind !== 'status' && X.ab === 'break_imm');
-    if (inmune) return -40;
-    if (m.prio && Y.ab === 'prio_immune' && (m.kind === 'atk' || m.kind === 'status')) return -40;
+    if (inmune) return m.sp === 'suicide' ? -80 : -40;
+    if (m.prio && Y.ab === 'prio_immune' && m.kind === 'atk') return -40;
     if (m.kind === 'status' && Y.ab === 'status_immune') return -40;
     const acc = Math.min(m.acc, X.ab === 'acc_immune' ? 6 : me[IDX.ACC]) / 6;
     if (m.kind === 'atk' || m.kind === 'charge') {

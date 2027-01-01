@@ -143,12 +143,14 @@
     options(st, i) {
       const me = st[1 + i], op = st[2 - i];
       const X = this.S[i], Y = this.S[1 - i];
-      if (me[CHG]) return [['fire']];
+      // «No puede atacar», Interferencia y Eclipse también paran el disparo cargado: la carga se guarda para el turno siguiente
+      if (me[CHG] && !(me[NOA] & 1) && !(me[NM1] & 1) && !(me[ECK] === 0 && me[ECF] === 0 && me[ECT] > 0)) return [['fire']];
       const opts = [];
       X.moves.forEach((m, k) => {
         if (me[ECK] === k && me[ECF] === 0 && me[ECT] > 0) return;
         if (k === 0 && (me[NM1] & 1)) return;
         if ((me[NOA] & 1) && m.kind === 'atk') return;
+        if (me[CHG] && m.kind === 'charge') return;
         if (m.uses !== null && !m.game && me[U0 + k] >= m.uses) return;
         if (m.kind === 'heal' && Y.ab === 'heal_block' && me[HP] > op[HP]) return;
         if (m.kind === 'board' || m.kind === 'sacrifice') {
@@ -225,7 +227,9 @@
       }
       let res = this.checkEnd(ctx);
       if (res) return ['T', res, ctx, sides];
-      return this.endRound(r, sides, ctx);
+      const fin = this.endRound(r, sides, ctx);
+      if (fin[0] === 'S' && ctx.reveal.length) fin.reveal = ctx.reveal; // Revelación de Nixie contra Vayrion
+      return fin;
     }
 
     // ---------------------------------------------------------------- una acción (modelo por turnos)
@@ -530,6 +534,7 @@
         this.L('Simbiosis: intercambian la vida.', 'st');
         this.afterHp(sides, ctx, j); this.afterHp(sides, ctx, i);
       } else if (sp === 'dilema' || sp === 'ppt') {
+        if (this.S[j].ab === 'status_immune') { this.L(this.S[j].name + ' es inmune a los movimientos de estado.', 'ab'); return; }
         let loser;
         if (this.env) loser = this.need('mini' + i, { i: i, sp: sp });
         else loser = dice.ch([[0.5, i], [0.5, j]]);
@@ -581,6 +586,11 @@
       return dmg;
     }
 
+    inmola(sides, ctx, i) {
+      if (ctx.dead[i]) return;
+      sides[i][HP] = 0; this.L(this.S[i].name + ' se inmola.', 'ko'); this.kill(sides, ctx, i);
+    }
+
     attack(sides, ctx, i, m, dice) {
       const me = sides[i], j = 1 - i, op = sides[j];
       const X = this.S[i], Y = this.S[j];
@@ -592,9 +602,9 @@
       let extraCap = 6;
       if (this.immune(sides, j, el)) {
         if (X.ab === 'break_imm') { extraCap = 4; this.L(X.name + ' rompe la inmunidad (precisión 4/6).', 'ab'); }
-        else { this.L(Y.name + ' es inmune a los ataques de tipo ' + el + '.', 'imm'); return; }
+        else { this.L(Y.name + ' es inmune a los ataques de tipo ' + el + '.', 'imm'); if (sp === 'suicide') this.inmola(sides, ctx, i); return; }
       }
-      if (m.prio && Y.ab === 'prio_immune') { this.L(Y.name + ' es inmune a los ataques con prioridad.', 'ab'); return; }
+      if (m.prio && Y.ab === 'prio_immune') { this.L(Y.name + ' es inmune a los ataques con prioridad.', 'ab'); if (sp === 'suicide') this.inmola(sides, ctx, i); return; }
       let landed = 0, connected = 0, total = 0, failroll = false;
       for (let h = 0; h < m.hits; h++) {
         if (ctx.dead[j]) break;
@@ -617,13 +627,16 @@
           if (pw <= 0) { this.L('Vorágine no tiene nada que devolver.', 'dim'); continue; }
         } else if (sp === 'supernova') pw = op[HP] > 100 ? 120 : 60;
         else if (sp === 'contraq') pw = ctx.pos[i] === 1 ? 60 : 30;
-        else if (sp === 'represalia') pw = (this.env && this.env.represalia(i)) ? 100 : m.pw;
+        else if (sp === 'represalia') {
+          const doble = !!(this.env && this.env.represalia(i)); pw = doble ? 100 : m.pw;
+          if (doble) this.L('Represalia: una pieza aliada cayó hace poco y pega el doble.', 'ab');
+        }
         else pw = m.pw;
         if (h === 0 && bonus) pw += bonus;
         if (X.ab === 'growth' && ctx.r > 1) pw += 10 * (ctx.r - 1);
         if (me[FURY]) pw += 40 * me[FURY];
         if (X.ab === 'double3' && ctx.r >= 3) pw *= 2;
-        if (Y.ab === 'minus10') pw = Math.max(0, pw - 10);
+        if (Y.ab === 'minus10' && !pierce) pw = Math.max(0, pw - 10);
         if (!pierce) {
           if (Y.ab === 'half_common' && el === null) pw = half(pw, this.red5);
           if (me[HN]) { pw = half(pw, this.red5); me[HN] = 0; }
@@ -647,8 +660,8 @@
       if (landed === 0 && failroll) {
         if (Y.ab === 'fury') { op[FURY] += 1; this.L('Furia de ' + Y.name + ': +40 PT a su ataque.', 'ab'); }
       }
+      if (sp === 'suicide') this.inmola(sides, ctx, i); // «se suicida al usar este movimiento»: también si falla
       if (landed === 0) return;
-      if (sp === 'suicide') { if (!ctx.dead[i]) { me[HP] = 0; this.L(X.name + ' se inmola.', 'ko'); this.kill(sides, ctx, i); } }
       if (connected > 0) {
         if (sp === 'acc5' && !ctx.dead[j]) this.applyStatus(sides, ctx, i, 'acc', 5, false);
         else if (sp === 'spd-50' && !ctx.dead[j]) this.applyStatus(sides, ctx, i, 'spd', -50, false);
