@@ -10,15 +10,15 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SUBVEX</title>
 <link rel="icon" type="image/png" href="img/marca/favicon.png">
-<script src="js/i18n.js?v=20270101r"></script>
-<script src="js/i18n_en.js?v=20270101r"></script>
+<script src="js/i18n.js?v=20270101s"></script>
+<script src="js/i18n_en.js?v=20270101s"></script>
 <link rel="apple-touch-icon" href="img/marca/icono-180.png">
 <meta name="claude:search" content="SUBVEX: versión digital jugable de un juego de mesa de estrategia para dos jugadores en el mismo dispositivo. Cada jugador forma un ejército de 16 criaturas de 48, esconde a su líder y mueve piezas por un tablero circular de seis anillos; al chocar dos piezas hay un combate por turnos con vida, velocidad, ataques y habilidades. Recuerda a un ajedrez con combates estilo Pokémon.">
 <link rel="preload" href="fuentes/subvex-recorte.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fuentes/graf.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fuentes/placa.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=20270101r">
-<link rel="stylesheet" href="punk.css?v=20270101r">
+<link rel="stylesheet" href="estilo.css?v=20270101s">
+<link rel="stylesheet" href="punk.css?v=20270101s">
 </head>
 <body data-tema="grafito">
 <div id="anuncio" class="solo-lector" aria-live="polite" aria-atomic="true"></div>
@@ -47,19 +47,19 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
     <div id="cr-quien" class="cr-zona">
       <h3>¿Contra quién quieres jugar?</h3>
       <div class="cr-tipos">
-        <button id="b-ia" class="cr-tipo"><span class="cr-txt"><b>Contra la máquina</b><span>Después eliges el modo y la dificultad.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/khepri.webp" srcset="img/heroe/p/khepri.webp 380w, img/heroe/khepri.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
-        <button id="b-nueva" class="cr-tipo"><span class="cr-txt"><b>Dos jugadores</b><span>En este dispositivo, por turnos.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/hyades.webp" srcset="img/heroe/p/hyades.webp 380w, img/heroe/hyades.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
-        <button id="b-online" class="cr-tipo"><span class="cr-txt"><b>Online</b><span>Crea una sala o únete con un código.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/kuragis.webp" srcset="img/heroe/p/kuragis.webp 380w, img/heroe/kuragis.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="b-ia" class="cr-tipo" data-pal="termico"><span class="cr-txt"><b>Contra la máquina</b><span>Después eliges el modo y la dificultad.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/volcuga.webp" srcset="img/pj/p/volcuga.webp 460w, img/pj/volcuga.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="1000" height="792" alt="" draggable="false"></i></button>
+        <button id="b-nueva" class="cr-tipo" data-pal="astral"><span class="cr-txt"><b>Dos jugadores</b><span>En este dispositivo, por turnos.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/hyades.webp" srcset="img/pj/p/hyades.webp 460w, img/pj/hyades.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="669" height="1000" alt="" draggable="false"></i></button>
+        <button id="b-online" class="cr-tipo" data-pal="acuatico"><span class="cr-txt"><b>Online</b><span>Crea una sala o únete con un código.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/tydrion.webp" srcset="img/pj/p/tydrion.webp 460w, img/pj/tydrion.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="834" height="1000" alt="" draggable="false"></i></button>
       </div>
     </div>
     <div id="cr-modos" class="cr-zona" hidden>
-      <div id="cr-unirse" hidden><button id="b-unirse" class="cr-tipo"><span class="cr-txt"><b>Unirme a una sala</b><span>Tu rival ya ha elegido el modo y te ha dado un código.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/luis.webp" srcset="img/heroe/p/luis.webp 380w, img/heroe/luis.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button></div>
+      <div id="cr-unirse" hidden><button id="b-unirse" class="cr-tipo" data-pal="naturaleza"><span class="cr-txt"><b>Unirme a una sala</b><span>Tu rival ya ha elegido el modo y te ha dado un código.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/luis.webp" srcset="img/pj/p/luis.webp 460w, img/pj/luis.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="1000" height="698" alt="" draggable="false"></i></button></div>
       <h3 id="cr-modos-tit">Elige el modo</h3>
       <div class="cr-tipos">
-        <button id="m-balizas" class="cr-tipo"><span class="cr-txt"><b>Con balizas</b><span>16 criaturas. Ganas por el líder, por el centro o con las 4 balizas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/orochi.webp" srcset="img/heroe/p/orochi.webp 380w, img/heroe/orochi.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
-        <button id="m-clasico" class="cr-tipo"><span class="cr-txt"><b>Sin balizas</b><span>16 criaturas. Ganas por el líder o por el centro.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/ghular.webp" srcset="img/heroe/p/ghular.webp 380w, img/heroe/ghular.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
-        <button id="m-rapido" class="cr-tipo"><span class="cr-txt"><b>Rápido</b><span>8 criaturas y un tablero más pequeño. Partidas cortas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/agni.webp" srcset="img/heroe/p/agni.webp 380w, img/heroe/agni.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
-        <button id="m-duelo" class="cr-tipo"><span class="cr-txt"><b>Duelo</b><span>Solo cartas, sin tablero ni líder. Gana quien deja al rival sin criaturas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/heroe/p/alfred.webp" srcset="img/heroe/p/alfred.webp 380w, img/heroe/alfred.webp 900w" sizes="(min-width:761px) 380px, 140px" alt="" loading="lazy" draggable="false"></i></button>
+        <button id="m-balizas" class="cr-tipo" data-pal="acuatico"><span class="cr-txt"><b>Con balizas</b><span>16 criaturas. Ganas por el líder, por el centro o con las 4 balizas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/orochi.webp" srcset="img/pj/p/orochi.webp 460w, img/pj/orochi.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="798" height="1000" alt="" draggable="false"></i></button>
+        <button id="m-clasico" class="cr-tipo" data-pal="astral"><span class="cr-txt"><b>Sin balizas</b><span>16 criaturas. Ganas por el líder o por el centro.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/chaak.webp" srcset="img/pj/p/chaak.webp 460w, img/pj/chaak.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="1000" height="746" alt="" draggable="false"></i></button>
+        <button id="m-rapido" class="cr-tipo" data-pal="termico"><span class="cr-txt"><b>Rápido</b><span>8 criaturas y un tablero más pequeño. Partidas cortas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/agni.webp" srcset="img/pj/p/agni.webp 460w, img/pj/agni.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="879" height="1000" alt="" draggable="false"></i></button>
+        <button id="m-duelo" class="cr-tipo" data-pal="naturaleza"><span class="cr-txt"><b>Duelo</b><span>Solo cartas, sin tablero ni líder. Gana quien deja al rival sin criaturas.</span></span><i class="cr-heroe" aria-hidden="true"><img src="img/pj/p/alfred.webp" srcset="img/pj/p/alfred.webp 460w, img/pj/alfred.webp 1000w" sizes="(min-width:761px) 420px, 150px" width="640" height="889" alt="" draggable="false"></i></button>
       </div>
       <div class="cr-paso" id="cr-tiempo">
         <h3>Tiempo por turno</h3>
@@ -456,23 +456,23 @@ window.__ERR=g;window.addEventListener('error',function(e){if(e.message&&!/Resiz
 </div>
 
 <script src="js/lib/three.min.js"></script>
-<script src="js/arte.js?v=20270101r"></script>
-<script src="js/bocadillo.js?v=20270101r"></script>
-<script src="js/datos.js?v=20270101r"></script>
-<script src="js/numeros.js?v=20270101r"></script>
-<script src="js/tablero.js?v=20270101r"></script>
-<script src="js/tablero3d.js?v=20270101r"></script>
-<script src="js/motor.js?v=20270101r"></script>
-<script src="js/juego.js?v=20270101r"></script>
-<script src="js/duelo.js?v=20270101r"></script>
-<script src="js/ia_tabla.js?v=20270101r"></script>
-<script src="js/ia.js?v=20270101r"></script>
-<script src="js/ia2.js?v=20270101r"></script>
-<script src="js/config_firebase.js?v=20270101r"></script>
-<script src="js/online.js?v=20270101r"></script>
-<script src="js/sonido.js?v=20270101r"></script>
-<script>window.__VER='20270101r';</script>
-<script src="js/punk.js?v=20270101r"></script>
-<script src="js/ui.js?v=20270101r"></script>
+<script src="js/arte.js?v=20270101s"></script>
+<script src="js/bocadillo.js?v=20270101s"></script>
+<script src="js/datos.js?v=20270101s"></script>
+<script src="js/numeros.js?v=20270101s"></script>
+<script src="js/tablero.js?v=20270101s"></script>
+<script src="js/tablero3d.js?v=20270101s"></script>
+<script src="js/motor.js?v=20270101s"></script>
+<script src="js/juego.js?v=20270101s"></script>
+<script src="js/duelo.js?v=20270101s"></script>
+<script src="js/ia_tabla.js?v=20270101s"></script>
+<script src="js/ia.js?v=20270101s"></script>
+<script src="js/ia2.js?v=20270101s"></script>
+<script src="js/config_firebase.js?v=20270101s"></script>
+<script src="js/online.js?v=20270101s"></script>
+<script src="js/sonido.js?v=20270101s"></script>
+<script>window.__VER='20270101s';</script>
+<script src="js/punk.js?v=20270101s"></script>
+<script src="js/ui.js?v=20270101s"></script>
 </body>
 </html>

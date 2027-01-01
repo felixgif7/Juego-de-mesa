@@ -57,14 +57,20 @@
     if (id === 'inicio') pintarHero();
     if (id !== 'partida' && typeof tutoFin === 'function' && tuto.activo) tutoFin();
   }
-  // portada: una criatura distinta cada vez, recortada de su carta; la web toma los colores de su elemento
+  // portada: una criatura de cuerpo entero sobre el tablero y cuatro siluetas de otros elementos detrás, en los colores del logo
   function pintarHero() {
     const caja = $('hero-cartas'); if (!caja || !window.ARTE) return;
-    const ids = Object.keys(ARTE.HEROES).filter((id) => id !== pintarHero.ult), id = ids[Math.floor(Math.random() * ids.length)], c = D.BYID[id]; if (!c) return;
-    pintarHero.ult = id; caja.style.setProperty('--hr', ARTE.HEROES[id][0] / ARTE.HEROES[id][1]);
-    caja.innerHTML = '<button class="hero-pieza" data-ver="' + id + '" aria-label="' + esc(c.name) + '">' + ARTE.heroe(id) + '</button><button class="hero-nombre" data-ver="' + id + '" title="Ver la carta"><span>' + esc(c.name) + '</span></button>';
+    const H = ARTE.HEROES, al = (l) => l[Math.floor(Math.random() * l.length)], todos = Object.keys(H);
+    const id = al(todos.filter((x) => x !== pintarHero.ult && x !== 'nummo')), c = D.BYID[id]; if (!c) return;
+    pintarHero.ult = id; caja.style.setProperty('--hr', H[id][0] / H[id][1]); caja.classList.toggle('ancha', H[id][0] > H[id][1] * 1.15);
+    const sil = ['termico', 'astral', 'acuatico', 'naturaleza'].map((p, k) => {
+      const x = al(todos.filter((i) => ARTE.pal(i) === p && i !== id && !/^(alux|mavka|astrion|volcuga|exaeld|hesper|nummo|rahu|sukra|seki|ovda|yaksha|luis|yara)$/.test(i)));
+      return '<i class="sil s' + k + '" style="--r:' + (H[x][0] / H[x][1]).toFixed(3) + ';--m:url(img/pj/p/' + x + '.webp' + ARTE.V + ')"></i>';
+    }).join('');
+    caja.innerHTML = '<div class="suelo"><svg viewBox="-100 -100 200 200" aria-hidden="true">' + [96, 78, 60, 42, 24].map((r, k) => '<circle r="' + r + '" class="a' + k + '"/>').join('') +
+      Array.from({ length: 24 }, (_, k) => { const t = k * Math.PI / 12, r = k % 2 ? 42 : 24; return '<path d="M' + (Math.cos(t) * r).toFixed(1) + ' ' + (Math.sin(t) * r).toFixed(1) + 'L' + (Math.cos(t) * 96).toFixed(1) + ' ' + (Math.sin(t) * 96).toFixed(1) + '"/>'; }).join('') + '</svg></div>' +
+      sil + '<button class="hero-pieza" data-ver="' + id + '" title="Ver la carta" aria-label="' + esc(c.name) + '">' + ARTE.heroe(id) + '</button>';
     caja.onclick = (e) => { const b = e.target.closest('[data-ver]'); if (b) verCarta(b.dataset.ver); };
-    if (window.PUNK) PUNK.heroe(ARTE.PAL[c.el]);
   }
   function aplicarTema() {
     document.body.dataset.tema = S.tema;
@@ -238,7 +244,8 @@
   $('b-continuar-on').onclick = () => { const so = store.get(KEY_ON); if (so) volverSala(so); };
   function elegirNivel() {
     let ult = store.get('jdm-ia-nivel') || 'normal'; if (S.duelo && ult === 'maestra') ult = 'dificil'; // la Maestra no ha aprendido el Duelo
-    const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><span class="cr-txt"><b>' + t + '</b><small>' + d + '</small></span><i class="cr-heroe" aria-hidden="true">' + ARTE.heroe({ facil: 'seki', normal: 'vetal', dificil: 'lilith', maestra: 'inti' }[k], true) + '</i></button>';
+    const PN = { facil: 'naturaleza', normal: 'acuatico', dificil: 'astral', maestra: 'termico' };
+    const op = (k, t, d) => '<button data-pal="' + PN[k] + '" class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><span class="cr-txt"><b>' + t + '</b><small>' + d + '</small></span><i class="cr-heroe" aria-hidden="true">' + ARTE.heroe({ facil: 'pitsen', normal: 'vetal', dificil: 'sukra', maestra: 'onibi' }[k], true) + '</i></button>';
     dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : S.rapido ? '<p>Elige la dificultad. Después eliges un equipo preparado o haces el tuyo.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div><label class="chk"><input type="checkbox" id="ia-azar"> Empezar ya con un equipo preparado</label>' : '<p>Elige la dificultad. Después formas tu ejército.</p><div class="niveles-ia">' +
       op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div>' +
       '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
