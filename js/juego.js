@@ -430,13 +430,13 @@
       this.it = this.run();
       this.advance(undefined);
     }
-    newCombat() {
+    newCombat(vista) {
       this.c = new Combat(this.pieces[0].card, this.pieces[1].card, { env: this.env(), spdMods: this.spdMods, red5: this.duelo });
       this.hidden = [false, false];
       if (this.c.ok) {
         [0, 1].forEach((i) => {
           const p = this.pieces[i], ab = this.c.S[i].ab, opp = this.c.S[1 - i];
-          if (ab === 'board_ocultismo' && p.ocult && opp.ab !== 'board_see_true_card' && opp.ab !== 'board_mark') {
+          if (i !== vista && ab === 'board_ocultismo' && p.ocult && opp.ab !== 'board_see_true_card' && opp.ab !== 'board_mark') {
             this.hidden[i] = true; this.c.S[i].alias = D.BYID[p.ocult].name;
           }
         });
@@ -697,13 +697,14 @@
         this.combatCell = this.pieces[1].cell;
         const stay = sw.sp === 'relevo' ? 1 - i : i;
         const keep = this.st ? { r: this.st[0], hp: this.st[1 + stay][IDX.HP] } : null;
-        // el combate sigue: los usos por combate ya gastados no se recuperan (Cambiaformas sí, porque pasa a ser otra criatura)
-        if (keep && !this.c.S[stay].transformed) keep.usos = [IDX.U0, IDX.U1, IDX.GREG].map((k) => [k, this.st[1 + stay][k]]);
+        // el combate sigue: los usos por combate y las habilidades de una sola vez ya gastados no se recuperan (Cambiaformas sí, porque pasa a ser otra criatura)
+        if (keep && !this.c.S[stay].transformed) keep.usos = [IDX.U0, IDX.U1, IDX.CU0, IDX.CU1, IDX.GREG, IDX.HITR, IDX.RED, IDX.NHIT].map((k) => [k, this.st[1 + stay][k]]);
+        if (keep) { keep.vista = !this.hidden[stay]; } // Ocultismo: si ya se descubrió, no vuelve a taparse
         this.c.L('Entra un nuevo combatiente; el combate sigue.', 'round');
         yield { type: 'end', swap: true };
         this.history.push({ pieces: old, log: this.c.log });
         // nuevo combate
-        this.newCombat();
+        this.newCombat(keep && keep.vista ? stay : -1);
         this.st = this.c.ok ? this.c.initial() : null;
         if (this.st && keep) { this.st[0] = keep.r + 1; this.st[1 + stay][IDX.HP] = keep.hp; (keep.usos || []).forEach(([k, v]) => { this.st[1 + stay][k] = v; }); }
         this.hp0 = this.st ? [this.st[1][IDX.HP], this.st[2][IDX.HP]] : null;
