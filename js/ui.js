@@ -57,22 +57,14 @@
     if (id === 'inicio') pintarHero();
     if (id !== 'partida' && typeof tutoFin === 'function' && tuto.activo) tutoFin();
   }
-  // portada: un abanico de cartas reales que flota y sigue un poco al ratón
+  // portada: cinco tajos con ilustraciones de cartas reales, una por elemento
   function pintarHero() {
     const caja = $('hero-cartas'); if (!caja) return;
     const porEl = {}; D.CHARS.forEach((c) => { (porEl[c.el] = porEl[c.el] || []).push(c.id); });
     const els = Object.keys(porEl).sort(() => Math.random() - 0.5).slice(0, 5);
     const ids = els.map((e) => porEl[e][Math.floor(Math.random() * porEl[e].length)]);
-    caja.innerHTML = '<div class="hc-mesa">' + ids.map((id, k) => '<img class="hc" style="--k:' + (k - 2) + ';--d:' + (k * 90) + 'ms" src="' + img(id) + '" alt="" draggable="false">').join('') + '</div>';
+    caja.innerHTML = '<div class="tajos">' + ids.map((id, k) => '<i style="--d:' + (k * 70) + 'ms"><img src="img/tajos/' + id + '.webp" alt="" draggable="false"></i>').join('') + '</div>';
   }
-  (function heroParallax() {
-    let raf = 0, mx = 0, my = 0;
-    document.addEventListener('pointermove', (e) => {
-      if ($('inicio').hidden || e.pointerType !== 'mouse') return;
-      mx = e.clientX / window.innerWidth - 0.5; my = e.clientY / window.innerHeight - 0.5;
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const m = document.querySelector('.hc-mesa'); if (m) m.style.transform = 'rotateY(' + (mx * 10).toFixed(2) + 'deg) rotateX(' + (-my * 8).toFixed(2) + 'deg)'; });
-    }, { passive: true });
-  })();
   function aplicarTema() {
     document.body.dataset.tema = S.tema;
     document.querySelectorAll('.tema[data-tema]').forEach((b) => b.classList.toggle('activo', b.dataset.tema === S.tema));
@@ -338,7 +330,7 @@
     $('ej-titulo').style.color = '';
     $('ej-nombre').value = p.name;
     const filtros = ['Todos'].concat(D.ELEMS);
-    $('ej-filtros').innerHTML = filtros.map((f) => '<button data-f="' + esc(f) + '" class="' + (EJ.filtro === f ? 'activo' : '') + '">' + (f === 'Todos' ? '' : '<span class="el-chip" style="background:' + elColor(f) + '"></span>') + esc(f) + '</button>').join('');
+    $('ej-filtros').innerHTML = filtros.map((f) => '<button data-f="' + esc(f) + '" class="' + (EJ.filtro === f ? 'activo' : '') + '" aria-label="' + esc(f) + '" title="' + esc(f) + '">' + (f === 'Todos' ? '' : chipEl(f)) + '<span>' + esc(f) + '</span></button>').join('');
     const lista = D.CHARS.filter((c) => EJ.filtro === 'Todos' || c.el === EJ.filtro);
     // interfaz nueva: las cartas se agrupan por rol o por elemento (Felix, 31-dic), con un título por grupo
     const ROLES = ['Atacante', 'Mixto', 'Tanque', 'Explorador', 'Especial'];
@@ -358,7 +350,7 @@
         '<img src="' + img(c.id, true) + '" alt="" loading="lazy"><div class="pie"><b>' + esc(c.name) + '</b><span class="el-chip" style="background:' + elColor(c.el) + '"></span>' + esc(c.rol) +
         '<br>' + (c.hp == null ? 'copia al rival' : 'HP ' + c.hp + ' · SPD ' + c.spd) + (c.abTxt ? '<small class="hab-linea" title="' + esc(c.abTxt) + '">' + esc(c.abTxt) + '</small>' : '') + '</div><button class="lupa" data-ver="' + c.id + '" aria-label="Ver la carta">+</button></div>';
     }
-    const n = p.army.filter(Boolean).length;
+    const n = p.army.filter(Boolean).length; $('ej-cartas').classList.toggle('completo', n === p.army.length);
     // medidor: cuántas cartas de cada rol llevas y cuántas son inmunes a cada tipo de ataque por su elemento
     if (nueva() && n) {
       const elegidas = p.army.filter(Boolean).map((id) => D.BYID[id]);
@@ -629,7 +621,7 @@
       const dx = Math.abs(e.clientX - COD.x0), dy = Math.abs(e.clientY - COD.y0);
       if (Math.hypot(dx, dy) < 8) return;
       // con el dedo, a lo largo de la tira se desliza la lista; hacia el tablero se saca la carta
-      if (COD.k == null && e.pointerType !== 'mouse' && ($('co-cartas').scrollWidth > $('co-cartas').clientWidth + 1 ? dx > dy : dy > dx)) { COD.ptr = null; COD.id = null; return; }
+      if (COD.k == null && e.pointerType !== 'mouse' && ($('co-cartas').scrollWidth > $('co-cartas').clientWidth + 24 ? dx > dy : dy > dx)) { COD.ptr = null; COD.id = null; return; }
       if (!COD.id) return;
       COD.x = e.clientX; COD.y = e.clientY; coSaca();
     }
@@ -1793,7 +1785,10 @@
       const mini = $('p-selmini');
       if (sp && inmersivo() && !CO.activo) {
         const c = sp.owner === viewer() || S.todo || game.s.over ? D.BYID[sp.card] : null;
-        mini.innerHTML = '<span class="bola" style="background:' + colorJ(sp.owner) + '"></span><span>Pieza ' + sp.num + (c ? ' · <b>' + esc(c.name) + '</b>' + (c.hp != null ? ' · HP ' + c.hp + ' · SPD ' + c.spd : '') : '') + '</span><span class="sm-ver">Ver ficha ▴</span>';
+        mini.classList.toggle('con-carta', !!c);
+        mini.innerHTML = c
+          ? '<span class="sm-arte"><img src="img/tajos/' + c.id + '.webp" alt=""></span><span class="sm-txt"><b>' + sp.num + ' · ' + esc(c.name) + '</b><span>' + esc(c.rol) + '</span><span class="sm-num">' + (c.hp != null ? 'HP ' + c.hp + ' · SPD ' + c.spd : 'Copia al rival') + '</span></span>' + chipEl(c.el) + '<span class="sm-ver" aria-hidden="true">▴</span>'
+          : '<span class="bola" style="background:' + colorJ(sp.owner) + '"></span><span>Pieza ' + sp.num + '</span><span class="sm-ver">Ver ficha ▴</span>';
         mini.hidden = false;
       } else mini.hidden = true; }
     anunciarLog();
@@ -1993,7 +1988,7 @@
     const g = $('md-grande');
     if (k < 0 || !DOCK.cartas[k]) { g.hidden = true; return; }
     const r = $('md-cartas').getBoundingClientRect(), c = DOCK.cartas[k];
-    const techo = DOCK.lista ? document.querySelector('#mano .mano-cab').getBoundingClientRect().bottom + 2 : 0; // sin tapar «Cerrar»
+    const techo = DOCK.lista && innerWidth <= innerHeight ? document.querySelector('#mano .mano-cab').getBoundingClientRect().bottom + 2 : 0; // sin tapar «Cerrar»
     const h = Math.max(160, Math.min(r.top - 14 - techo, (innerWidth * 0.94) / 0.716, 900)), w = h * 0.716;
     const cx = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, r.left + r.width / 2));
     Object.assign(g.style, { width: w.toFixed(0) + 'px', left: (cx - w / 2).toFixed(0) + 'px', top: Math.max(6, r.top - 8 - h).toFixed(0) + 'px' });
