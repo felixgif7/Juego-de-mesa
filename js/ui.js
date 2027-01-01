@@ -2053,23 +2053,24 @@
   }
 
   // ------------------------------------------------------------------ combate
-  // Revelación de Nixie en combate (Felix, 1-ene): la pieza se elige en el tablero, no en una lista
-  function revelarEnTablero(s, q, own) {
+  // Revelación (Nixie, pedido por Felix el 1-ene), Conmutación (Hesper) y Suplantación (Ekim): la pieza se elige en el tablero, no en una lista
+  const EN_TABLERO = { revelacion: ['Revelación', 'Revelación: toca la pieza enemiga que quieres ver.'], conmutacion: ['Conmutación', 'Conmutación: toca la pieza enemiga que entra a combatir.'], suplantacion: ['Suplantación', 'Suplantación: toca la pieza enemiga que entra a combatir.'] };
+  function elegirEnTablero(s, q, own) {
     if (modo && modo.combate && modo.q === q) { $('combate').hidden = true; return; }
     const empezar = () => {
       if (sesion !== s || s.prompt() !== q) return;
       const fuera = () => { modo = null; document.body.classList.remove('eligiendo'); $('p-elige').hidden = true; $('combate').hidden = false; renderPartida(); };
       sel = null;
-      modo = { tipo: 'revelar', combate: true, q: q, dueno: own, candidatos: q.candidates.slice(), texto: 'Revelación: toca la pieza enemiga que quieres ver.',
+      modo = { tipo: 'revelar', combate: true, q: q, dueno: own, candidatos: q.candidates.slice(), texto: EN_TABLERO[q.sp][1],
         elige: (pid) => {
           fuera(); if (sesion !== s || s.prompt() !== q) return;
-          const p = game.piece(pid); responder(pid);
+          const p = game.piece(pid); responder(pid); if (q.sp !== 'revelacion') return;
           dialogo('Revelación', '<p>La pieza ' + p.num + ' del rival es:</p><img class="carta-grande" src="' + img(p.card) + '" alt="' + esc(D.BYID[p.card].name) + '">', [{ t: 'Entendido', primario: true }]);
         }, fuera: fuera };
       document.body.classList.add('eligiendo'); $('p-elige').textContent = modo.texto; $('p-elige').hidden = false;
       $('combate').hidden = true; renderPartida();
     };
-    if (usaPase() && !q._visto) pase('Revelación de ' + game.name(own), 'Pasa el dispositivo a ' + game.name(own) + '. El otro jugador no debe mirar.', 'Combate', () => { q._visto = true; empezar(); });
+    if (usaPase() && !q._visto) pase(EN_TABLERO[q.sp][0] + ' de ' + game.name(own), 'Pasa el dispositivo a ' + game.name(own) + '. El otro jugador no debe mirar.', 'Combate', () => { q._visto = true; empezar(); });
     else empezar();
   }
   function abrirCombate(s) {
@@ -2595,7 +2596,7 @@
         pase('Elección secreta de ' + nombre, 'Pasa el dispositivo a ' + nombre + ' (' + criatura + '). El otro jugador no debe mirar.', 'Combate', () => { q._visto = true; renderCombate(); });
         return;
       }
-      if (q.type === 'target' && q.sp === 'revelacion') { pq.innerHTML = ''; revelarEnTablero(s, q, own); return; }
+      if (q.type === 'target' && EN_TABLERO[q.sp]) { pq.innerHTML = ''; elegirEnTablero(s, q, own); return; }
       const zonas = zonasActivas(who, q, false);
       let notaPre = '';
       if (PRE && (PRE.s !== s || PRE.c !== s.c)) PRE = null;

@@ -386,7 +386,11 @@
   ex({ '¿Contra quién quieres jugar?': 'Who do you want to play against?', 'Después eliges el modo y la dificultad.': 'You choose the mode and the difficulty next.',
     'Elige el modo': 'Choose the mode', 'Crear una sala: elige el modo': 'Create a room: choose the mode', 'Tu rival ya ha elegido el modo y te ha dado un código.': 'Your rival has already chosen the mode and given you a code.',
     'Si se acaba, el turno pasa al rival. No corre durante los combates ni en el Duelo.': "If it runs out, the turn goes to the rival. It doesn't run during fights or in Duel mode.",
-    'Revelación: toca la pieza enemiga que quieres ver.': 'Revelación: tap the enemy piece you want to see.' });
+    'Revelación: toca la pieza enemiga que quieres ver.': 'Revelación: tap the enemy piece you want to see.',
+    'Conmutación: toca la pieza enemiga que entra a combatir.': 'Conmutación: tap the enemy piece that joins the combat.',
+    'Suplantación: toca la pieza enemiga que entra a combatir.': 'Suplantación: tap the enemy piece that joins the combat.' });
+  pat(R('Conmutación de ' + N), (m, a) => J(a) + "'s Conmutación");
+  pat(R('Suplantación de ' + N), (m, a) => J(a) + "'s Suplantación");
   pat(R('Pasa el dispositivo a ' + N + '\\. El otro jugador no debe mirar\\.'), (m, a) => 'Hand the device to ' + J(a) + '. The other player must not look.');
   pat(R('Revelación de ' + N), (m, a) => J(a) + "'s Revelación");
   pat(R('Pasa el dispositivo a ' + N), (m, a) => 'Hand the device to ' + J(a));
