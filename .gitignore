@@ -4,4 +4,4 @@ entrenamiento/progreso/
 entrenamiento/estado.json
 entrenamiento/combate.json
 __pycache__/
-js/_ia_p.js
+js/_ia_p*.js
