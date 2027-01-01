@@ -439,6 +439,7 @@
   pat(R(N + ' está eligiendo par o impar…'), (m, a) => J(a) + ' is choosing even or odd…');
   pat(R(N + ' dijo'), (m, a) => J(a) + ' said');
   pat(R('\\. Sale (\\d) \\((par|impar)\\)\\. Empieza'), (m, v, p) => '. It\'s a ' + v + ' (' + (p === 'par' ? 'even' : 'odd') + '). First to play:');
+  pat(R('\\. Sale (\\d)\\. Empieza'), (m, v) => '. It\'s a ' + v + '. First to play:');
   pat(R('\\. Sale (\\d) \\((par|impar)\\)\\.'), (m, v, p) => '. It\'s a ' + v + ' (' + (p === 'par' ? 'even' : 'odd') + ').');
   pat(R('Dado: (\\d)'), 'Die: $1');
   pat(R('Turno (\\d+)'), 'Turn $1');

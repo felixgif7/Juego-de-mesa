@@ -569,11 +569,13 @@
   $('ej-listo').onclick = () => irColocar(trasColocar);
   function trasColocar() {
     if (EJ.online && ON) {
-      const p = EJ.players[EJ.i];
+      const p = EJ.players[EJ.i], sala = ON;
+      // un segundo toque mientras se guarda repetía el envío y, al llegar tarde, tapaba la partida ya empezada con la sala
+      if (sala.guardando) return; sala.guardando = true;
       $('co-listo').disabled = true;
       OL.guardarAsiento(ON.code, ON.asiento, { nombre: p.name, listo: true, ejercito: { army: p.army.slice(), leaderNum: p.leaderNum, ocult: Object.assign({}, p.ocult), sukraX: p.sukraX || null } })
-        .then(() => { CO.sigue = null; cerrarColocar(); if (!ON) return; ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
-        .catch(() => { $('co-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
+        .then(() => { sala.guardando = false; if (ON !== sala) return; CO.sigue = null; cerrarColocar(); ON.fase = 'sala'; mostrar('sorteo'); renderSala(); })
+        .catch(() => { sala.guardando = false; $('co-listo').disabled = false; toast('No se pudo guardar tu ejército. Inténtalo otra vez.'); });
       return;
     }
     if (EJ.ia) {

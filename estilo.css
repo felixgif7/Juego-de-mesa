@@ -1245,3 +1245,4 @@ body.eligiendo #p-pulgar,body.eligiendo #mano-dock,body.eligiendo #p-panel{visib
   .ej-pista{display:none}
   .mi-ejercito:not(.abierto) .ej-tira:not(.ocho) .et{flex:1 1 0}
 }
+html[data-modo=claro] .on-listo,html[data-modo=claro] .conexion.si{color:#1f6b3c}
