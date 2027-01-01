@@ -1,0 +1,61 @@
+# La máquina «Maestra» entrena sola dos veces al día y, cuando una versión gana a la campeona, actualiza la web.
+# El progreso se guarda en la rama «ia-progreso». Para pararla: pestaña Actions > Entrenar la IA > Disable workflow.
+name: Entrenar la IA
+on:
+  schedule:
+    - cron: '17 1,13 * * *'
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: Minutos de entrenamiento
+        default: '300'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: entrenar-ia
+jobs:
+  entrenar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperar el progreso
+        run: |
+          if git fetch --depth 1 origin ia-progreso; then
+            git worktree add --detach "$RUNNER_TEMP/progreso" FETCH_HEAD
+          else # primera vez: parte del entrenamiento inicial
+            git worktree add --detach "$RUNNER_TEMP/progreso"
+            cd "$RUNNER_TEMP/progreso" && git rm -rqf . && cp -r "$GITHUB_WORKSPACE/entrenamiento/inicio/." .
+          fi
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Entrenar
+        working-directory: entrenamiento
+        env:
+          PROGRESO: ${{ runner.temp }}/progreso
+          MINUTOS: ${{ github.event.inputs.minutos || '300' }}
+          GU: '.05'
+          PD: '3'
+          AUTO: '6'
+          VENT: '14'
+        run: python continuar.py "$MINUTOS"
+      - name: Guardar el progreso y actualizar la web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.name "Entrenamiento SUBVEX"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cd "$RUNNER_TEMP/progreso"
+          git checkout --orphan nueva && git add -A && git commit -qm "Progreso de la IA" && git push -f origin HEAD:ia-progreso
+          cd "$GITHUB_WORKSPACE"
+          git add js/ia_maestra.json
+          if ! git diff --cached --quiet; then
+            git commit -qm "IA Maestra: nueva campeona"
+            git pull --rebase origin main
+            git push origin HEAD:main
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          fi

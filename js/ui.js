@@ -234,11 +234,13 @@
     const ult = store.get('jdm-ia-nivel') || 'normal';
     const op = (k, t, d) => '<button class="nivel-ia' + (ult === k ? ' activo' : '') + '" data-nivel="' + k + '"><b>' + t + '</b><small>' + d + '</small></button>';
     dialogo('Jugar contra la máquina', S.duelo ? '<p>Elige la dificultad.</p><div class="niveles-ia">' + op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Elige bien sus cartas y calcula sus ataques.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir.') + '</div>' : '<p>Elige la dificultad. Después formarás tu ejército (o lo cargas de «Mis ejércitos»); la máquina forma el suyo (al azar en fácil y normal; con sus mejores cartas en difícil) y esconde a su líder.</p><div class="niveles-ia">' +
-      op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + '</div>' +
+      op('facil', 'Fácil', 'Se despista a menudo. Para aprender.') + op('normal', 'Normal', 'Calcula sus ataques y protege a su líder.') + op('dificil', 'Difícil', 'Simula cada combate antes de decidir y forma un ejército fuerte.') + op('maestra', 'Maestra', 'Ha aprendido sola, jugando miles de partidas.') + '</div>' +
       '<label class="chk"><input type="checkbox" id="ia-azar"> Mi ejército también al azar (empezar ya)</label>', [{ t: 'Cancelar' }], (el) => {
       el.querySelector('.niveles-ia').onclick = (e) => {
         const b = e.target.closest('[data-nivel]'); if (!b) return;
-        const nv = b.dataset.nivel; store.set('jdm-ia-nivel', nv);
+        const nv = b.dataset.nivel;
+        if (nv === 'maestra' && !window.IA2.lista()) { if (b.disabled) return; b.disabled = true; b.querySelector('small').textContent = 'Cargando…'; cargarMaestra().then(() => { b.disabled = false; if (!$('dialogo').hidden && b.isConnected) b.click(); }, () => { b.disabled = false; b.querySelector('small').textContent = 'No se ha podido cargar. Vuelve a intentarlo.'; }); return; }
+        store.set('jdm-ia-nivel', nv);
         $('dialogo').hidden = true;
         if (S.duelo) { sorteoDuelo(nv); return; }
         if ($('ia-azar').checked) {
@@ -273,8 +275,15 @@
     completarExtras(p);
     return p;
   }
+  const cargarMaestra = () => window.IA2.cargar('js/ia_maestra.json?v=' + window.__VER);
+  // la inteligencia de cada nivel; si la maestra no se ha podido cargar, juega la difícil
+  if (window.IA2) window.IA2.OPC.busca = 16;
+  const maestra = (nivel) => nivel === 'maestra' && window.IA2.lista();
+  const nivelIA = (nivel) => (nivel === 'maestra' ? 'dificil' : nivel);
   function ejercitoMaquina(nivel) {
     const m = ejercitoAzar('Máquina');
+    if (maestra(nivel)) { const z = window.IA2.preparar(1, window.IA2.equipo(0.08), 0.1, 60); m.army = z.army; m.leaderNum = z.leaderNum; m.ocult = {}; completarExtras(m); return m; }
+    nivel = nivelIA(nivel);
     const fuerte = window.IA.ejercito(nivel);
     if (fuerte) { m.army = fuerte; m.ocult = {}; completarExtras(m); }
     m.leaderNum = window.IA.liderSugerido(m.army, nivel);
@@ -296,7 +305,7 @@
   }
   function renderEj() {
     const p = EJ.players[EJ.i];
-    $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : 'normal') + ')' : 'Ejército de ' + p.name;
+    $('ej-titulo').textContent = EJ.online && ON ? 'Tu ejército · sala ' + ON.code : EJ.ia ? 'Tu ejército contra la máquina (' + (EJ.ia === 'facil' ? 'fácil' : EJ.ia === 'dificil' ? 'difícil' : EJ.ia === 'maestra' ? 'maestra' : 'normal') + ')' : 'Ejército de ' + p.name;
     $('ej-titulo').style.color = '';
     $('ej-nombre').value = p.name;
     const filtros = ['Todos'].concat(D.ELEMS);
@@ -662,10 +671,13 @@
     const g = game;
     jugarIA.t = setTimeout(() => {
       if (game !== g || !turnoIA() || !$('combate').hidden) return;
-      const yo = IAJ(), nivel = game.s.ia.nivel;
-      if (game.s.pending.length) { trasAccion(game.resolvePending(window.IA.resolverPendiente(game, yo))); return; }
+      const yo = IAJ();
+      if (game.s.ia.nivel === 'maestra' && !window.IA2.lista() && !jugarIA.fallo) { cargarMaestra().catch(() => { jugarIA.fallo = true; }).then(() => { if (game === g) jugarIA(); }); return; }
+      const nivel = nivelIA(game.s.ia.nivel), IAx = maestra(game.s.ia.nivel) ? window.IA2 : window.IA;
+      if (game.s.pending.length) { trasAccion(game.resolvePending(IAx.resolverPendiente(game, yo))); return; }
       if (!game.anyLegalMove(yo)) { trasAccion(game.pass()); return; }
-      const mv = window.IA.elegirMovimiento(game, yo, nivel);
+      const mv = IAx.elegirMovimiento(game, yo, nivel);
+      if (mv.fin) { trasAccion(game.pass()); return; }
       sel = mv.pid; renderPartida();
       jugarIA.t = setTimeout(() => { if (game === g) mover(mv.pid, mv.cell); }, RITMO.mostrar);
     }, RITMO.pensar);
@@ -2495,7 +2507,7 @@
         pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(esIA() ? nombreIA() : nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto piensa">' + (q.secret && esOnline() ? 'Elige en secreto' : 'Pensando') + '<span class="puntos"><i></i><i></i><i></i></span></div>';
         if (esIA() && !q._ia) {
           q._ia = true;
-          setTimeout(() => { if (sesion !== s || s.prompt() !== q) return; responder(window.IA.responderCombate(s, game.s.ia.nivel)); }, q.secret ? 350 : 950);
+          setTimeout(() => { if (sesion !== s || s.prompt() !== q) return; responder(maestra(game.s.ia.nivel) && !s.duelo ? window.IA2.responderCombate(s) : window.IA.responderCombate(s, nivelIA(game.s.ia.nivel))); }, q.secret ? 350 : 950);
         }
         $('cb-log').innerHTML = s.c.log.map(lineaLog).join('');
         $('cb-log').scrollTop = $('cb-log').scrollHeight;
