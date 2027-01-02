@@ -6,6 +6,7 @@
 @font-face{font-family:'Pincel';src:url(fuentes/subvex-iconos.woff2) format('woff2');font-weight:1 999;font-display:swap;unicode-range:U+265B,U+2605,U+25CE,U+25C9,U+21B6,U+21A9,U+2630,U+2715,U+2694,U+2726,U+279C,U+21C4,U+25B4,U+2691,U+23F1,U+E001-E005}
 @font-face{font-family:'PincelT';src:url(fuentes/subvex-iconos.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Graf';src:url(fuentes/graf.woff2) format('woff2');font-weight:1 999;font-display:swap;unicode-range:U+20-2F,U+3A-FFFF}
+@font-face{font-family:'Recortes';src:url(fuentes/recortes.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Mano';src:url(fuentes/mano.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Placa';src:url(fuentes/placa.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Rol';src:url(fuentes/rol.woff2) format('woff2');font-weight:1 999;font-display:swap}
@@ -14,7 +15,7 @@
 @font-palette-values --rec-claro{font-family:'Recorte';base-palette:0;override-colors:0 #a89f8e}
 @font-palette-values --rec-luz{font-family:'Recorte';base-palette:0;override-colors:0 #b98a1e}
 
-:root{--rec:'Recorte','Impact',sans-serif;--tit:'Pincel','Graf','Mano','Impact',sans-serif;--ui:'Pincel','Placa','Arial Narrow',sans-serif;--rol:'Pincel','Rol','Arial Black',sans-serif;--num:'Mano','Graf',cursive;--txt:'Pincel','Barlow',system-ui,sans-serif;
+:root{--rec:'Recorte','Impact',sans-serif;--tit:'Pincel','Recortes','Graf','Mano','Impact',sans-serif;--ui:'Pincel','Placa','Arial Narrow',sans-serif;--rol:'Pincel','Rol','Arial Black',sans-serif;--num:'Mano','Graf',cursive;--txt:'Pincel','Barlow',system-ui,sans-serif;
   --tinta:#15110d;--papel:#fffdfa;--menta:#54bc94;--negro:#17130f;--r:0px;
   --ch:9px;--chaf:polygon(var(--ch) 0,100% 0,100% calc(100% - var(--ch)),calc(100% - var(--ch)) 100%,0 100%,0 var(--ch));
   --marca1:url(img/punk/marca1.svg);--marca2:url(img/punk/marca2.svg);
@@ -104,15 +105,22 @@ button.primario:disabled::before{filter:grayscale(1);opacity:.55}
 #inicio .b-jugar{font-size:46px;min-height:72px;padding:9px 30px 7px;margin:4px 22px 18px;letter-spacing:.03em}
 body[data-pant=inicio]{padding-bottom:0}
 /* portada: el tablero entero pintado a brocha, con un color del logo por cuarto, girando muy despacio detrás de las cartas */
-body[data-pant=inicio] #fondo{--t:max(118vh,min(112vw,1750px))}
-body[data-pant=inicio] #fondo i{inset:auto;width:var(--t);height:var(--t);left:calc(50% - var(--t)/2);top:calc(47% - var(--t)/2);animation:tablero-gira 260s linear infinite;will-change:transform}
-body[data-pant=inicio] #fondo .ft{background:conic-gradient(from 45deg,#306db4 0 25%,#3d8b68 0 50%,#d1483d 0 75%,#7a509e 0);-webkit-mask:url(img/punk/tab_t.webp) center/100% 100% no-repeat;mask:url(img/punk/tab_t.webp) center/100% 100% no-repeat;opacity:.9}
-body[data-pant=inicio] #fondo .fl{opacity:.5;-webkit-mask:url(img/punk/tab_l.webp) center/100% 100% no-repeat;mask:url(img/punk/tab_l.webp) center/100% 100% no-repeat}
+body[data-pant=inicio] #fondo{--t:max(118vh,min(112vw,1750px));--tt:url(img/punk/tablero.webp);--tl:url(img/punk/tablero_lc.webp)}
+body[data-pant=inicio] #fondo i{inset:auto;width:var(--t);height:var(--t);left:calc(50% - var(--t)/2);top:calc(47% - var(--t)/2);animation:tablero-gira 260s linear infinite}
+body[data-pant=inicio] #fondo .ft{background:var(--tt) center/100% 100% no-repeat;-webkit-mask:none;mask:none;opacity:.9}
+body[data-pant=inicio] #fondo .fl{opacity:.5;background:var(--tl) center/100% 100% no-repeat;-webkit-mask:none;mask:none}
+html[data-modo=oscuro] body[data-pant=inicio] #fondo{--tl:url(img/punk/tablero_lo.webp)}
 /* en oscuro el logo no lleva placas: se despeja el fondo detrás de él */
 html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:50%;--ly:16%;--lw:min(54vw,330px);-webkit-mask:radial-gradient(ellipse var(--lw) calc(var(--lw)*.5) at var(--lx) var(--ly),transparent 62%,#000);mask:radial-gradient(ellipse var(--lw) calc(var(--lw)*.5) at var(--lx) var(--ly),transparent 62%,#000)}
 @media(max-height:520px) and (orientation:landscape){body[data-pant=inicio] #fondo i{left:calc(72% - var(--t)/2)}html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:24%;--ly:25%;--lw:26vw}}
 @keyframes tablero-gira{to{transform:rotate(360deg)}}
+@media(max-width:760px),(max-height:520px){body[data-pant=inicio] #fondo{--tt:url(img/punk/tablero_m.webp);--tl:url(img/punk/tablero_lc_m.webp)}html[data-modo=oscuro] body[data-pant=inicio] #fondo{--tl:url(img/punk/tablero_lo_m.webp)}}
 @media(prefers-reduced-motion:reduce){body[data-pant=inicio] #fondo i{animation:none}}
+/* monitores muy grandes: la portada crece con la pantalla */
+@media(min-width:1700px) and (min-height:1150px){
+  #inicio .hero-v2 .marca{width:37vh}#inicio .hero-v2 .hero-cartas{height:40vh;max-width:none}#inicio .hero-v2 .portada-botones{width:38vh;gap:1.3vh}
+  #inicio .b-jugar{font-size:5vh;min-height:8vh;margin:.4vh 2vh 1.8vh}#inicio .portada-sec{gap:1.3vh}
+  #inicio .portada-botones button:not(.b-jugar){font-size:max(17px,1.75vh);min-height:max(48px,4.8vh)}}
 body[data-pant=inicio] .b-sonido{bottom:auto;top:10px;left:auto;right:12px}
 body[data-pant=inicio] .b-modo{right:60px}
 @media(max-height:520px) and (orientation:landscape){
@@ -363,7 +371,7 @@ body.ui-nueva .fm.sel{transform:translateY(-3px) rotate(-2deg)}
   #partida .panel{padding-left:32px;background:var(--linv) left/20px 100% no-repeat,var(--bg2);-webkit-mask:url(img/punk/borde_v.svg) left/20px 100% no-repeat,linear-gradient(#000,#000) 19px 0/100% 100% no-repeat;mask:url(img/punk/borde_v.svg) left/20px 100% no-repeat,linear-gradient(#000,#000) 19px 0/100% 100% no-repeat}
   body.ui-nueva .fichas-mov{background:none}
   .co-panel>.botones{flex-wrap:nowrap}.co-panel>h3{font-size:22px}
-  #co-listo{font-size:22px}#co-volver{font-size:16px;white-space:nowrap;padding:10px 12px}
+  #co-listo{font-size:19px;padding-inline:14px;margin-left:12px}#co-volver{font-size:15px;white-space:nowrap;padding:10px 11px;flex:none}
   #partida .tablero-caja{padding:0}#partida #tablero3d{height:100vh}
   #partida .pulgar{gap:14px}
 }
@@ -751,3 +759,6 @@ body.ui-nueva .pulgar .menu-pulgar{min-width:44px}
 .atq.comun .atq-t::before{background:#b9b7b1!important}.atq.comun .atq-t{color:var(--tinta)!important}
 [data-pal=oscuro]{--ac2:#3f4a63}
 [data-pal=luz] .atq:not(.comun) .atq-t{color:var(--tinta)!important}[data-pal=luz] .atq:not(.comun) .atq-t::before,[data-pal=luz] :is(.ficha,.cb-movs) li:not(.comun)>b{background:#ecdfb8!important}
+
+/* la letra de recortes es más ancha: nombres de ataque en la columna estrecha del combate en ordenador */
+@media(min-width:1000px){.atq-nom{font-size:20px}}

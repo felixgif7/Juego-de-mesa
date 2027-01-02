@@ -11,12 +11,15 @@
   const debug = (F && F.debug) || /[?&]recoger=1/.test(location.search) || (() => { try { return localStorage.getItem('jdm-i18n-debug') === '1'; } catch (e) { return false; } })();
   document.documentElement.lang = lang;
 
+  let NOM = null, RN = null; // nombres propios que se cambian dentro de cualquier frase ya traducida
+  const nom = (s) => RN ? s.replace(RN, (m) => NOM[m]) : s;
   const I = G.I18N = {
     lang: lang,
     exact: {}, // 'texto exacto' -> 'text'
     patrones: [], // [RegExp, reemplazo (string con $1 o función)]
     cambiar(l) { try { localStorage.setItem(KEY, l); } catch (e) { /* nada */ } location.reload(); },
     t: (s) => traducir(s),
+    nombres(o) { NOM = o; RN = new RegExp('(?<![\\p{L}])(' + Object.keys(o).sort((a, b) => b.length - a.length).join('|') + ')(?![\\p{L}])', 'gu'); },
   };
   if (lang === 'es') return;
 
@@ -36,9 +39,9 @@
     }
     if (r == null) {
       if (debug && !/^(HP|SPD|\d)/.test(core) && !vistos.has(core)) { vistos.add(core); console.log('FALTA:' + core); }
-      return str;
+      return nom(str);
     }
-    return m[1] + r + m[3];
+    return m[1] + nom(String(r)) + m[3];
   }
   // dentro de un patrón: traduce también un trozo capturado (nombres de ataques, elementos…)
   I.sub = (s) => { const r = traducir(s); return r; };

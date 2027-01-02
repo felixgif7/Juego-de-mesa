@@ -1,4 +1,4 @@
-// Traducción al inglés de SUBVEX. Los nombres de criaturas y ataques se quedan como en las cartas.
+// Traducción al inglés de SUBVEX. Los nombres de criaturas no se traducen; los de los ataques, igual que en las cartas en inglés (img/cartas/en).
 (function (I) {
   'use strict';
   if (!I || I.lang !== 'en') return;
@@ -6,6 +6,9 @@
   const sub = (s) => I.t(s);
   const ex = (o) => Object.assign(X, o);
   const pat = (re, rep) => P.push([re, rep]);
+
+  // ---------------------------------------------------------------- nombres de ataques (se cambian al final, en cualquier frase)
+  I.nombres({"Abrasión": "Abrasion", "Acecho": "Stalk", "Alba": "Dawn", "Apócrifo": "Apocrypha", "Ascensión": "Ascension", "Ascuas": "Embers", "Astrotaladro": "Astro-Drill", "Azote Tentáculo": "Tentacle Lash", "Carnicería": "Carnage", "Cataclismo": "Cataclysm", "Cañón floral": "Floral Cannon", "Centella": "Spark", "Chaleco bomba": "Bomb Vest", "Colisión": "Collision", "Combustión": "Combustion", "Condena": "Doom", "Conmutación": "Commutation", "Contraquásar": "Counterquasar", "Corte Aleta": "Fin Slash", "Dado candente": "Blazing Die", "Danza floral": "Floral Dance", "Descompresión": "Decompression", "Desgarro": "Rend", "Devastación": "Devastation", "Devorasombras": "Shadow Eater", "Dilema Sombrío": "Grim Dilemma", "Distorsión": "Distortion", "Divinidad": "Divinity", "Díada": "Dyad", "Embestida": "Ram", "Entalpía de cenizas": "Enthalpy of ashes", "Epifanía": "Epiphany", "Erupción": "Eruption", "Espina Tóxica": "Toxic Spine", "Espinazo": "Backbone", "Esporas": "Spores", "Excavación": "Excavation", "Exánime": "Lifeless", "Filo Nenúfar": "Lily Blade", "Finta": "Feint", "Fulgor": "Radiance", "Golpe Aurora": "Aurora Strike", "Gravedad": "Gravity", "Guillotina": "Guillotine", "Génesis": "Genesis", "Hidro Tajo": "Hydro-Slash", "Huida": "Escape", "Humareda": "Smokescreen", "Infinito": "Infinity", "Interferencia": "Interference", "Juicio Solar": "Solar Judgment", "Laceración": "Laceration", "Latigazo": "Whiplash", "Latigazos": "Lashes", "Luminiscencia": "Luminescence", "Maldición": "Curse", "Maleza": "Brambles", "Marea Abisal": "Abyssal Tide", "Mordisco": "Bite", "Opresión": "Oppression", "Perforación": "Piercing", "Piedra, papel, tijera": "Rock, paper, scissors", "Placaje": "Tackle", "Pulso": "Pulse", "Pulverización": "Pulverise", "Punzada": "Stab", "Purga": "Purge", "Rebobinar": "Rewind", "Refracción": "Refraction", "Represalia": "Retaliation", "Resonancia": "Resonance", "Revelación": "Revelation", "Ruleta Fluvial": "River Roulette", "Saeta": "Bolt", "Sepulcro": "Sepulchre", "Simbiosis": "Symbiosis", "Sobrecarga": "Overload", "Solsticio": "Solstice", "Sombra": "Shadow", "Suplantación": "Impersonation", "Supresión": "Suppression", "Tinieblas": "Darkness", "Umbrocañón": "Umbracannon", "Veneno paralizante": "Paralysing Venom", "Vorágine": "Maelstrom", "Vórtice": "Vortex", "Zarpazo": "Claw Swipe", "Ocultismo": "Occultism"});
 
   // ---------------------------------------------------------------- vocabulario
   const EL = { Oscuro: 'Dark', Luz: 'Light', Astral: 'Astral', 'Térmico': 'Thermal', Naturaleza: 'Nature', 'Acuático': 'Aquatic' };
@@ -857,4 +860,8 @@
   pat(/^(.+) se queda sin criaturas\.(?: · (\d+) combates?)?$/, (m, a, n) => I.t(a) + ' has no creatures left.' + (n ? ' · ' + n + (n === '1' ? ' fight' : ' fights') : ''));
   pat(/^Caen a la vez las dos últimas criaturas\. · (\d+) combates?$/, (m, n) => 'The last two creatures fall at once. · ' + n + (n === '1' ? ' fight' : ' fights'));
   pat(/^(.+) abandona\. · (\d+) combates?$/, (m, a, n) => I.t(a) + ' resigns. · ' + n + (n === '1' ? ' fight' : ' fights'));
+  // nombres de habilidad sueltos («Copia: …») y cabecera del combate del Duelo
+  ex({ 'Primer Disparo': 'First Shot', 'Espejo abstracto': 'Abstract mirror', 'Último Aliento': 'Last Breath', Ruleta: 'Roulette', 'Evasión': 'Evasion', Afortunado: 'Lucky', Aguante: 'Endurance', Marcaje: 'Marking' });
+  // van delante: otros patrones más generales las cogían a medias
+  P.unshift([/^Combate (\d+) · ronda (\d+)$/i, 'Combat $1 · round $2'], [/^Combate (\d+)$/i, 'Combat $1'], [/^(.+) no se usa en este modo\.$/, '$1 is not used in this mode.']);
 })(window.I18N);
