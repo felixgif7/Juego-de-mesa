@@ -1868,7 +1868,7 @@
       const d = k - mid;
       return '<div class="naipe' + (c.muerta ? ' muerta' : '') + '" tabindex="0" style="--x:' + (d * paso).toFixed(1) + 'px;--r:' + (d * ang).toFixed(2) + 'deg;--y:' + (Math.abs(d) * Math.abs(d) * 1.1).toFixed(1) + 'px;--i:' + k + ';z-index:' + (k + 1) + '">' +
         '<img src="' + img(c.card) + '" alt="' + esc(D.BYID[c.card].name) + '" decoding="async" draggable="false">' +
-        (c.num ? '<span class="n">' + c.num + '</span>' : '') + (c.lider ? '<span class="cor">♛</span>' : '') + '</div>';
+        (c.lider ? '<span class="cor">♛</span>' : '') + '</div>';
     }).join('');
     manoGeo = { n: n, mid: mid, paso: paso }; manoSel = -1; $('mano-cartas').classList.remove('con-ver');
     $('mano').hidden = false;
@@ -1954,6 +1954,7 @@
     $('md-grande').hidden = true;
     DOCK.abierta = false; $('mano-dock').hidden = true; document.body.classList.remove('con-mano');
   }
+  // sin número de orden en las cartas de la mano (Felix, 2-ene)
   function pintarDock(nuevo) {
     if (!DOCK.abierta || (!game && !DOCK.lista)) return;
     if (DOCK.lista) DOCK.cartas = DOCK.lista;
@@ -1968,11 +1969,10 @@
     DOCK.paso = n > 1 ? Math.min(cw * 0.72, (W - cw - 16) / (n - 1)) : 0;
     const x0 = (W - (DOCK.paso * (n - 1) + cw)) / 2;
     cont.style.setProperty('--cw', cw.toFixed(1) + 'px');
-    cont.classList.toggle('apretada', n > 1 && DOCK.paso < 36);
     if (nuevo || cont.children.length !== n) {
       cont.innerHTML = DOCK.cartas.map((c, k) => '<div class="md-naipe" style="left:' + (x0 + k * DOCK.paso).toFixed(1) + 'px;z-index:' + (k + 1) + ';--i:' + k + '">' +
         '<img src="' + img(c.card, true) + '" alt="' + esc(D.BYID[c.card].name) + '" draggable="false" decoding="async">' +
-        '<span class="n">' + c.num + '</span>' + (c.lider ? '<span class="cor">♛</span>' : '') + '</div>').join('');
+        (c.lider ? '<span class="cor">♛</span>' : '') + '</div>').join('');
       DOCK.x0 = x0;
     }
     [...cont.children].forEach((el, k) => { el.classList.toggle('muerta', !!DOCK.cartas[k].muerta); el.classList.toggle('alza', k === DOCK.alza); });
@@ -2003,7 +2003,7 @@
     const im = g.querySelector('img'), u = imgG(c.card);
     if (im.dataset.id !== c.card) { im.dataset.id = c.card; im.src = img(c.card, true); const gi = new Image(); gi.onload = () => { if (im.dataset.id === c.card) im.src = u; }; gi.src = u; }
     g.classList.toggle('muerta', !!c.muerta);
-    g.querySelector('.n').textContent = c.num; g.querySelector('.cor').hidden = !c.lider;
+    g.querySelector('.cor').hidden = !c.lider;
     g.hidden = false;
   }
   $('md-cartas').addEventListener('pointerdown', (e) => {

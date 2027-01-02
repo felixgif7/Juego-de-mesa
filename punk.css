@@ -367,13 +367,6 @@ body.ui-nueva .fm.sel{transform:translateY(-3px) rotate(-2deg)}
 .pp-txt b{font:400 22px/1 var(--tit);text-transform:uppercase}
 .pp-lider{color:#96660a}
 .elige-pieza{background:var(--papel);color:var(--tinta);border:2.5px solid var(--tinta);box-shadow:4px 5px 0 var(--ac1);border-radius:0;font:400 19px/1.1 var(--ui);text-transform:uppercase}
-/* número de orden: siempre en su estallido, con caja fija para que quede centrado */
-.md-naipe .n,.naipe .n,.md-grande .n{display:grid;place-items:center;box-sizing:border-box;width:36px;height:29px;left:-7px;top:-8px;padding:0 0 2px;border:0;border-radius:0;box-shadow:none;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 16px/1 var(--num)}
-.md-naipe.alza .n,.naipe.ver .n{font-size:18px;width:42px;height:34px;left:-10px;top:-11px}
-.md-grande .n{font-size:22px;width:54px;height:43px;left:-13px;top:-3px}
-@media(max-width:760px){.mano-ej .md-grande img{box-shadow:0 3px 8px rgba(0,0,0,.4)}} /* que no oscurezca los números de debajo */
-/* cartas muy juntas (móvil): los números suben por encima del borde y se alternan en dos alturas para no taparse */
-.md-cartas.apretada .md-naipe .n{width:32px;height:25px;font-size:14px;left:-7px;top:-18px}.md-cartas.apretada .md-naipe:nth-child(even) .n{top:-36px}.md-cartas.apretada .md-naipe.alza .n{left:-3px}
 .md-naipe .cor,.md-grande .cor{font-family:'Pincel'}
 @media(min-width:981px){
   #partida .panel{padding-left:32px;background:var(--linv) left/20px 100% no-repeat,var(--bg2);-webkit-mask:url(img/punk/borde_v.svg) left/20px 100% no-repeat,linear-gradient(#000,#000) 19px 0/100% 100% no-repeat;mask:url(img/punk/borde_v.svg) left/20px 100% no-repeat,linear-gradient(#000,#000) 19px 0/100% 100% no-repeat}
