@@ -78,7 +78,7 @@
        M('Descompresión', 'atk', { pw: 65, el: 'C' })]),
     C('hesper', 'Hesper', AST, 'Explorador 4', 90, 40, 'minus10', 'Baja 10 PT los ataques del rival.',
       [M('Conmutación', 'board', { sp: 'conmutacion', combate: true, txt: 'Cambia al rival por otra pieza enemiga a elección de Hesper. Un uso por combate.' }),
-       M('Vórtice', 'atk', { gris: true, pw: 60, el: 'T' })], true),
+       M('Vórtice', 'atk', { pw: 60, el: 'C' })], true),
     C('sukra', 'Sukra', AST, 'Explorador 8', 45, 135, 'board_card_x', 'Si gana el combate y el rival tiene la carta elegida antes de empezar, esa pieza cae (salvo que sea el líder).',
       [M('Centella', 'atk', { pw: 40, el: 'T', prio: true }), M('Huida', 'flee', { gris: true, txt: 'Abandona el combate y vuelve a una casilla de aparición libre.' })], true),
     C('chaak', 'Chaak', AST, 'Tanque 9', 160, 5, 'no_escape', 'El rival no puede huir ni ser intercambiado.',

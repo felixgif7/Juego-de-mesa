@@ -105,7 +105,7 @@ button.primario:disabled::before{filter:grayscale(1);opacity:.55}
 #inicio .b-jugar{font-size:46px;min-height:72px;padding:9px 30px 7px;margin:4px 22px 18px;letter-spacing:.03em}
 body[data-pant=inicio]{padding-bottom:0}
 /* portada: el tablero entero pintado a brocha, con un color del logo por cuarto, girando muy despacio detrás de las cartas */
-body[data-pant=inicio] #fondo{--t:max(118vh,min(112vw,1750px));--tt:url(img/punk/tablero.webp);--tl:url(img/punk/tablero_lc.webp)}
+body[data-pant=inicio] #fondo{--t:max(118vh,112vw);--tt:url(img/punk/tablero.webp);--tl:url(img/punk/tablero_lc.webp)}
 body[data-pant=inicio] #fondo i{inset:auto;width:var(--t);height:var(--t);left:calc(50% - var(--t)/2);top:calc(47% - var(--t)/2);animation:tablero-gira 260s linear infinite}
 body[data-pant=inicio] #fondo .ft{background:var(--tt) center/100% 100% no-repeat;-webkit-mask:none;mask:none;opacity:.9}
 body[data-pant=inicio] #fondo .fl{opacity:.5;background:var(--tl) center/100% 100% no-repeat;-webkit-mask:none;mask:none}
