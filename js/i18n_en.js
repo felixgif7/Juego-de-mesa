@@ -252,7 +252,7 @@
     'Pulsa una de tus piezas para ver su carta y moverla. Los puntos verdes son casillas libres y los círculos rojos, combates.': 'Tap one of your pieces to see its card and move it. Green dots are free squares and red circles are combats.',
     'Copia al rival': 'Copies the rival', 'copia al rival': 'copies the rival',
     'Habilidad:': 'Ability:',
-    'Carta oculta': 'Hidden card', 'Reverso de la carta': 'Card back',
+    'Carta oculta': 'Hidden card', 'Reverso de la carta': 'Card back', 'Cerrar la mano': 'Close the hand',
     'Sabes que no es el líder.': 'You know it is not the leader.',
     'Todavía no sabes qué criatura es.': "You don't know which creature it is yet.",
     '♛ Es el líder rival': "♛ It is the rival's leader",

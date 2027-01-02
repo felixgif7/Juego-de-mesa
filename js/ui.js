@@ -924,6 +924,7 @@
     if (CAIDA.t0 === null) { CAIDA.owner = 1 - viewer(); CAIDA.t0 = performance.now() + 250; setTimeout(() => snd('dadoCae'), 250); setTimeout(() => { CAIDA = null; }, 2600); }
   }
   function renderTablero(oculto) {
+    if (game && game.duelo) return; // el duelo no tiene tablero (cambiar colores en Ajustes durante un duelo fallaba)
     if (usa3d() && b3d) { render3d(oculto); return; }
     const g = $('t-dinamico'); if (!g) return;
     let h = '';

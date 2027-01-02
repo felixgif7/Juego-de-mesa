@@ -1072,7 +1072,7 @@ body{--mano-h:180px}
   body.ui-nueva.con-mano #tablero3d{height:calc(100vh - 24px - var(--mano-h))}
   body.ui-nueva.con-mano #tablero{width:min(100%,calc(100vh - 24px - var(--mano-h)))}
   body.ui-nueva.con-mano .tablero-caja{align-content:start}
-  body.ui-nueva.con-mano .tablero-caja .zoom-ctl{transform:translateY(calc(-1 * var(--mano-h)))}
+  body.ui-nueva.con-mano .tablero-caja .zoom-ctl{transform:translateY(calc(-1 * var(--mano-h) - 46px))}
   body.ui-nueva.con-mano .tablero-caja .pulgar{transform:translateY(calc(-1 * var(--mano-h) - 46px))}
   body.ui-nueva.con-mano:has(#partida:not([hidden])) .b-sonido{bottom:calc(12px + var(--mano-h))}
 }

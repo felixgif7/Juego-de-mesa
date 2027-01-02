@@ -598,7 +598,7 @@ html[data-modo=claro] .rg-bloque li::marker{color:var(--ink)}
   #dialogo.es-victoria .vic-carta img{max-height:none}
   #dialogo.es-victoria .vic-carta{width:min(27vw,21dvh)}
   .cb-cabecera{font-size:22px;text-align:left;padding:8px 52px 4px 6px}
-  .tuto-carta .tuto-saltar{font-size:15.5px;white-space:nowrap}
+  .tuto-carta .tuto-saltar{font-size:14.5px;white-space:nowrap}
   .cb-info{padding:9px 8px 10px}.cb-info summary{font-size:15px;white-space:nowrap}
 }
 .confeti{z-index:-1}
@@ -772,3 +772,4 @@ body.ui-nueva .pulgar .menu-pulgar{min-width:44px}
 @keyframes descubreIzq{0%{transform:translateX(-60vw) rotate(-14deg) rotateY(-180deg);animation-timing-function:cubic-bezier(.15,.85,.35,1)}50%{transform:rotateY(-180deg);animation-timing-function:cubic-bezier(.45,0,.25,1.2)}to{transform:none}}
 @keyframes descubreDer{0%{transform:translateX(60vw) rotate(14deg) rotateY(180deg);animation-timing-function:cubic-bezier(.15,.85,.35,1)}50%{transform:rotateY(180deg);animation-timing-function:cubic-bezier(.45,0,.25,1.2)}to{transform:none}}
 .ficha>.notas-pieza{grid-column:1/-1;margin-top:0}.ficha>.notas-pieza .np-marcas{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-height:520px){.et.vacio span{font-size:14px;letter-spacing:-.5px}}
