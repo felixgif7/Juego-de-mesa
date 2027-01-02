@@ -997,7 +997,9 @@
     b3d.update({ caida: CAIDA && CAIDA.t0, pieces, dest, marks, last: oculto || !lm ? null : lm, foco: oculto ? null : foco, portales: hayPortales(), balizas: game.balizas ? game.balizas() : [], balizasDe: nueva() && game.balizas ? game.balizas().reduce((o, c) => { const q = game.pieceAt(c); if (q) o[c] = q.owner; return o; }, {}) : null });
   }
 
-  const notaPosible = () => !!game && !game.s.over && !S.todo && viewer() != null && !(typeof tuto !== 'undefined' && tuto.activo);
+  // las notas solo tienen sentido con todo oculto; si el juego ya recuerda por ti, sobran (Felix, 2-ene)
+  const conNotas = () => S.memoria !== 'ayuda' && !game.rapido;
+  const notaPosible = () => !!game && conNotas() && !game.s.over && !S.todo && viewer() != null && !(typeof tuto !== 'undefined' && tuto.activo);
   function clickTablero(cell, pid) {
     if (CO.activo) { const p = pid ? game.piece(pid) : cell != null ? game.pieceAt(cell) : null; if (p && p.owner === CO.yo) coPieza(p.num - 1); else if (CO.sel) { CO.sel = null; renderColocar(); } return; }
     if (!game || game.s.over) return;
@@ -1146,7 +1148,7 @@
   }
   function notasDe(quien) { const t = store.get(KEY_NOTAS) || {}, id = idPartida(); return ((t[id] || {})[quien]) || {}; }
   function notaDe(p) {
-    if (!game || CO.activo || game.s.over || S.todo) return null;
+    if (!game || !conNotas() || CO.activo || game.s.over || S.todo) return null;
     const yo = viewer(); if (yo == null || p.owner === yo) return null;
     return notasDe(yo)[p.id] || null;
   }
@@ -1549,7 +1551,7 @@
       else if (v.leader === false && !mio) lider = '<span class="pp-dim">No es el líder</span>';
       else if (!mio) lider = '<span class="pp-dim">¿Líder? No lo sabes</span>';
       const fuente = !mio && v.how ? '<span class="pp-dim">Lo sabes por ' + esc(v.how) + '</span>' : (!mio && v.card ? '<span class="pp-dim">Vista en combate</span>' : '');
-      el.innerHTML = (c ? ARTE.cara(c.id, 0.8, 1.2) : '<div class="pp-dorso">?</div>') +
+      el.innerHTML = (c ? ARTE.cara(c.id, 0.8, 1.2) : '<div class="pp-dorso"></div>') +
         '<div class="pp-txt"><small><span class="bola" style="background:' + colorJ(p.owner) + '"></span>Pieza ' + p.num + ' · ' + esc(game.name(p.owner)) + '</small>' +
         '<b>' + (c ? esc(c.name) + (v.fake ? ' <span class="pp-dim">(puede ser falsa)</span>' : '') : 'Carta desconocida') + '</b>' +
         (c ? '<span>' + esc(c.el) + ' · ' + esc(c.rol) + (c.hp != null ? ' · HP ' + c.hp + ' · SPD ' + c.spd : '') + '</span>' : '') +
@@ -1849,7 +1851,7 @@
     return game.s.pieces.filter((p) => p.owner === owner).map((p) => {
       const v = vista(p.id), nt = !v.card && p.alive ? notaDe(p) : null, nc = nt && nt.card;
       return '<button class="fm' + (p.alive ? '' : ' muerta') + (v.leader ? ' lider' : '') + (nc ? ' con-nota' : '') + (sel === p.id ? ' sel' : '') + '" data-sel="' + p.id + '" title="' + esc('Pieza ' + p.num + (v.card ? ': ' + D.BYID[v.card].name : '')) + '">' +
-        (v.card ? ARTE.cara(v.card, 0.8, 1.2) : nc ? ARTE.cara(nc, 0.8, 1.2) : '<span class="q">?</span>') + '<span class="num">' + p.num + '</span></button>';
+        (v.card ? ARTE.cara(v.card, 0.8, 1.2) : nc ? ARTE.cara(nc, 0.8, 1.2) : '<span class="q"></span>') + '<span class="num">' + p.num + '</span></button>';
     }).join('');
   }
   // ---------------------------------------------------------------- mano de cartas en abanico
@@ -2051,7 +2053,7 @@
     const p = game.piece(sel); const v = vista(sel);
     const c = v.card ? D.BYID[v.card] : null;
     f.className = 'ficha';
-    let h = c ? '<img src="' + img(c.id) + '" alt="Carta de ' + esc(c.name) + '" data-zoom="' + c.id + '">' : '<div class="dorso">' + p.num + '</div>';
+    let h = c ? '<img src="' + img(c.id) + '" alt="Carta de ' + esc(c.name) + '" data-zoom="' + c.id + '">' : '<div class="dorso" role="img" aria-label="Reverso de la carta"></div>';
     h += '<div><div class="rol">Pieza ' + p.num + ' de ' + esc(game.name(p.owner)) + (p.alive ? '' : ' · caída') + '</div>';
     if (c) {
       h += '<h3>' + esc(c.name) + (v.leader ? ' <span style="color:var(--oro)">♛</span>' : '') + '</h3><div class="rol">' + chipEl(c.el) + '' + esc(c.el + ' · ' + c.rol) + '</div>';
@@ -2374,8 +2376,8 @@
   }
 
   // habilidad y ataques en texto legible bajo la carta (estudio de UX, 25-dic); con Ocultismo, los de la carta que se ve
-  // los ataques comunes van siempre en gris; los del tipo de la criatura, en su color (Felix, 1-ene)
-  function clAtq(m) { return m.el === 'C' ? ' class="comun"' : ''; }
+  // en gris los ataques que van en gris en su carta (comunes y algunos sin elemento, como Génesis); el resto, en el color de la criatura
+  function clAtq(m) { return m.gris ? ' class="comun"' : ''; }
   let infoCbAbierta = null;
   function infoCb(i, real, sh) {
     const card = D.BYID[sh.card];
@@ -2467,7 +2469,7 @@
   function entrada(completa) {
     const caja = $('combate').querySelector('.cb-caja');
     caja.classList.remove('entra'); void caja.offsetWidth; caja.classList.add('entra');
-    clearTimeout(entrada.t); entrada.t = setTimeout(() => caja.classList.remove('entra'), 900);
+    clearTimeout(entrada.t); entrada.t = setTimeout(() => caja.classList.remove('entra'), 1180);
     if (completa) {
       const vs = document.createElement('div'); vs.className = 'vs boc-pum'; vs.innerHTML = '<span>VS</span>';
       caja.appendChild(vs); setTimeout(() => vs.remove(), 1500);
@@ -2668,7 +2670,7 @@
       const aviso = ok ? sinEfecto(who, mi) : null;
       const tg = (s.optInfo(who, opt, s.st).tags || []).filter((t) => /PT|uso|dado|par |×2/.test(t));
       const pr = ok && !aviso ? textoPrecision(who, m) : '';
-      h += '<button class="atq' + (m.el === 'C' ? ' comun' : '') + (ok ? '' : ' no') + (aviso ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
+      h += '<button class="atq' + (m.gris ? ' comun' : '') + (ok ? '' : ' no') + (aviso ? ' sin' : '') + '" data-atq="' + mi + '"' + (pre ? ' data-pre="1"' : '') + '>' +
         '<span class="atq-nom"><span class="atq-t">' + esc(m.name) + '</span>' + (prio ? '<span class="tag-prio">prioridad</span>' : '') + (tg.length ? '<span class="atq-pt">' + tg.map((t) => '<span>' + esc(t) + '</span>').join(' · ') + '</span>' : '') + '</span>' +
         (!ok ? '<span class="atq-ef tenue">' + esc(motivoNo(who, mi, q.mode === 'fprio' ? Object.assign({}, q, { mode: 'free' }) : q)) + '</span>' : aviso ? '<span class="atq-ef">' + esc(aviso) + '</span>' : !tg.some((t) => /PT/.test(t)) && m.txt ? '<span class="atq-ef tenue">' + esc(m.txt) + '</span>' : '') + pr +
         '</button>';
@@ -2679,7 +2681,7 @@
   // Felix (28-dic): al cambiar de personaje se ve de cada pieza su dibujo, tipo y números; al tocarla, la carta entera
   function htmlCandidata(o, k) {
     const c = o.carta;
-    return '<button class="cand" data-op="' + k + '">' + (c ? ARTE.cara(c.id, 0.8, 1.2, 'g') : '<span class="cand-q">?</span>') +
+    return '<button class="cand" data-op="' + k + '">' + (c ? ARTE.cara(c.id, 0.8, 1.2, 'g') : '<span class="cand-q"></span>') +
       '<span class="cand-info"><b>' + (c ? esc(c.name) : 'Sin descubrir') + (o.lider ? ' <span class="cand-lider" title="Líder">♛</span>' : '') + '</b><span class="cand-num">Pieza ' + o.num + '</span>' +
       (c ? '<span class="cand-tipo">' + chipEl(c.el) + '<span>' + esc(c.el) + '</span></span><span class="cand-stats">' + (c.hp == null ? 'copia al rival' : '<span>HP ' + c.hp + '</span><span>SPD ' + c.spd + '</span>') + '</span>' : '') + '</span></button>';
   }

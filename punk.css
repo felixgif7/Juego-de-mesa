@@ -7,7 +7,7 @@
 @font-face{font-family:'PincelT';src:url(fuentes/subvex-iconos.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Graf';src:url(fuentes/graf.woff2) format('woff2');font-weight:1 999;font-display:swap;unicode-range:U+20-2F,U+3A-FFFF}
 @font-face{font-family:'Recortes';src:url(fuentes/recortes.woff2?v=2) format('woff2');font-weight:1 999;font-display:swap}
-@font-face{font-family:'Mano';src:url(fuentes/mano.woff2) format('woff2');font-weight:1 999;font-display:swap}
+@font-face{font-family:'Mano';src:url(fuentes/mano.woff2) format('woff2');font-weight:1 999;font-display:swap;ascent-override:106.2%;descent-override:18.7%;line-gap-override:0%}
 @font-face{font-family:'Placa';src:url(fuentes/placa.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Rol';src:url(fuentes/rol.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Barlow';src:url(fuentes/texto.woff2) format('woff2');font-weight:1 599;font-display:swap}
@@ -110,9 +110,9 @@ body[data-pant=inicio] #fondo i{inset:auto;width:var(--t);height:var(--t);left:c
 body[data-pant=inicio] #fondo .ft{background:var(--tt) center/100% 100% no-repeat;-webkit-mask:none;mask:none;opacity:.9}
 body[data-pant=inicio] #fondo .fl{opacity:.5;background:var(--tl) center/100% 100% no-repeat;-webkit-mask:none;mask:none}
 html[data-modo=oscuro] body[data-pant=inicio] #fondo{--tl:url(img/punk/tablero_lo.webp)}
-/* en oscuro el logo no lleva placas: se despeja el fondo detrás de él */
-html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:50%;--ly:16%;--lw:min(54vw,330px);-webkit-mask:radial-gradient(ellipse var(--lw) calc(var(--lw)*.5) at var(--lx) var(--ly),transparent 62%,#000);mask:radial-gradient(ellipse var(--lw) calc(var(--lw)*.5) at var(--lx) var(--ly),transparent 62%,#000)}
-@media(max-height:520px) and (orientation:landscape){body[data-pant=inicio] #fondo i{left:calc(72% - var(--t)/2)}html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:24%;--ly:25%;--lw:26vw}}
+/* en oscuro el logo no lleva placas: un halo del color del fondo despeja el tablero detrás. Cuelga del logo, así que baja y sube con él */
+html[data-modo=oscuro] #inicio .marca::before{content:'';position:absolute;z-index:-1;inset:-34% -24%;background:radial-gradient(closest-side,var(--bg) 58%,transparent);pointer-events:none}
+@media(max-height:520px) and (orientation:landscape){body[data-pant=inicio] #fondo i{left:calc(72% - var(--t)/2)}}
 @keyframes tablero-gira{to{transform:rotate(360deg)}}
 @media(max-width:760px),(max-height:520px){body[data-pant=inicio] #fondo{--tt:url(img/punk/tablero_m.webp);--tl:url(img/punk/tablero_lc_m.webp)}html[data-modo=oscuro] body[data-pant=inicio] #fondo{--tl:url(img/punk/tablero_lo_m.webp)}}
 @media(prefers-reduced-motion:reduce){body[data-pant=inicio] #fondo i{animation:none}}
@@ -122,7 +122,8 @@ html[data-modo=oscuro] body[data-pant=inicio] #fondo{--lx:50%;--ly:16%;--lw:min(
   #inicio .b-jugar{font-size:5vh;min-height:8vh;margin:.4vh 2vh 1.8vh}#inicio .portada-sec{gap:1.3vh}
   #inicio .portada-botones button:not(.b-jugar){font-size:max(17px,1.75vh);min-height:max(48px,4.8vh)}}
 body[data-pant=inicio] .b-sonido{bottom:auto;top:10px;left:auto;right:12px}
-body[data-pant=inicio] .b-modo{right:60px}
+body[data-pant=inicio] .b-modo{right:64px}
+@media(max-width:760px),(max-height:520px){body:has(#inicio:not([hidden])) #b-sonido{right:10px}body:has(#inicio:not([hidden])) #b-modo{right:64px}}
 @media(max-height:520px) and (orientation:landscape){
   #inicio .hero-v2 .portada-botones{gap:8px}
   #inicio .b-jugar{font-size:34px;min-height:52px;margin:0 14px 8px;padding:8px 20px}
@@ -152,8 +153,8 @@ body[data-pant=inicio] .b-modo{right:60px}
 :root{--tosco:polygon(0 5px,34% 0,calc(100% - 4px) 4px,100% calc(100% - 6px),63% 100%,4px calc(100% - 3px));
   --sierra:url(img/punk/borde1.svg) top/100% 18px no-repeat,linear-gradient(#000,#000) 0 17px/100% 100% no-repeat}
 /* un número dentro de su explosión, como HP y SPD en las cartas */
-.pum{display:inline-grid;place-items:center;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 17px/1 var(--num);letter-spacing:.01em;white-space:nowrap;padding:10px 29px 11px 15px}
-.pum.largo{padding:10px 50px 11px 20px}
+.pum{display:inline-grid;place-items:center;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 17px/1 var(--num);letter-spacing:.01em;white-space:nowrap;padding:11px 22px 10px}
+.pum.largo{padding:9px 36px 12px}
 .stats{display:flex!important;flex-wrap:wrap;gap:0!important;margin:0 0 0 -8px!important}.stats .pum+.pum{margin-left:-6px}
 /* etiqueta de rol, tal cual sale en las cartas */
 .ej-rol>span:last-child,.cb-lado .papel,.chip,.tag-prio,.cand-tipo>span:last-child{--b:var(--menta);--ch:6px;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(135deg,var(--b) calc(var(--ch)*.707 + 1.6px),transparent calc(var(--ch)*.707 + 2.2px)) border-box,linear-gradient(-45deg,var(--b) calc(var(--ch)*.707 + 1.6px),transparent calc(var(--ch)*.707 + 2.2px)) border-box,var(--negro) border-box;border:1.5px solid var(--b);border-radius:0;clip-path:var(--chaf);color:#fff;font:400 13px/1 var(--rol);letter-spacing:.02em;text-transform:uppercase;padding:5px 10px}
@@ -221,7 +222,7 @@ body.ui-nueva #ej-cartas .pie,.co-cartas .pie{display:none}
 .carta-mini:hover{transform:translateY(-4px) rotate(-.8deg)}
 .carta-mini.elegida{transform:rotate(-1.2deg)}
 .carta-mini.elegida img{outline:4px solid var(--papel);box-shadow:0 0 0 6px var(--tinta),5px 7px 0 5px var(--ac1)}
-.carta-mini.elegida::after,body.ui-nueva #ej-cartas .carta-mini.elegida::after,body.ui-nueva .co-cartas .carta-mini::after{content:attr(data-num);position:absolute;bottom:-13px;left:-12px;right:auto;top:auto;width:52px;height:40px;border-radius:0;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 21px/38px var(--num);display:block;text-align:center;padding:0 3px 0 0;box-shadow:none;clip-path:none}
+.carta-mini.elegida::after,body.ui-nueva #ej-cartas .carta-mini.elegida::after,body.ui-nueva .co-cartas .carta-mini::after{content:attr(data-num);position:absolute;bottom:-13px;left:-12px;right:auto;top:auto;width:52px;height:40px;border-radius:0;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 21px/39px var(--num);display:block;text-align:center;padding:0;box-shadow:none;clip-path:none}
 #ej-cartas.completo .carta-mini:not(.elegida){opacity:.42}
 @media(max-width:760px){body[data-pant=ejercito] #fondo{opacity:.16!important}}
 .mi-ejercito{background:none;border-radius:0;isolation:isolate;padding:26px 16px 16px}
@@ -316,7 +317,9 @@ body[data-pant=partida] #fondo{opacity:.62}
 .p-tabs button[aria-selected=true]::before,.rg-tabs button[aria-selected=true]::before{content:'';position:absolute;inset:5px -2px;z-index:-1;background:var(--ac1);-webkit-mask:var(--marcador);mask:var(--marcador)}
 .ficha{background:none;border-radius:0;padding:4px 0;gap:14px;grid-template-columns:128px minmax(0,1fr)}
 .ficha img,.ficha .dorso{width:128px;filter:none;border-radius:var(--rc);box-shadow:4px 5px 0 rgba(0,0,0,.36)}
-.ficha .dorso,.pp-dorso{background:#17130f url(img/marca/favicon.png) center/46% no-repeat;color:#f2ede4;font:400 46px/1 var(--num);display:grid;place-items:center}
+/* reverso de las cartas (diseño de Felix): todo lo que aún no se ha descubierto */
+.ficha .dorso,.pp-dorso,.fm .q,.cand-q{background:#23262c url(img/cartas/reverso.webp) center/cover no-repeat;border:0}
+.ficha .dorso{cursor:default}
 .ficha h3{font:400 clamp(25px,7.4vw,32px)/1 var(--rec);color:var(--ink);margin:4px 0 6px;overflow-wrap:anywhere}
 html[data-modo=claro] :is(.ficha h3,.rg-carta h4,.sm-txt b,.cand-info b,.sala-cod b){font-palette:--rec-claro}
 .ficha .rol{font-size:14.5px}
@@ -334,7 +337,7 @@ body.ui-nueva .aviso.desconexion{border-left-color:#ff5a3c}
 .fichas-mini{gap:7px 6px}
 .fm{border:0;border-radius:0;background:none;overflow:visible;aspect-ratio:.8}
 .fm .arte{height:100%;aspect-ratio:auto!important;border:2px solid var(--ink);border-radius:3px 5px 2px 6px/5px 2px 6px 3px}
-.fm .q{border:1.8px dashed var(--dim);border-radius:3px 5px 2px 6px/5px 2px 6px 3px;font:400 24px/1 var(--num)}
+.fm .q{background-image:url(img/cartas/reverso_m.webp);border:2px solid var(--ink);border-radius:3px 5px 2px 6px/5px 2px 6px 3px}
 .fm .num{left:-2px;bottom:-3px;background:var(--papel);color:var(--tinta);border:1.5px solid var(--tinta);border-radius:0;font:400 14px/1.05 var(--num);padding:0 4px 1px}
 .fm.lider::before{content:'\265B';width:auto;height:auto;clip-path:none;background:none;font:19px/1 'Pincel';color:var(--oro);right:-3px;top:-9px;filter:drop-shadow(1px 2px 0 #000)}
 body.ui-nueva .fm.sel .arte{box-shadow:0 0 0 3px var(--ac1)}
@@ -365,7 +368,7 @@ body.ui-nueva .fm.sel{transform:translateY(-3px) rotate(-2deg)}
 .pp-lider{color:#96660a}
 .elige-pieza{background:var(--papel);color:var(--tinta);border:2.5px solid var(--tinta);box-shadow:4px 5px 0 var(--ac1);border-radius:0;font:400 19px/1.1 var(--ui);text-transform:uppercase}
 .md-naipe .n,.naipe .n{left:0!important;top:-3px!important;background:var(--papel)!important;color:var(--tinta)!important;border:1.5px solid var(--tinta);border-radius:0!important;font:400 14px/1.05 var(--num)!important;padding:0 3px 1px!important}
-.md-naipe.alza .n,.naipe.ver .n,.md-grande .n{border:0;background:url(img/punk/estalla.svg) center/100% 100% no-repeat!important;color:var(--tinta)!important;font:400 18px/1 var(--num)!important;border-radius:0;padding:8px 14px 9px 12px!important;left:-8px!important;top:-8px!important}
+.md-naipe.alza .n,.naipe.ver .n,.md-grande .n{border:0;background:url(img/punk/estalla.svg) center/100% 100% no-repeat!important;color:var(--tinta)!important;font:400 18px/1 var(--num)!important;border-radius:0;padding:9px 13px 8px!important;left:-8px!important;top:-8px!important}
 .md-naipe .cor,.md-grande .cor{font-family:'Pincel'}
 @media(min-width:981px){
   #partida .panel{padding-left:32px;background:var(--linv) left/20px 100% no-repeat,var(--bg2);-webkit-mask:url(img/punk/borde_v.svg) left/20px 100% no-repeat,linear-gradient(#000,#000) 19px 0/100% 100% no-repeat;mask:url(img/punk/borde_v.svg) left/20px 100% no-repeat,linear-gradient(#000,#000) 19px 0/100% 100% no-repeat}
@@ -399,13 +402,13 @@ body.ui-nueva .fm.sel{transform:translateY(-3px) rotate(-2deg)}
 .sel-mini{gap:10px;padding:2px 0;text-transform:none}
 .sm-arte{position:relative;flex:none;width:66px}
 .sm-arte .arte{border:2.5px solid var(--ink);border-radius:3px 6px 2px 7px/6px 2px 7px 3px}
-.sm-n{position:absolute;left:-9px;top:-10px;width:40px;height:31px;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 17px/29px var(--num);text-align:center}
+.sm-n{position:absolute;left:-9px;top:-10px;width:40px;height:31px;background:url(img/punk/estalla.svg) center/100% 100% no-repeat;color:var(--tinta);font:400 17px/30px var(--num);text-align:center}
 .sm-txt{display:grid;gap:5px;min-width:0;flex:1 1 auto}
 .sm-txt b{font:400 24px/1 var(--rec);white-space:nowrap}
 .sm-rol{display:flex;align-items:center;gap:5px;font:400 15px/1 var(--rol);text-transform:uppercase;white-space:nowrap}
 .sm-rol .el-sim{width:20px;height:20px;margin:0}
 .sel-mini .stats{flex-direction:column;flex-wrap:nowrap;gap:0!important;margin:0!important;flex:none}
-.sel-mini .pum{font-size:16px;padding:7px 26px 8px 13px;margin:-3px 0!important}
+.sel-mini .pum{font-size:16px;padding:8px 19px 7px;margin:-3px 0!important}
 .sel-mini .sm-ver{font-size:20px;margin-left:0;opacity:.8}
 
 /* ---------- combate: dos cartas frente a frente, cada lado con los colores de la suya */
@@ -466,7 +469,7 @@ body.ui-nueva .fm.sel{transform:translateY(-3px) rotate(-2deg)}
 .cands{gap:12px}
 .cand{background:none;border:0;padding:0;grid-template-columns:78px minmax(0,1fr);min-height:96px;gap:10px;color:var(--ink);text-transform:none;font-family:var(--txt)}
 .cand .arte,.cand-q{width:78px;border:2.5px solid var(--ink);border-radius:3px 6px 2px 7px/6px 2px 7px 3px}
-.cand-q{aspect-ratio:.8;background:none;font:400 38px/1 var(--num)}
+.cand-q{aspect-ratio:.8;background:#23262c url(img/cartas/reverso.webp) center/cover no-repeat}
 .cand-info b{font:400 22px/1 var(--tit);text-transform:uppercase}
 .cand-info{font-size:14px}
 .cand-stats{font:400 16px/1 var(--num);color:var(--ink)}
@@ -762,3 +765,12 @@ body.ui-nueva .pulgar .menu-pulgar{min-width:44px}
 
 /* la letra de recortes es más ancha: nombres de ataque en la columna estrecha del combate en ordenador */
 @media(min-width:1000px){.atq-nom{font-size:20px}}
+/* entrada del combate: las cartas llegan boca abajo y se dan la vuelta */
+@media(prefers-reduced-motion:no-preference){
+  .cb-caja.entra .cb-lado{perspective:1600px}
+  .cb-caja.entra .carta-cb::before{content:'';position:absolute;inset:0;z-index:9;border-radius:var(--rc);background:url(img/cartas/reverso.webp) center/100% 100% no-repeat;transform:rotateY(180deg) translateZ(2px);backface-visibility:hidden;-webkit-backface-visibility:hidden;pointer-events:none}
+  .cb-caja.entra .lado0 .carta-cb{animation:descubreIzq 1.05s both}
+  .cb-caja.entra .lado1 .carta-cb{animation:descubreDer 1.05s .08s both}}
+@keyframes descubreIzq{0%{transform:translateX(-60vw) rotate(-14deg) rotateY(-180deg);animation-timing-function:cubic-bezier(.15,.85,.35,1)}50%{transform:rotateY(-180deg);animation-timing-function:cubic-bezier(.45,0,.25,1.2)}to{transform:none}}
+@keyframes descubreDer{0%{transform:translateX(60vw) rotate(14deg) rotateY(180deg);animation-timing-function:cubic-bezier(.15,.85,.35,1)}50%{transform:rotateY(180deg);animation-timing-function:cubic-bezier(.45,0,.25,1.2)}to{transform:none}}
+.ficha>.notas-pieza{grid-column:1/-1;margin-top:0}.ficha>.notas-pieza .np-marcas{display:flex;flex-wrap:wrap;gap:8px}

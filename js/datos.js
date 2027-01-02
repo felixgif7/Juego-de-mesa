@@ -7,7 +7,7 @@
     o = o || {};
     return {
       name: name, kind: kind, pw: o.pw || 0, hits: o.hits || 1, acc: o.acc || 6, el: o.el === undefined ? null : o.el,
-      prio: !!o.prio, uses: o.uses === undefined ? null : o.uses, eff: !!o.eff, nm: !!o.nm, sp: o.sp || null,
+      prio: !!o.prio, gris: !!o.gris || o.el === 'C', uses: o.uses === undefined ? null : o.uses, eff: !!o.eff, nm: !!o.nm, sp: o.sp || null,
       heal: o.heal || 0, txt: o.txt || '', game: !!o.game, combate: !!o.combate
     };
   }
@@ -39,7 +39,7 @@
     C('vetal', 'Vetal', OSC, 'Mixto 2', 90, 80, 'immol_immune', 'Inmune a la inmolación.',
       [M('Penumbra', 'atk', { pw: 60, el: 'T' }), M('Opresión', 'atk', { pw: 25, hits: 2, el: 'C', txt: 'Dos golpes.' })]),
     C('lilith', 'Lilith', OSC, 'Mixto 1', 120, 5, 'copy', 'Imita la habilidad del rival.',
-      [M('Maldición', 'atk', { pw: 25, hits: 2, el: 'T', txt: 'Dos golpes.' }), M('Sombra', 'copy', { txt: 'Imita el movimiento que acaba de usar el rival.' })]),
+      [M('Maldición', 'atk', { pw: 25, hits: 2, el: 'T', txt: 'Dos golpes.' }), M('Sombra', 'copy', { gris: true, txt: 'Imita el movimiento que acaba de usar el rival.' })]),
     // ---------------- LUZ
     C('inti', 'Inti', LUZ, 'Tanque 2', 190, 10, 'invert', 'Los efectos de estado que usa el rival se invierten.',
       [M('Fulgor', 'atk', { pw: 25, el: 'C' }), M('Solsticio', 'heal', { acc: 3, uses: 2, eff: true, sp: 'half_max', txt: 'Cura la mitad de la vida máxima. 3/6 de precisión, 2 usos efectivos.' })]),
@@ -52,7 +52,7 @@
       [M('Divinidad', 'atk', { pw: 75, el: 'T' }), M('Infinito', 'atk', { pw: 60, el: 'C' })]),
     C('zuyin', 'Zuyin', LUZ, 'Tanque 4', 120, 50, 'mirror', 'Espejo abstracto: los movimientos de estado rebotan al rival.',
       [M('Juicio Solar', 'atk', { pw: 35, el: 'T', sp: 'halfnext', txt: 'El siguiente ataque del rival hace la mitad de daño.' }),
-       M('Alba', 'heal', { acc: 4, uses: 2, eff: true, heal: 50, txt: 'Cura 50 HP. 4/6 de precisión, 2 usos efectivos.' })]),
+       M('Alba', 'heal', { gris: true, acc: 4, uses: 2, eff: true, heal: 50, txt: 'Cura 50 HP. 4/6 de precisión, 2 usos efectivos.' })]),
     C('lampades', 'Lampades', LUZ, 'Mixto 3', 70, 100, 'acc_immune', 'Inmune a bajadas de precisión.',
       [M('Luminiscencia', 'atk', { pw: 80, acc: 5, el: 'T' }), M('Pulverización', 'atk', { pw: 55, el: 'C' })]),
     C('sango', 'Sango', LUZ, 'Especial 3', 70, 120, 'board_ocultismo', 'Ocultismo: al inicio del combate muestra otra carta escogida previamente.',
@@ -64,7 +64,7 @@
     // ---------------- ASTRAL
     C('rahu', 'Rahu', AST, 'Mixto 8', 105, 40, 'reduce_first50', 'Reduce el primer ataque del rival en 50 PT.',
       [M('Cataclismo', 'atk', { el: 'T', sp: 'cataclismo', txt: 'Su potencia es su vida actual.' }),
-       M('Génesis', 'heal', { uses: 2, heal: 20, txt: 'Cura 20 HP. 2 usos.' })]),
+       M('Génesis', 'heal', { gris: true, uses: 2, heal: 20, txt: 'Cura 20 HP. 2 usos.' })]),
     C('hyades', 'Hyades', AST, 'Mixto 7', 100, 75, 'nullify', 'Anula la habilidad del rival.',
       [M('Interferencia', 'atk', { pw: 40, el: 'T', sp: 'interf', txt: 'El rival no puede usar su movimiento 1 en su próximo turno.' }),
        M('Supresión', 'atk', { pw: 50, el: 'C' })]),
@@ -78,9 +78,9 @@
        M('Descompresión', 'atk', { pw: 65, el: 'C' })]),
     C('hesper', 'Hesper', AST, 'Explorador 4', 90, 40, 'minus10', 'Baja 10 PT los ataques del rival.',
       [M('Conmutación', 'board', { sp: 'conmutacion', combate: true, txt: 'Cambia al rival por otra pieza enemiga a elección de Hesper. Un uso por combate.' }),
-       M('Vórtice', 'atk', { pw: 60, el: 'T' })], true),
+       M('Vórtice', 'atk', { gris: true, pw: 60, el: 'T' })], true),
     C('sukra', 'Sukra', AST, 'Explorador 8', 45, 135, 'board_card_x', 'Si gana el combate y el rival tiene la carta elegida antes de empezar, esa pieza cae (salvo que sea el líder).',
-      [M('Centella', 'atk', { pw: 40, el: 'T', prio: true }), M('Huida', 'flee', { txt: 'Abandona el combate y vuelve a una casilla de aparición libre.' })], true),
+      [M('Centella', 'atk', { pw: 40, el: 'T', prio: true }), M('Huida', 'flee', { gris: true, txt: 'Abandona el combate y vuelve a una casilla de aparición libre.' })], true),
     C('chaak', 'Chaak', AST, 'Tanque 9', 160, 5, 'no_escape', 'El rival no puede huir ni ser intercambiado.',
       [M('Astrotaladro', 'atk', { pw: 45, el: 'T' }), M('Excavación', 'atk', { pw: 30, el: 'C' })]),
     // ---------------- TÉRMICO
@@ -89,7 +89,7 @@
     C('nusku', 'Nusku', TER, 'Atacante 6', 80, 85, 'growth', 'Su ataque aumenta 10 PT cada turno que pasa.',
       [M('Abrasión', 'atk', { pw: 75, el: 'T', sp: 'recoil20', txt: 'Recibe 20 de daño de retroceso.' }), M('Perforación', 'atk', { pw: 40, el: 'C' })]),
     C('giru', 'Giru', TER, 'Explorador 3', 30, 160, 'endure', 'Resiste el primer golpe y se queda a 1 HP.',
-      [M('Entalpía de cenizas', 'board', { sp: 'relevo', txt: 'Se debilita y entra en combate un aliado a elección.' }),
+      [M('Entalpía de cenizas', 'board', { gris: true, sp: 'relevo', txt: 'Se debilita y entra en combate un aliado a elección.' }),
        M('Ascuas', 'atk', { pw: 20, el: 'T' })], true),
     C('volcuga', 'Volcuga', TER, 'Tanque 3', 130, 60, 'copy', 'Copia la habilidad del rival.',
       [M('Erupción', 'charge', { pw: 100, el: 'T', txt: 'Tarda un turno en cargar.' }), M('Colisión', 'atk', { pw: 40, el: 'C' })]),
@@ -114,7 +114,7 @@
       [M('Esporas', 'status', { el: 'T', prio: true, sp: 'esporas', txt: 'Inmoviliza 2 turnos; 1/6 de despertar en cada turno.' }), M('Danza floral', 'atk', { pw: 60, el: 'C' })]),
     C('naga', 'Naga', NAT, 'Explorador 6', 30, 100, 'first_hit_null', 'El primer golpe del rival no le afecta.',
       [M('Piedra, papel, tijera', 'status', { prio: true, sp: 'ppt', txt: 'Prioridad. Quien pierda cae. Solo contra Naturaleza y Acuático, y nunca contra el líder. Empate: se repite.' }),
-       M('Huida', 'flee', { txt: 'Abandona el combate y vuelve a una casilla de aparición libre.' })], true),
+       M('Huida', 'flee', { gris: true, txt: 'Abandona el combate y vuelve a una casilla de aparición libre.' })], true),
     C('pitsen', 'Pitsen', NAT, 'Mixto 9', 80, 60, 'heal_block', 'Si el rival tiene más HP que Pitsen, no puede usar movimientos de curación.',
       [M('Represalia', 'atk', { pw: 50, el: 'T', sp: 'represalia', txt: 'Si el rival derrotó a una pieza aliada en el turno anterior (tuyo o del rival), hace 100 PT.' }),
        M('Filo Nenúfar', 'atk', { pw: 40, el: 'C' })]),
@@ -136,7 +136,7 @@
     C('tydrion', 'Tydrion', ACU, 'Atacante 5', 70, 95, 'lifesteal', 'Recupera el 50 % del daño infligido con ataques de tipo.',
       [M('Hidro Tajo', 'atk', { pw: 50, el: 'T' }), M('Guillotina', 'atk', { pw: 60, el: 'C' })]),
     C('nixie', 'Nixie', ACU, 'Explorador 9', 55, 120, 'board_mark', 'Marcaje: el rival no puede ocultarse ni cambiar de posición con aliados.',
-      [M('Revelación', 'board', { sp: 'revelacion', uses: 1, game: true, txt: 'Revela una carta del rival a tu elección. Un uso.' }), M('Corte Aleta', 'atk', { pw: 40, el: 'T' })], true),
+      [M('Revelación', 'board', { gris: true, sp: 'revelacion', uses: 1, game: true, txt: 'Revela una carta del rival a tu elección. Un uso.' }), M('Corte Aleta', 'atk', { pw: 40, el: 'T' })], true),
   ];
 
   const BYID = {}; const BYNAME = {};
