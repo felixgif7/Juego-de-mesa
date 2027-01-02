@@ -6,7 +6,7 @@
 @font-face{font-family:'Pincel';src:url(fuentes/subvex-iconos.woff2) format('woff2');font-weight:1 999;font-display:swap;unicode-range:U+265B,U+2605,U+25CE,U+25C9,U+21B6,U+21A9,U+2630,U+2715,U+2694,U+2726,U+279C,U+21C4,U+25B4,U+2691,U+23F1,U+E001-E005}
 @font-face{font-family:'PincelT';src:url(fuentes/subvex-iconos.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Graf';src:url(fuentes/graf.woff2) format('woff2');font-weight:1 999;font-display:swap;unicode-range:U+20-2F,U+3A-FFFF}
-@font-face{font-family:'Recortes';src:url(fuentes/recortes.woff2) format('woff2');font-weight:1 999;font-display:swap}
+@font-face{font-family:'Recortes';src:url(fuentes/recortes.woff2?v=2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Mano';src:url(fuentes/mano.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Placa';src:url(fuentes/placa.woff2) format('woff2');font-weight:1 999;font-display:swap}
 @font-face{font-family:'Rol';src:url(fuentes/rol.woff2) format('woff2');font-weight:1 999;font-display:swap}
