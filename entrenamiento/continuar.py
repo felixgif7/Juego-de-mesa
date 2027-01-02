@@ -21,4 +21,5 @@ e=json.load(open('estado.json')); usa=set(e['camps'][-5:]+[e['camp'],'pes/act.js
 os.makedirs(P+'/pes',exist_ok=True); [os.remove(f) for f in glob.glob(P+'/pes/*')]
 for f in usa: shutil.copy(f,P+'/'+f)
 shutil.copy('estado.json',P); shutil.copy('combate.json',P)
-if reglas or e['camp']!=antes: subprocess.run([sys.executable,'exporta.py','../js/ia_maestra.json'],check=True); print('WEB ACTUALIZADA',e['camp'],'(nueva)' if e['camp']!=antes else '(misma campeona, combate nuevo)')
+web=json.load(open('../js/ia_maestra.json')).get('info',{}).get('campeona') # si una tanda anterior no llegó a publicar la suya, se publica ahora
+if reglas or e['camp']!=antes or web!=os.path.basename(e['camp']): subprocess.run([sys.executable,'exporta.py','../js/ia_maestra.json'],check=True); print('WEB ACTUALIZADA',e['camp'],'(nueva)' if e['camp']!=antes else '(misma campeona, combate nuevo)')

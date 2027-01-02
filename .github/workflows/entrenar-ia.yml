@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main } # si la tanda ha esperado en cola, parte de lo último publicado
       - name: Recuperar el progreso
         run: |
           if git fetch --depth 1 origin ia-progreso; then
@@ -52,10 +53,15 @@ jobs:
           cd "$RUNNER_TEMP/progreso"
           git checkout --orphan nueva && git add -A && git commit -qm "Progreso de la IA" && git push -f origin HEAD:ia-progreso
           cd "$GITHUB_WORKSPACE"
-          git add js/ia_maestra.json
-          if ! git diff --cached --quiet; then
-            git commit -qm "IA Maestra: nueva campeona"
-            git pull --rebase origin main
-            git push origin HEAD:main
+          if ! git diff --quiet -- js/ia_maestra.json; then
+            cp js/ia_maestra.json "$RUNNER_TEMP/maestra.json"
+            for i in 1 2 3; do # sobre lo último de main, por si ha cambiado mientras entrenaba
+              git fetch origin main && git reset -q --hard FETCH_HEAD
+              cp "$RUNNER_TEMP/maestra.json" js/ia_maestra.json && git add js/ia_maestra.json
+              git diff --cached --quiet && break
+              git commit -qm "IA Maestra: nueva campeona"
+              git push origin HEAD:main && break
+              [ $i = 3 ] && exit 1; sleep 5
+            done
             gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
           fi
