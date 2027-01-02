@@ -1968,6 +1968,7 @@
     DOCK.paso = n > 1 ? Math.min(cw * 0.72, (W - cw - 16) / (n - 1)) : 0;
     const x0 = (W - (DOCK.paso * (n - 1) + cw)) / 2;
     cont.style.setProperty('--cw', cw.toFixed(1) + 'px');
+    cont.classList.toggle('apretada', n > 1 && DOCK.paso < 36);
     if (nuevo || cont.children.length !== n) {
       cont.innerHTML = DOCK.cartas.map((c, k) => '<div class="md-naipe" style="left:' + (x0 + k * DOCK.paso).toFixed(1) + 'px;z-index:' + (k + 1) + ';--i:' + k + '">' +
         '<img src="' + img(c.card, true) + '" alt="' + esc(D.BYID[c.card].name) + '" draggable="false" decoding="async">' +
