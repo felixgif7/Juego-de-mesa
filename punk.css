@@ -598,7 +598,7 @@ html[data-modo=claro] .rg-bloque li::marker{color:var(--ink)}
   #dialogo.es-victoria .vic-carta img{max-height:none}
   #dialogo.es-victoria .vic-carta{width:min(27vw,21dvh)}
   .cb-cabecera{font-size:22px;text-align:left;padding:8px 52px 4px 6px}
-  .tuto-carta .tuto-saltar{font-size:14.5px;white-space:nowrap}
+  .tuto-carta button.tuto-saltar{font-size:14px;white-space:nowrap}
   .cb-info{padding:9px 8px 10px}.cb-info summary{font-size:15px;white-space:nowrap}
 }
 .confeti{z-index:-1}
