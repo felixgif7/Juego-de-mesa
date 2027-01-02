@@ -7,7 +7,9 @@
   const pal = (id) => window.ARTE.pal(id);
   const nombre = (id) => D.BYID[id].name;
   const misiones = C.NOCHES.reduce((a, n) => a.concat(n.misiones.map((m) => Object.assign({ noche: n }, m))), []);
-  const leer = () => Object.assign({ hechas: [], fallos: {} }, U.store.get(KEY) || {});
+  let mem = null; // si el navegador no deja guardar, el progreso dura al menos hasta cerrar la página
+  const leer = () => Object.assign({ hechas: [], fallos: {} }, U.store.get(KEY) || mem || {});
+  const guardar = (p) => { mem = p; U.store.set(KEY, p); };
   const abierta = (k, p) => k === 0 || p.hechas.includes(misiones[k - 1].id);
   const banda = (p) => ['tydrion'].concat(misiones.filter((m) => p.hechas.includes(m.id)).map((m) => m.une));
   const calma = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -180,7 +182,7 @@
   function responder(s) { let v = null; try { v = S.responder(s); } catch (e) { console.warn(e); } return v == null ? window.IA.responderCombate(s, 2) : v; }
 
   function gana() {
-    const { m, k } = M, p = leer(), nueva = !p.hechas.includes(m.id); if (nueva) p.hechas.push(m.id); U.store.set(KEY, p);
+    const { m, k } = M, p = leer(), nueva = !p.hechas.includes(m.id); if (nueva) p.hechas.push(m.id); guardar(p);
     U.snd('victoria');
     escena(m.despues, () => {
       mapa();
@@ -190,7 +192,7 @@
     }, m);
   }
   function pierde(por) {
-    const { m, k } = M, p = leer(); p.fallos[m.id] = (p.fallos[m.id] || 0) + 1; U.store.set(KEY, p); U.snd('derrota');
+    const { m, k } = M, p = leer(); p.fallos[m.id] = (p.fallos[m.id] || 0) + 1; guardar(p); U.snd('derrota');
     const f = p.fallos[m.id];
     U.dialogo('No ha salido', '<p>' + esc(por) + '</p>' + (f >= 2 ? '<p class="nota">Si te atascas, puedes pedir una pista.</p>' : ''),
       [{ t: 'Salir al mapa', fn: mapa }].concat(f >= 2 ? [{ t: 'Pista', fn: () => pista(k) }] : []).concat([{ t: 'Volver a intentarlo', primario: true, fn: () => empezar(k) }]));
