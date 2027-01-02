@@ -85,3 +85,4 @@ body:has(#campana:not([hidden])) #cb-menu{display:inline-grid;place-items:center
  .ca-obj{order:0;padding:9px 12px}.ca-obj b{font-size:19px}.ca-obj p{font-size:15px;margin-top:4px}.ca-panel{gap:10px}.ca-estado{min-height:0;font-size:16px}
  .es-pj{height:min(46vh,380px);width:56%}.es-caja{padding:24px 16px 14px}}
 #inicio .ps-cam{grid-template-columns:1fr 1.35fr}
+body[data-pant=campana]:has(#combate:not([hidden])) .b-sonido,body:has(#dialogo:not([hidden]))[data-pant=campana] .b-sonido{display:none}
