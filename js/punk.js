@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id), D = window.DATOS || window.D || null;
   const fondo = document.createElement('div'); fondo.id = 'fondo'; fondo.setAttribute('aria-hidden', 'true'); fondo.innerHTML = '<i class="ft"></i><i class="fl"></i>';
   document.body.prepend(fondo);
-  const PANT = { inicio: 1, crear: 1, ejercito: 1, sorteo: 1, partida: 1, duelo: 1 };
+  const PANT = { inicio: 1, crear: 1, ejercito: 1, sorteo: 1, partida: 1, duelo: 1, campana: 1 };
   // cada modo de juego tiene su color y lo mantiene en todas sus pantallas; en la partida manda el elemento de la pieza elegida
   const MODO = { 'm-balizas': 'acuatico', 'm-clasico': 'astral', 'm-rapido': 'termico', 'm-duelo': 'naturaleza' };
   let modo = 'acuatico';
@@ -14,7 +14,7 @@
   const abierto = (id) => { const e = $(id); return e && !e.hidden; };
   function toca() {
     if (abierto('combate')) return null; // cada lado lleva el color de su carta
-    if (abierto('reglas') || abierto('ajustes') || abierto('inicio') || abierto('crear')) return 'marca';
+    if (abierto('reglas') || abierto('ajustes') || abierto('inicio') || abierto('crear') || abierto('campana')) return 'marca';
     if (abierto('ejercito')) return filtro || delModo();
     if (abierto('partida')) return pieza || delModo();
     return delModo();

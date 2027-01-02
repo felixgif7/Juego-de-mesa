@@ -90,7 +90,9 @@
           if (o) break;
         }
       });
-      return out;
+      // campaña: la misión se juega en un trozo cerrado del tablero
+      const ZC = this.s.reglas && this.s.reglas.celdas;
+      return ZC ? out.filter((m) => ZC.includes(m.cell)) : out;
     }
     anyLegalMove(owner) { return this.alivePieces(owner).some((p) => this.legalMoves(p.id).length); }
 
@@ -208,6 +210,7 @@
 
     // una pieza llega a una casilla: resurrección si es el líder en el centro
     arrived(p) {
+      if (this.s.reglas && this.s.reglas.celdas) return; // campaña: ni resurrección ni zonas
       // prueba de reglas: una pieza que llega a la zona de aparición rival revela al líder rival si está en esa zona
       const R = this.s.reglas;
       // prueba de reglas: antenas (la pieza que llega descubre una carta rival; cada jugador usa cada antena una vez)
@@ -245,6 +248,13 @@
     }
 
     checkLeaders() {
+      // campaña: hay misiones sin líder rival, que se ganan ocupando a la vez unas casillas
+      const META = this.s.reglas && this.s.reglas.meta;
+      if (META) {
+        if (!this.leaderOf(0).alive) this.s.over = { winner: 1, reason: 'Ha caído tu líder.' };
+        else if (META.every((c) => { const q = this.pieceAt(c); return q && q.owner === 0; })) this.s.over = { winner: 0, reason: 'Objetivo cumplido.' };
+        return;
+      }
       const dead = [0, 1].filter((i) => !this.leaderOf(i).alive);
       if (dead.length === 2) this.s.over = { winner: 'draw', reason: 'Los dos líderes han caído: empate.' };
       else if (dead.length === 1) this.s.over = { winner: 1 - dead[0], reason: 'Ha caído el líder de ' + this.name(dead[0]) + '.' };
@@ -468,7 +478,7 @@
           if (m.sp === 'conmutacion' || m.sp === 'suplantacion') return self.enemyCandidates(i).length > 0;
           return false;
         },
-        canFlee(i) { return self.g.freeSpawns(self.owner(i)).length > 0; },
+        canFlee(i) { return !(self.g.s.reglas && self.g.s.reglas.celdas) && self.g.freeSpawns(self.owner(i)).length > 0; },
         isLeader(j) { return self.pieces[j].leader; },
         represalia(i) {
           // «en el turno anterior»: el último turno del rival o el último propio (un aliado que atacó y cayó)

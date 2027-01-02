@@ -51,7 +51,7 @@
     SND.musica(id === 'partida' && sesion ? 'combate' : 'tablero');
     if (id !== 'partida' && CO && CO.activo) cerrarColocar();
     cerrarPaginas();
-    ['inicio', 'crear', 'ejercito', 'sorteo', 'partida', 'duelo'].forEach((s) => { $(s).hidden = s !== id; });
+    ['inicio', 'crear', 'ejercito', 'sorteo', 'partida', 'duelo', 'campana'].forEach((s) => { $(s).hidden = s !== id; });
     const el = $(id); el.classList.remove('aparece'); void el.offsetWidth; el.classList.add('aparece');
     window.scrollTo(0, 0);
     if (id === 'inicio') pintarHero();
@@ -76,7 +76,7 @@
   function aplicarTema() {
     document.body.dataset.tema = S.tema;
     document.querySelectorAll('.tema[data-tema]').forEach((b) => b.classList.toggle('activo', b.dataset.tema === S.tema));
-    if (game) dibujarTablero();
+    if (game && !game.campana) dibujarTablero();
   }
 
   // ------------------------------------------------------------------ diálogo genérico y pase de dispositivo
@@ -791,7 +791,7 @@
   }
 
   // ------------------------------------------------------------------ partida
-  function guardarPartida() { if (game && game.duelo) { guardarDuelo(); return; } if (game && !esOnline() && !CO.activo && game !== CO.game && !(CBG && sesion)) store.set(KEY_PART, game.s); }
+  function guardarPartida() { if (game && game.campana) return; if (game && game.duelo) { guardarDuelo(); return; } if (game && !esOnline() && !CO.activo && game !== CO.game && !(CBG && sesion)) store.set(KEY_PART, game.s); }
   // partida contra la máquina: game.s.ia = { jugador, nivel }
   const IAJ = () => (game && game.s.ia ? game.s.ia.jugador : null);
   const esIA = () => IAJ() !== null;
@@ -813,7 +813,7 @@
   // le toca decidir a alguien que no está en este dispositivo (la máquina o el rival online)
   const turnoAjeno = () => !!game && !game.s.over && controlador(quienDecide()) !== 'local';
   const nombreAjeno = () => (esIA() ? nombreIA() : game.name(1 - yoOn()));
-  const nombreIA = () => 'la máquina';
+  const nombreIA = () => (game && game.campana ? 'tu rival' : 'la máquina');
   const RITMO = { pensar: 750, mostrar: 650 };
   function jugarIA() {
     clearTimeout(jugarIA.t);
@@ -924,7 +924,7 @@
     if (CAIDA.t0 === null) { CAIDA.owner = 1 - viewer(); CAIDA.t0 = performance.now() + 250; setTimeout(() => snd('dadoCae'), 250); setTimeout(() => { CAIDA = null; }, 2600); }
   }
   function renderTablero(oculto) {
-    if (game && game.duelo) return; // el duelo no tiene tablero (cambiar colores en Ajustes durante un duelo fallaba)
+    if (game && (game.duelo || game.campana)) return; // el duelo no tiene tablero (cambiar colores en Ajustes durante un duelo fallaba)
     if (usa3d() && b3d) { render3d(oculto); return; }
     const g = $('t-dinamico'); if (!g) return;
     let h = '';
@@ -1579,7 +1579,7 @@
   let CBG = null;
   function prepararCombateGuardado(pid, cell) {
     CBG = null;
-    if (!game || esOnline() || game.rng || CO.activo) return;
+    if (!game || game.campana || esOnline() || game.rng || CO.activo) return;
     const q = game.pieceAt(cell), p = game.piece(pid);
     if (!q || !p || q.owner === p.owner) return;
     const seed = (Math.random() * 4294967296) >>> 0;
@@ -1625,6 +1625,7 @@
   }
 
   function trasAccion(r) {
+    if (game && game.campana) { window.CAMPANA.tras(r); return; }
     if (game && game.duelo) { seguirDuelo(); return; }
     guardarPartida();
     if (r.type === 'over') { renderPartida(); fin(); return; }
@@ -1784,7 +1785,7 @@
     if (nuevos.length) anunciar(nuevos.slice(-3).join(' '));
   }
   function renderPartida(oculto) {
-    if (!game || game.duelo) return;
+    if (!game || game.duelo || game.campana) return;
     if (!(modo && modo.combate)) { document.body.classList.remove('eligiendo'); $('p-elige').hidden = true; }
     ajustarHoja();
     if (DOCK && DOCK.abierta) { if (oculto || CO.activo) cerrarDock(); else requestAnimationFrame(() => pintarDock()); }
@@ -2715,7 +2716,7 @@
         pq.innerHTML = '<div class="quien"><span class="bola" style="background:' + colorJ(own) + '"></span>Decide ' + esc(esIA() ? nombreIA() : nombre) + '<small>' + esc(criatura) + '</small></div><div class="texto piensa">' + (q.secret && esOnline() ? 'Elige en secreto' : 'Pensando') + '<span class="puntos"><i></i><i></i><i></i></span></div>';
         if (esIA() && !q._ia) {
           q._ia = true;
-          setTimeout(() => { if (sesion !== s || s.prompt() !== q) return; responder(!s.duelo && maestra(game.s.ia.nivel, game.rapido) ? window.IA2.responderCombate(s) : window.IA.responderCombate(s, nivelIA(game.s.ia.nivel))); }, q.secret ? 350 : 950);
+          setTimeout(() => { if (sesion !== s || s.prompt() !== q) return; responder(game.campana ? window.CAMPANA.responder(s) : !s.duelo && maestra(game.s.ia.nivel, game.rapido) ? window.IA2.responderCombate(s) : window.IA.responderCombate(s, nivelIA(game.s.ia.nivel))); }, q.secret ? 350 : 950);
         }
         $('cb-log').innerHTML = s.c.log.map(lineaLog).join('');
         $('cb-log').scrollTop = $('cb-log').scrollHeight;
@@ -2931,6 +2932,10 @@
   })();
 
   // acceso para pruebas automáticas
+  // lo que necesita el modo campaña (js/campana.js)
+  window.UI = { mostrar, dialogo, verCarta, toast, snd, esc, colorJ, store, TEMAS, caja: () => $('dialogo'),
+    poner(g) { clearTimeout(cbA.t); game = g; sel = null; modo = null; sesion = null; CBG = null; $('combate').hidden = true; },
+    abrirCombate, alInicio() { clearTimeout(cbA.t); $('combate').hidden = true; sesion = null; game = null; refrescarInicio(); mostrar('inicio'); }, tema: () => S.tema };
   window.__jdm = { get co() { return CO; }, get game() { return game; }, mover: (p, c) => mover(p, c), render: () => renderPartida(), click: (c, p) => clickTablero(c, p), pos: (c) => posPantalla(c), prever: (i, o) => prever(i, o), preverEn: (ses, i, o) => prever(i, o, ses), get sesion() { return sesion; }, ritmo: RITMO, get on() { return ON; } };
 
 
@@ -3326,7 +3331,8 @@
       quien === null ? [{ t: 'Seguir jugando', primario: true }, { t: g.name(0), fn: () => abandona(0) }, { t: g.name(1), fn: () => abandona(1) }] : [{ t: 'Seguir jugando' }, { t: 'Abandonar', primario: true, fn: () => abandona(quien) }]) });
     dialogo('Menú', '<p class="nota">' + (esOnline() ? 'Si sales, puedes volver a la sala desde la portada.' : 'Si sales, la partida queda guardada y puedes continuarla desde la portada.') + '</p>', opc);
   }
-  $('du-menu').onclick = $('cb-menu').onclick = menuDuelo;
+  $('du-menu').onclick = menuDuelo;
+  $('cb-menu').onclick = () => (game && game.campana ? window.CAMPANA.menu() : menuDuelo());
   function finDuelo() {
     const g = game, o = g.s.over, empate = o.winner === 'draw';
     if (esOnline()) store.del(KEY_ON); else store.del(KEY_DU);
